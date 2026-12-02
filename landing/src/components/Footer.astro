@@ -1,0 +1,31 @@
+---
+import { footer } from '@/data/content';
+---
+<footer>
+  <div class="wrap foot">
+    <div class="row">
+      <p class="brand">
+        <img src="/logo.svg" alt="" width="24" height="24" />
+        <span><strong>Urbanist</strong> · {footer.note}</span>
+      </p>
+      <div class="links">
+        {footer.links.map((l) => (
+          <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a>
+        ))}
+      </div>
+    </div>
+    <p class="trademark muted">{footer.trademark}</p>
+  </div>
+</footer>
+
+<style>
+  footer { border-top: 1px solid var(--border); background: var(--bg-surface); }
+  .foot { padding-block: 28px 32px; display: flex; flex-direction: column; gap: 16px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; font-size: 14px; color: var(--text-secondary); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  strong { font-weight: 800; letter-spacing: -0.03em; color: var(--text-primary); }
+  .links { display: flex; flex-wrap: wrap; gap: 0 28px; }
+  .links a { display: inline-flex; align-items: center; min-height: 40px; transition: color .15s ease; }
+  .links a:hover { color: var(--text-primary); }
+  .trademark { font-size: 12.5px; line-height: 1.5; border-top: 1px solid var(--border); padding-top: 14px; max-width: 96ch; }
+</style>

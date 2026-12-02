@@ -1,0 +1,16 @@
+{
+  "name": "urbanist-landing",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "screenshots": "bash ../scripts/generate-landing-screenshots.sh"
+  },
+  "dependencies": {
+    "astro": "^7.4.13"
+  }
+}

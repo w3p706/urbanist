@@ -1,0 +1,9 @@
+services:
+  backend:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      SeedDemoUsers: "true"
+      Email__Transport: File
+  frontend:
+    ports:
+      - "127.0.0.1::80"

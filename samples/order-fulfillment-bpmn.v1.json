@@ -1,0 +1,426 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "sourceSystem": "Urbanist BPMN 2.0.2 Sample",
+    "exportedAt": "2026-11-24T22:00:00Z",
+    "description": "Beispielmodell für eine BPMN 2.0.2 Kollaboration (Auftragsabwicklung mit Pools, Lanes, Events, Gateways, Data Object, Sequence/Message Flows) verknüpft mit einer ArchiMate-Applikation."
+  },
+  "modelRoots": [
+    {
+      "id": "b1000000-0000-4000-8000-000000000001",
+      "name": "Geschäftsprozesse (BPMN 2.0.2)",
+      "notation": "BPMN",
+      "sortOrder": 0
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000002",
+      "name": "Anwendungslandschaft (ArchiMate)",
+      "notation": "ArchiMate",
+      "sortOrder": 1
+    }
+  ],
+  "packages": [
+    {
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "modelRootId": "b1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "Auftragsabwicklung",
+      "description": "End-to-End BPMN 2.0.2 Kollaborationsprozess",
+      "sortOrder": 0
+    },
+    {
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "modelRootId": "b1000000-0000-4000-8000-000000000002",
+      "parentPackageId": null,
+      "name": "Kernsysteme",
+      "description": "Unterstützende Fachanwendungen",
+      "sortOrder": 0
+    }
+  ],
+  "elements": [
+    {
+      "id": "b3000000-0000-4000-8000-000000000001",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_Pool",
+      "title": "Kunde",
+      "description": "Externer Auftraggeber (Black-Box Pool)",
+      "bpmnIsExpanded": false
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000002",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_Pool",
+      "title": "Auftragsabwicklung",
+      "description": "Interner White-Box Pool mit Vertriebs- und Logistik-Lane",
+      "bpmnIsExpanded": true
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000003",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_Lane",
+      "title": "Vertrieb",
+      "description": "Auftragsprüfung und Freigabe"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000004",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_Lane",
+      "title": "ERP & Logistik",
+      "description": "Automatisierte Verbuchung und Versand"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000005",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_StartEvent",
+      "title": "Auftrag eingegangen",
+      "bpmnEventDefinition": "Message"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000006",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_UserTask",
+      "title": "Auftrag prüfen",
+      "description": "Manuelle Bonitäts- und Vollständigkeitsprüfung"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000007",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_BoundaryEvent",
+      "title": "Frist 24h",
+      "bpmnEventDefinition": "Timer",
+      "bpmnIsInterrupting": false
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000008",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_ExclusiveGateway",
+      "title": "Auftrag gültig?"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000009",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_ServiceTask",
+      "title": "Auftrag im ERP buchen",
+      "bpmnLoopCharacteristic": "None"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000010",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_SendTask",
+      "title": "Bestätigung senden"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000011",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_EndEvent",
+      "title": "Abgelehnt",
+      "bpmnEventDefinition": "Message"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000012",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_EndEvent",
+      "title": "Auftrag abgeschlossen",
+      "bpmnEventDefinition": "None"
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000013",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "elementType": "BPMN_DataObject",
+      "title": "Auftragsdokument",
+      "bpmnDataState": "geprüft",
+      "bpmnIsCollection": false
+    },
+    {
+      "id": "b3000000-0000-4000-8000-000000000014",
+      "packageId": "b2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "SAP S/4HANA ERP",
+      "alias": "ERP",
+      "description": "Führendes ERP-System für Auftragsbuchung"
+    }
+  ],
+  "relationships": [
+    {
+      "id": "b4000000-0000-4000-8000-000000000001",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000001",
+      "targetElementId": "b3000000-0000-4000-8000-000000000005",
+      "relationshipType": "MessageFlow",
+      "name": "Bestellung"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000002",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000005",
+      "targetElementId": "b3000000-0000-4000-8000-000000000006",
+      "relationshipType": "SequenceFlow"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000003",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000006",
+      "targetElementId": "b3000000-0000-4000-8000-000000000008",
+      "relationshipType": "SequenceFlow"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000004",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000008",
+      "targetElementId": "b3000000-0000-4000-8000-000000000009",
+      "relationshipType": "SequenceFlow",
+      "name": "Ja",
+      "conditionExpression": "order.isValid == true"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000005",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000008",
+      "targetElementId": "b3000000-0000-4000-8000-000000000011",
+      "relationshipType": "SequenceFlow",
+      "name": "Nein",
+      "isDefaultFlow": true
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000006",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000009",
+      "targetElementId": "b3000000-0000-4000-8000-000000000010",
+      "relationshipType": "SequenceFlow"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000007",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000010",
+      "targetElementId": "b3000000-0000-4000-8000-000000000012",
+      "relationshipType": "SequenceFlow"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000008",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000010",
+      "targetElementId": "b3000000-0000-4000-8000-000000000001",
+      "relationshipType": "MessageFlow",
+      "name": "Auftragsbestätigung"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000009",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000006",
+      "targetElementId": "b3000000-0000-4000-8000-000000000013",
+      "relationshipType": "DataAssociation"
+    },
+    {
+      "id": "b4000000-0000-4000-8000-000000000010",
+      "sourceElementId": "b3000000-0000-4000-8000-000000000014",
+      "targetElementId": "b3000000-0000-4000-8000-000000000009",
+      "relationshipType": "Serving",
+      "name": "führt aus"
+    }
+  ],
+  "views": [
+    {
+      "id": "b5000000-0000-4000-8000-000000000001",
+      "packageId": "b2000000-0000-4000-8000-000000000001",
+      "name": "Auftragsabwicklung (Kollaboration)",
+      "viewType": "BpmnCollaboration",
+      "description": "BPMN 2.0.2 Kollaborationsdiagramm mit Parent-Child-Containment",
+      "nodes": [
+        {
+          "id": "b6000000-0000-4000-8000-000000000001",
+          "elementId": "b3000000-0000-4000-8000-000000000001",
+          "parentNodeId": null,
+          "x": 60,
+          "y": 40,
+          "width": 1060,
+          "height": 76
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000002",
+          "elementId": "b3000000-0000-4000-8000-000000000002",
+          "parentNodeId": null,
+          "x": 60,
+          "y": 190,
+          "width": 1060,
+          "height": 370
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000003",
+          "elementId": "b3000000-0000-4000-8000-000000000003",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000002",
+          "x": 36,
+          "y": 0,
+          "width": 1024,
+          "height": 185
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000004",
+          "elementId": "b3000000-0000-4000-8000-000000000004",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000002",
+          "x": 36,
+          "y": 185,
+          "width": 1024,
+          "height": 185
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000005",
+          "elementId": "b3000000-0000-4000-8000-000000000005",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000003",
+          "x": 64,
+          "y": 64,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000006",
+          "elementId": "b3000000-0000-4000-8000-000000000006",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000003",
+          "x": 180,
+          "y": 46,
+          "width": 160,
+          "height": 80
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000007",
+          "elementId": "b3000000-0000-4000-8000-000000000007",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000006",
+          "x": 110,
+          "y": 60,
+          "width": 40,
+          "height": 40
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000008",
+          "elementId": "b3000000-0000-4000-8000-000000000008",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000003",
+          "x": 420,
+          "y": 59,
+          "width": 54,
+          "height": 54
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000011",
+          "elementId": "b3000000-0000-4000-8000-000000000011",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000003",
+          "x": 580,
+          "y": 64,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000013",
+          "elementId": "b3000000-0000-4000-8000-000000000013",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000003",
+          "x": 880,
+          "y": 52,
+          "width": 48,
+          "height": 60
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000009",
+          "elementId": "b3000000-0000-4000-8000-000000000009",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000004",
+          "x": 362,
+          "y": 50,
+          "width": 170,
+          "height": 80
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000010",
+          "elementId": "b3000000-0000-4000-8000-000000000010",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000004",
+          "x": 640,
+          "y": 50,
+          "width": 160,
+          "height": 80
+        },
+        {
+          "id": "b6000000-0000-4000-8000-000000000012",
+          "elementId": "b3000000-0000-4000-8000-000000000012",
+          "parentNodeId": "b6000000-0000-4000-8000-000000000004",
+          "x": 910,
+          "y": 68,
+          "width": 44,
+          "height": 44
+        }
+      ],
+      "edges": [
+        {
+          "id": "b7000000-0000-4000-8000-000000000001",
+          "relationshipId": "b4000000-0000-4000-8000-000000000001",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000001",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000005",
+          "sourceHandle": "bottom",
+          "targetHandle": "top",
+          "waypoints": [
+            { "x": 590, "y": 152 },
+            { "x": 182, "y": 152 }
+          ]
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000002",
+          "relationshipId": "b4000000-0000-4000-8000-000000000002",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000005",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000006",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000003",
+          "relationshipId": "b4000000-0000-4000-8000-000000000003",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000006",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000008",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000004",
+          "relationshipId": "b4000000-0000-4000-8000-000000000004",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000008",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000009",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000005",
+          "relationshipId": "b4000000-0000-4000-8000-000000000005",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000008",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000011",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000006",
+          "relationshipId": "b4000000-0000-4000-8000-000000000006",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000009",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000010",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000007",
+          "relationshipId": "b4000000-0000-4000-8000-000000000007",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000010",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000012",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000008",
+          "relationshipId": "b4000000-0000-4000-8000-000000000008",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000010",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000001",
+          "sourceHandle": "top",
+          "targetHandle": "bottom",
+          "waypoints": [
+            { "x": 816, "y": 152 },
+            { "x": 590, "y": 152 }
+          ]
+        },
+        {
+          "id": "b7000000-0000-4000-8000-000000000009",
+          "relationshipId": "b4000000-0000-4000-8000-000000000009",
+          "sourceNodeId": "b6000000-0000-4000-8000-000000000006",
+          "targetNodeId": "b6000000-0000-4000-8000-000000000013",
+          "sourceHandle": "top",
+          "targetHandle": "top",
+          "waypoints": [
+            { "x": 356, "y": 212 },
+            { "x": 1000, "y": 212 }
+          ]
+        }
+      ]
+    }
+  ]
+}

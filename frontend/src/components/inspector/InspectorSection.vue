@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { ChevronDown, ChevronRight } from 'lucide-vue-next'
+
+/**
+ * Collapsible section of the properties tab (REQ-IA-02 MO-41). The body is only hidden, not removed, so that inputs
+ * keep their state while a section is collapsed (MO-44, NF-03).
+ */
+defineProps<{
+  id: string
+  title: string
+  open: boolean
+}>()
+
+const emit = defineEmits<{ toggle: [] }>()
+</script>
+
+<template>
+  <section :id="`inspector-section-${id}`" class="inspector-section" :class="{ 'is-open': open }">
+    <header class="inspector-section-head">
+      <button
+        type="button"
+        class="inspector-section-toggle"
+        :aria-expanded="open"
+        :aria-controls="`inspector-section-body-${id}`"
+        @click="emit('toggle')"
+      >
+        <ChevronDown v-if="open" :size="14" />
+        <ChevronRight v-else :size="14" />
+        <span class="inspector-section-title">{{ title }}</span>
+      </button>
+      <div class="inspector-section-actions">
+        <slot name="actions" />
+      </div>
+    </header>
+    <div v-show="open" :id="`inspector-section-body-${id}`" class="inspector-section-body">
+      <slot />
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.inspector-section {
+  border-bottom: 1px solid var(--border);
+}
+
+.inspector-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px 6px 8px;
+}
+
+.inspector-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inspector-section-toggle:hover {
+  background: var(--bg-hover);
+}
+
+.inspector-section-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.inspector-section-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-section-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.inspector-section-body {
+  padding: 2px 14px 14px;
+}
+</style>

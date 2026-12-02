@@ -1,0 +1,528 @@
+@import '@vue-flow/core/dist/style.css';
+@import '@vue-flow/core/dist/theme-default.css';
+@import '@vue-flow/controls/dist/style.css';
+@import '@vue-flow/minimap/dist/style.css';
+
+@font-face {
+  font-family: 'InterVariable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'InterVariable';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/InterVariable-Italic.woff2') format('woff2');
+}
+
+:root {
+  --bg-app: #f4f8fb;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f4f9;
+  --bg-hover: #e8eef4;
+  --bg-active: #d8e9f3;
+
+  --border: #dce3ea;
+  --border-strong: #c2cdd8;
+
+  --text-primary: #181c20;
+  --text-secondary: #495663;
+  --text-muted: #64717e;
+
+  /* Brand primary (vermilion core from Urbanist mark) */
+  --primary: #b32100;
+  --primary-hover: #931b00;
+  --primary-vivid: #e63b17;
+  --primary-soft: #ffedea;
+  --primary-ring: rgba(179, 33, 0, 0.2);
+
+  /* Secondary / interactive accent (architectural slate-blue & ice-blue) */
+  --accent: #276486;
+  --accent-hover: #1e506c;
+  --accent-soft: #d8e9f3;
+  --accent-ring: rgba(39, 100, 134, 0.2);
+
+  /* ArchiMate Application Layer palette */
+  --archi-bg: #f0f9ff;
+  --archi-header: #b5e3f5;
+  --archi-border: #38bdf8;
+  --archi-text: #0c4a6e;
+
+  /* UML Component palette */
+  --uml-bg: #faf9ff;
+  --uml-header: #e0e7ff;
+  --uml-border: #6366f1;
+  --uml-accent: #d97706;
+  --uml-text: #312e81;
+
+  /* Semantic status colors */
+  --success: #16a34a;
+  --success-soft: #dcfce7;
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --danger: #ba1a1a;
+  --danger-soft: #ffdad6;
+  --purple: #7c3aed;
+  --purple-soft: #f3e8ff;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --shadow-xs: 0 1px 2px rgba(24, 28, 32, 0.05);
+  --shadow-sm: 0 2px 6px rgba(24, 28, 32, 0.06);
+  --shadow-md: 0 8px 24px rgba(24, 28, 32, 0.09);
+  --shadow-lg: 0 18px 42px rgba(24, 28, 32, 0.14);
+
+  --font-sans: 'InterVariable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    Oxygen, Ubuntu, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  color: var(--text-primary);
+  background: var(--bg-app);
+  -webkit-font-smoothing: antialiased;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Reusable Button System */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 500;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: #94a3b8;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.btn-secondary {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.btn-danger-outline {
+  background: var(--bg-surface);
+  border-color: #fca5a5;
+  color: var(--danger);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+
+.btn-sm {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+.btn-xs {
+  padding: 3px 7px;
+  font-size: 11.5px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.icon-btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Form Controls */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 14px;
+}
+
+.form-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.form-input,
+.form-select,
+.form-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.form-input:focus,
+.form-select:focus,
+.form-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.form-textarea {
+  resize: vertical;
+  min-height: 74px;
+}
+
+.form-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.badge-archi {
+  background: var(--archi-header);
+  color: var(--archi-text);
+}
+
+.badge-uml {
+  background: var(--uml-header);
+  color: var(--uml-text);
+}
+
+.badge-bpmn {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.badge-mixed {
+  background: var(--purple-soft);
+  color: var(--purple);
+}
+
+.badge-neutral {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.badge-success {
+  background: var(--success-soft);
+  color: #166534;
+}
+
+.badge-warning {
+  background: var(--warning-soft);
+  color: #92400e;
+}
+
+.badge-danger {
+  background: var(--danger-soft);
+  color: #991b1b;
+}
+
+/* Modal System */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+
+.modal-card {
+  background: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-card.modal-lg {
+  max-width: 760px;
+}
+
+/* A modal's content rendered inline on a page (settings area): no backdrop, no shadow, full width. */
+.embedded-host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.embedded-host > .modal-card.is-embedded {
+  max-width: none;
+  width: 100%;
+  max-height: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 13px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.alert-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  border: 1px solid #f5b7b1;
+  color: #93000a;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+
+.alert-info {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid #b5d5e8;
+  color: #1b4b66;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+
+.alert-success {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--success-soft);
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Vue Flow Overrides */
+.vue-flow__edge-labels {
+  z-index: 30 !important;
+}
+
+.vue-flow__edge-text {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vue-flow__edge-textbg {
+  fill: #ffffff;
+  fill-opacity: 0.92;
+}
+
+.vue-flow__node {
+  border: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+.vue-flow__handle {
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border: 2px solid var(--accent);
+  box-shadow: 0 1px 3px rgba(24, 28, 32, 0.18);
+  cursor: crosshair;
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+/* Generous invisible grab area around node connection handles without shifting position */
+.vue-flow__handle::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 999px;
+}
+
+.vue-flow__handle:hover {
+  background: var(--accent);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(39, 100, 134, 0.28);
+}
+
+/* Visible, generous grab targets for re-anchoring selected relationship ends */
+.vue-flow__edgeupdater {
+  cursor: grab;
+  fill: rgba(39, 100, 134, 0.12);
+  stroke: rgba(39, 100, 134, 0.65);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  transition: fill 0.12s ease, stroke 0.12s ease, stroke-width 0.12s ease;
+}
+
+.vue-flow__edgeupdater:hover {
+  fill: rgba(39, 100, 134, 0.28);
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-dasharray: none;
+}
+
+.vue-flow__edgeupdater:active {
+  cursor: grabbing;
+  fill: rgba(39, 100, 134, 0.36);
+}

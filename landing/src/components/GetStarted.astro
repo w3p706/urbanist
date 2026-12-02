@@ -1,0 +1,246 @@
+---
+import CodeBlock from '@/components/CodeBlock.astro';
+import { getStarted, links } from '@/data/content';
+---
+<section id="starten" aria-labelledby="h-starten" class="section">
+  <div class="wrap g" data-get-started>
+    <div class="c-full head">
+      <div>
+        <p class="kicker eyebrow"><span aria-hidden="true"></span>{getStarted.kicker}</p>
+        <h2 id="h-starten" class="h2" style="margin-top: 16px; max-width: 18ch">{getStarted.title}</h2>
+      </div>
+      <p class="lead muted" style="max-width: 44ch">{getStarted.lead}</p>
+    </div>
+
+    <div class="c-full switch-wrap">
+      <div class="switch" role="tablist" aria-label="Start-Option wählen">
+        <button
+          type="button"
+          role="tab"
+          id="tab-local"
+          aria-controls="panel-local"
+          aria-selected="true"
+          class="switch-btn is-active"
+          data-start-tab="local"
+        >
+          {getStarted.tabs.local}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-install"
+          aria-controls="panel-install"
+          aria-selected="false"
+          tabindex="-1"
+          class="switch-btn"
+          data-start-tab="install"
+        >
+          {getStarted.tabs.install}
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel 1: Lokal ausprobieren -->
+    <div
+      id="panel-local"
+      role="tabpanel"
+      aria-labelledby="tab-local"
+      class="c-full start-panel"
+      data-start-panel="local"
+    >
+      <p class="muted panel-intro">{getStarted.trial.intro}</p>
+
+      <div class="g">
+        {getStarted.trial.steps.map((s, i) => (
+          <div class="c-4 cell cell--accent step">
+            <p class="red" style="font-weight: 500; font-size: 14px">0{i + 1}</p>
+            <h3 class="h3" style="margin: 10px 0 8px; font-size: 21px">{s.title}</h3>
+            <p class="muted" style="margin-bottom: 18px; font-size: 15.5px">{s.text}</p>
+            <div class="code-slot"><CodeBlock code={s.code} label={s.title} /></div>
+          </div>
+        ))}
+      </div>
+
+      <div class="accounts">
+        <h3 class="h3">{getStarted.trial.accounts.title}</h3>
+        <table>
+          <thead><tr><th scope="col">Rolle</th><th scope="col">E-Mail</th><th scope="col">Passwort</th></tr></thead>
+          <tbody>
+            {getStarted.trial.accounts.rows.map(([role, mail, pw]) => (
+              <tr><td>{role}</td><td><code>{mail}</code></td><td><code>{pw}</code></td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="muted" style="font-size: 14.5px">{getStarted.trial.accounts.note}</p>
+      </div>
+
+      <div class="panel-actions">
+        <a class="btn btn-dark" href={links.github} target="_blank" rel="noopener noreferrer">Repository auf GitHub</a>
+        <p class="muted" style="font-size: 14px">{getStarted.trial.hint}</p>
+      </div>
+    </div>
+
+    <!-- Panel 2: Auf eigenem Server installieren -->
+    <div
+      id="panel-install"
+      role="tabpanel"
+      aria-labelledby="tab-install"
+      hidden
+      class="c-full start-panel"
+      data-start-panel="install"
+    >
+      <p class="muted panel-intro">{getStarted.deploy.intro}</p>
+
+      <div class="reqs">
+        <p class="kicker">Voraussetzungen</p>
+        <div class="req-grid">
+          {getStarted.deploy.requirements.map((r) => (
+            <div><p class="req-h">{r.title}</p><p class="muted" style="font-size: 15px">{r.text}</p></div>
+          ))}
+        </div>
+      </div>
+
+      <div class="g">
+        {getStarted.deploy.steps.map((s, i) => (
+          <>
+            <div class="c-l step-head cell cell--accent">
+              <p aria-hidden="true" class="no">0{i + 1}</p>
+              <h3 class="h3" style="margin-top: 10px; font-size: 21px">{s.title}</h3>
+            </div>
+            <div class="c-r step-body cell cell--accent">
+              <p class="muted" style="max-width: 64ch">{s.text}</p>
+              {s.code && <CodeBlock code={s.code} label={s.title} />}
+              {s.table && (
+                <table>
+                  <thead><tr><th scope="col">Variable</th><th scope="col">Bedeutung</th></tr></thead>
+                  <tbody>
+                    {s.table.map(([k, v]) => <tr><td><code>{k}</code></td><td>{v}</td></tr>)}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </>
+        ))}
+      </div>
+
+      <div class="extras">
+        {getStarted.deploy.extras.map((e) => (
+          <div>
+            <p class="req-h">{e.title}</p>
+            <p class="muted" style="font-size: 15px">{e.text}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-get-started]');
+  if (root) {
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-start-tab]'));
+    const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-start-panel]'));
+
+    function select(mode: 'local' | 'install', moveFocus = false) {
+      tabs.forEach((btn) => {
+        const active = btn.dataset.startTab === mode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.tabIndex = active ? 0 : -1;
+        if (active && moveFocus) btn.focus();
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.startPanel !== mode;
+      });
+    }
+
+    function syncFromHash() {
+      const h = window.location.hash;
+      if (h === '#installieren' || h === '#betrieb') select('install');
+      else if (h === '#ausprobieren') select('local');
+    }
+
+    tabs.forEach((btn, i) => {
+      btn.addEventListener('click', () => select(btn.dataset.startTab === 'install' ? 'install' : 'local'));
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const next = tabs[(i + 1) % tabs.length];
+          select(next.dataset.startTab === 'install' ? 'install' : 'local', true);
+        }
+      });
+    });
+
+    window.addEventListener('hashchange', syncFromHash);
+    syncFromHash();
+  }
+</script>
+
+<style>
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px 48px;
+  }
+  .switch-wrap { border-bottom: 1px solid var(--border-strong); padding-bottom: 20px; }
+  .switch {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 5px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+  .switch-btn {
+    min-height: 44px;
+    padding: 0 22px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .switch-btn:hover { color: var(--text-primary); }
+  .switch-btn.is-active { background: var(--bg-inverse); color: var(--text-inverse); }
+
+  .start-panel { display: flex; flex-direction: column; gap: 36px; }
+  .start-panel[hidden] { display: none; }
+  .panel-intro { max-width: 66ch; font-size: 17px; }
+
+  .step { display: flex; flex-direction: column; }
+  .code-slot { margin-top: auto; }
+
+  .accounts, .reqs {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    padding: clamp(20px, 3vw, 36px);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .req-grid, .extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .req-h { font-weight: 600; margin-bottom: 6px; }
+  .no { font-weight: 100; font-size: clamp(44px, 4.5vw, 68px); line-height: 0.9; letter-spacing: -0.04em; color: var(--red-text); }
+  .step-body { display: flex; flex-direction: column; gap: 18px; }
+  .extras { border-top: 1px solid var(--border-strong); padding-top: 28px; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 15px; background: var(--bg-surface); }
+  th, td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 500; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary); }
+  td code { font-size: 13.5px; font-family: var(--font-mono); }
+
+  .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
+
+  @media (max-width: 960px) {
+    .req-grid, .extras { grid-template-columns: 1fr; }
+    .step-head { padding-bottom: 0; }
+    .step-body { border-top: 0; padding-top: 0; margin-top: -24px; }
+  }
+</style>

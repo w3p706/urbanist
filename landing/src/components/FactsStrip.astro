@@ -1,0 +1,40 @@
+---
+import { facts } from '@/data/content';
+---
+<section aria-label="Kernfunktionen im Überblick" class="facts">
+  <div class="wrap">
+    <ul class="fact-grid">
+      {facts.map((f) => (
+        <li class="fact">
+          <p class="fact-title">{f.title}</p>
+          <p class="fact-detail muted">{f.detail}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .facts { border-block: 1px solid var(--border); background: var(--bg-surface); }
+  .fact-grid {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0 24px;
+  }
+  .fact { padding: 26px 0; }
+  .fact-title { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; line-height: 1.25; }
+  .fact-detail { margin-top: 4px; font-size: 13.5px; line-height: 1.4; }
+  @media (max-width: 1100px) {
+    .fact-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .fact { border-bottom: 1px solid var(--border); }
+    .fact:nth-last-child(-n+3) { border-bottom: 0; }
+  }
+  @media (max-width: 640px) {
+    .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fact:nth-last-child(-n+3) { border-bottom: 1px solid var(--border); }
+    .fact:nth-last-child(-n+2) { border-bottom: 0; }
+  }
+</style>

@@ -1,0 +1,4545 @@
+{
+ "schemaVersion": "1.0",
+ "metadata": {
+  "sourceSystem": "Urbanist Demo-Generator",
+  "exportedAt": "2026-11-29T12:00:00Z",
+  "description": "ArchiMate-3.2-Demo-Modell Papeterie Pilatus GmbH (55 Elemente + Meilenstein, 6 Sichten)"
+ },
+ "modelRoots": [
+  {
+   "id": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "name": "Papeterie Pilatus GmbH – Enterprise Architecture",
+   "notation": "ArchiMate",
+   "sortOrder": 0
+  }
+ ],
+ "packages": [
+  {
+   "id": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "modelRootId": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "parentPackageId": null,
+   "name": "01_Motivation",
+   "description": "Stakeholder, Treiber, Ist-Bewertung, Ziele, Prinzipien, Anforderung & Budget-Constraint",
+   "sortOrder": 0
+  },
+  {
+   "id": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "modelRootId": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "parentPackageId": null,
+   "name": "02_Strategy",
+   "description": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "modelRootId": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "parentPackageId": null,
+   "name": "03_Business",
+   "description": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "modelRootId": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "parentPackageId": null,
+   "name": "04_Application",
+   "description": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "modelRootId": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "parentPackageId": null,
+   "name": "05_Technology",
+   "description": "",
+   "sortOrder": 4
+  },
+  {
+   "id": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "modelRootId": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "parentPackageId": null,
+   "name": "06_Migration",
+   "description": "",
+   "sortOrder": 5
+  },
+  {
+   "id": "b2aea2ef-7e32-5bc3-b127-dd32b7db4bde",
+   "modelRootId": "85e70f8f-d387-55ad-9362-5197213d933d",
+   "parentPackageId": null,
+   "name": "99_Views",
+   "description": "6 zielgruppenspezifische Sichten (nur Referenzen auf 01–06)",
+   "sortOrder": 6
+  }
+ ],
+ "elements": [
+  {
+   "id": "d3b8435b-cef9-517c-8398-85552bbac5c5",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Stakeholder",
+   "title": "Geschäftsleitung (Inhaberin / CEO)",
+   "alias": "MOT-01",
+   "description": "Führt die Papeterie operativ und strategisch, verantwortet Wirtschaftlichkeit sowie IT-Entscheide und arbeitet teils per VPN im Homeoffice.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "245704a7-7bc6-56c3-8bc3-e914278a696e",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Driver",
+   "title": "Margendruck & Online-Wettbewerb im Schweizer Fachhandel",
+   "alias": "MOT-02",
+   "description": "Sinkende Handelsspannen (laut VSP-Präsident Köhler in eigenen Läden 1–2 % p.a.), Beratungsklau und B2B-Digitalerwartungen verlangen schlanke Prozesse.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "c88021b2-8409-5cb5-ae4b-a8835bb7c1ac",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Assessment",
+   "title": "Kritischer Server-SPOF & manuelle Daten-/Identitäts-Silos",
+   "alias": "MOT-03",
+   "description": "Ein einziger lokaler Server trägt ERP, Kassen, AD und Dateien; zudem fehlen Echtzeit-Sync zum Webshop sowie Cloud-Sync zwischen AD und M365.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Risiko",
+     "value": "Hoch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Risiko: Hoch"
+    }
+   ]
+  },
+  {
+   "id": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Goal",
+   "title": "Ausfallsicheren Omnichannel-Betrieb & digitale Effizienz erreichen",
+   "alias": "MOT-04",
+   "description": "Stationäre Fachberatung und Online-Kanal sollen nahtlos, wartungsarm und ohne lokalen Single Point of Failure zusammenwirken.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Outcome",
+   "title": "Bestandsabgleich < 15 Min. & >= 99,5 % IT-Verfügbarkeit",
+   "alias": "MOT-05",
+   "description": "Messbares Zielergebnis: Senkung des manuellen Pflegeaufwands von ~6 h auf < 2 h/Woche, aktuelle Webshop-Bestände und Eliminierung des Einzelserver-SPOF.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "KPI-Ziel (18 Mon.) [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "KPI-Ziel (18 Mon.) [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "0c62ebda-eb39-52f9-92da-4ec20e6933fe",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Principle",
+   "title": "Single Source of Truth für Stamm-, Bestands- und Identitätsdaten",
+   "alias": "MOT-06",
+   "description": "Artikel-, Bestands-, Kunden- und Benutzerkonten werden genau einmal führend gepflegt und automatisiert in Zielsysteme verteilt.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "b60b0140-6058-594e-94f8-21fe388cfd90",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Principle",
+   "title": "Cloud-First & Ausfallsicherheit vor lokalem Einzelserver-Betrieb",
+   "alias": "MOT-07",
+   "description": "Geschäftskritische Basisdienste und Fachapplikationen werden bevorzugt als hochverfügbare Standard-Cloud-Services betrieben.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Requirement",
+   "title": "Automatisierter ERP–Webshop-Sync & Entra-ID-/SharePoint-Integration",
+   "alias": "MOT-08",
+   "description": "Bidirektionaler Abgleich von Artikeln, Preisen, Beständen und Aufträgen (< 15 Min.) sowie Ablösung von lokalem AD und Fileserver durch Entra ID & SharePoint.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Konkretisiert MOT-06 & MOT-07"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Konkretisiert MOT-06 & MOT-07"
+    }
+   ]
+  },
+  {
+   "id": "02f0b641-6ff2-5de4-920a-a74a229488dd",
+   "packageId": "aba22961-f633-5e83-897c-42cbac9c37f9",
+   "elementType": "ArchiMate_Constraint",
+   "title": "KMU-IT-Budget (< CHF 15'000/Jahr) ohne eigene IT-Abteilung",
+   "alias": "MOT-09",
+   "description": "Alle Zielkomponenten müssen schlüsselfertige Standard-SaaS-Lösungen sein, die ohne internes IT-Personal durch einen externen Schweizer IT-Partner wartbar sind.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Konkretisiert MOT-07 [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Konkretisiert MOT-07 [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "17e5f4b7-97ad-57ab-849d-346a005ab3e7",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_CourseOfAction",
+   "title": "Stufenweise Cloud-Modernisierung & Omnichannel-Integration",
+   "alias": "STR-01",
+   "description": "Zweistufiger Umbau: zuerst M365/Entra-ID/SharePoint-Modernisierung, danach automatisierte ERP–Webshop-Kopplung und Ablösung des Einzelservers.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "82bb72b2-93e9-58d1-97f6-42a68808bbd0",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_ValueStream",
+   "title": "Papeterie-Wertstrom: Beschaffen bis Verkaufen",
+   "alias": "STR-02",
+   "description": "Ende-zu-Ende-Wertschöpfung vom Sortimentseinkauf über die Lagerbewirtschaftung bis zum stationären und digitalen Verkauf.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "9d88bd73-2e60-565b-a6e7-ab0b2569f58c",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_ValueStream",
+   "title": "Stufe 1: Sortiment & Beschaffung",
+   "alias": "STR-03",
+   "description": "Sortimentsgestaltung, Stammdatenpflege und bedarfsgerechte Warenbestellung bei den zwei Grosshandelslieferanten.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "VS-Stufe 1"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "VS-Stufe 1"
+    }
+   ]
+  },
+  {
+   "id": "88c39720-7287-5920-ace6-a9219266c9e5",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_ValueStream",
+   "title": "Stufe 2: Lager & Bestandsführung",
+   "alias": "STR-04",
+   "description": "Wareneingangsprüfung, Auszeichnung, Bestandsbuchung und Bereitstellung für Verkaufsfläche oder B2B-Auslieferung.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "VS-Stufe 2"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "VS-Stufe 2"
+    }
+   ]
+  },
+  {
+   "id": "f9477568-f505-5515-b18a-8129dbb7d0b7",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_ValueStream",
+   "title": "Stufe 3: Omnichannel-Verkauf & Kundenservice",
+   "alias": "STR-05",
+   "description": "Persönliche Beratung und Kassiervorgang im Geschäft sowie digitale Auftragsabwicklung für B2B-, Schul- und Privatkunden.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "VS-Stufe 3"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "VS-Stufe 3"
+    }
+   ]
+  },
+  {
+   "id": "df0ef95c-0fab-54be-a873-345193f26ae6",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_Capability",
+   "title": "Beschaffung & Bestandsverwaltung",
+   "alias": "STR-06",
+   "description": "Fähigkeit zur bedarfsgerechten Lieferantenbestellung sowie zur kanalübergreifend konsistenten Pflege von Artikelstamm, Preisen und Lagerbeständen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Capability-Typ",
+     "value": "Core"
+    },
+    {
+     "key": "Handlungsbedarf",
+     "value": "Improve"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Core | Improve"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_Capability",
+   "title": "Stationärer Fachverkauf & Beratung",
+   "alias": "STR-07",
+   "description": "Differenzierende Fähigkeit zur kompetenten Beratung vor Ort (z. B. Schulthek, Schreibgeräte, Geschenke) und raschen Kassenabwicklung.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Capability-Typ",
+     "value": "Strategic"
+    },
+    {
+     "key": "Handlungsbedarf",
+     "value": "Keep"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Strategic | Keep"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "13734eec-d47d-5619-8bb5-e82de5af120a",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_Capability",
+   "title": "Digitaler Kundenauftritt & E-Commerce",
+   "alias": "STR-08",
+   "description": "Fähigkeit zur digitalen Sichtbarkeit (Homepage, Kurse, Services) sowie zur bequemen Online-Bestellung für B2B- und B2C-Kunden.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Capability-Typ",
+     "value": "Strategic"
+    },
+    {
+     "key": "Handlungsbedarf",
+     "value": "Build"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Strategic | Build"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_Capability",
+   "title": "Arbeitsplatz-, Identitäts- & Dokumentenverwaltung",
+   "alias": "STR-09",
+   "description": "Fähigkeit zur sicheren Benutzerauthentifizierung, Bürokommunikation und ortsunabhängigen Dokumentenzusammenarbeit (Laden & Homeoffice).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Capability-Typ",
+     "value": "Enabling"
+    },
+    {
+     "key": "Handlungsbedarf",
+     "value": "Improve"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Enabling | Improve"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "02d2afc5-d89b-50e6-aa56-6b711fce8ce8",
+   "packageId": "251e304d-4bb6-5fc0-9acd-49e14415f1e3",
+   "elementType": "ArchiMate_Resource",
+   "title": "5-köpfiges Fachhandelsteam & Ladenstandort",
+   "alias": "STR-10",
+   "description": "Fünf Mitarbeitende (Geschäftsführung, Stv./Admin, Lager/Logistik, 2× Verkauf) sowie das physische Ladengeschäft inkl. Verkaufsfläche und Lager.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kernressource"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kernressource"
+    }
+   ],
+   "lastReviewedAt": "2025-08-20"
+  },
+  {
+   "id": "cabd694b-90b9-5975-b1d6-8013fcddc1e2",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessActor",
+   "title": "Papeterie Pilatus GmbH (5 Mitarbeitende, 1 Geschäft)",
+   "alias": "BUS-01",
+   "description": "Inhabergeführte Schweizer Papeterie mit 5 Mitarbeitenden an einem Standort (2 Kassen-, 2 Büro-, 1 Lager-, 1 Admin-Platz + CEO-Homeoffice).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Intern"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "1 Standort"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Intern | 1 Standort"
+    }
+   ]
+  },
+  {
+   "id": "09072401-2463-5179-9548-906e4303208e",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessActor",
+   "title": "Grosshandels-Lieferanten (Office World Trade & Penta Vertrieb)",
+   "alias": "BUS-02",
+   "description": "Zwei Hauptlieferanten: Office World Trade (Bürobedarf, Schule, EDI) sowie Penta Vertrieb (Geschenke, Kreativ-, Party- und Dekorationsartikel).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Extern"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "2 Lieferanten [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Extern | 2 Lieferanten [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "c405a527-a1e1-5a43-b7fe-51711a1ffd97",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessRole",
+   "title": "Verkaufs- & Beratungsfachkraft",
+   "alias": "BUS-03",
+   "description": "Berät Privat- und Geschäftskunden im Laden, bedient die zwei Kassenarbeitsplätze und bewirtschaftet die Verkaufsregale.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "2 MA"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "2 Kassenplätze"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "2 MA | 2 Kassenplätze"
+    }
+   ]
+  },
+  {
+   "id": "7ca91212-26ff-5191-a8d1-12938dacfd18",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessRole",
+   "title": "Lager-, Einkaufs- & Backoffice-Verantwortliche",
+   "alias": "BUS-04",
+   "description": "Verantwortet Lieferantenbestellungen, Wareneingang, Bestandsbuchungen, manuelle Webshop-Pflege sowie Debitoren-/Kreditorenadministration.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "2 MA"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "1 Lager, 2 Büro, 1 Admin"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "2 MA | 1 Lager, 2 Büro, 1 Admin"
+    }
+   ]
+  },
+  {
+   "id": "7ee96886-9e24-5c3d-8004-c3d598ec0604",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessRole",
+   "title": "Geschäftsführung (CEO)",
+   "alias": "BUS-05",
+   "description": "Steuert Sortiment, Konditionen und Finanzen und greift im Homeoffice über einen verschlüsselten VPN-Tunnel auf den lokalen Firmenserver zu.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "1 MA"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Büro & VPN-Homeoffice"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "1 MA | Büro & VPN-Homeoffice"
+    }
+   ]
+  },
+  {
+   "id": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessProcess",
+   "title": "Ware beschaffen und einlagern",
+   "alias": "BUS-06",
+   "description": "Löst Bestellungen bei beiden Lieferanten aus, prüft Wareneingänge am Lagerarbeitsplatz und verbucht Bestände im Warenwirtschaftssystem.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "VS-Stufe 1 & 2"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "VS-Stufe 1 & 2"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessProcess",
+   "title": "Ladenverkauf und Fachberatung abwickeln",
+   "alias": "BUS-07",
+   "description": "Berät Kunden im Geschäft, erfasst Verkäufe an den zwei Kassenarbeitsplätzen, wickelt Zahlungen ab und reduziert den Filialbestand.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "VS-Stufe 3"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "VS-Stufe 3"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessProcess",
+   "title": "Online-Bestellungen pflegen und abwickeln",
+   "alias": "BUS-08",
+   "description": "Pflegt Eigenartikel im externen Webshop, überträgt eingehende B2B-/B2C-Aufträge manuell ins ERP und organisiert Abholung oder Versand.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "VS-Stufe 3"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "VS-Stufe 3"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessFunction",
+   "title": "Kaufmännische Administration & Kommunikation",
+   "alias": "BUS-09",
+   "description": "Bündelt Buchhaltung, Offertwesen, E-Mail-Kommunikation, lokale Dokumentenablage und Koordination des externen IT-Partners.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Backoffice"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Backoffice"
+    }
+   ],
+   "lastReviewedAt": "2025-08-20"
+  },
+  {
+   "id": "a3167e1a-519d-5ad8-adcc-79df73a4ef67",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessService",
+   "title": "Papeterie-Fachverkaufs- & Bestellservice",
+   "alias": "BUS-10",
+   "description": "Kombinierter Kundenservice aus persönlicher Fachberatung im Ladengeschäft sowie 24/7-Onlinebestellung von Büro-, Schul- und Geschenkartikeln.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kunden-Service"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kunden-Service"
+    }
+   ]
+  },
+  {
+   "id": "737365bd-31a3-5f88-a9d7-badd027d3507",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessInterface",
+   "title": "Ladenkasse & Online-Kanäle (Homepage / Webshop)",
+   "alias": "BUS-11",
+   "description": "Physischer Zugang über die zwei Kassenarbeitsplätze im Geschäft sowie digitaler Zugang über externe Homepage und externen Webshop.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Touchpoints"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Touchpoints"
+    }
+   ]
+  },
+  {
+   "id": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+   "packageId": "71243ebd-6c3b-5bc0-948e-a8156f4c12a3",
+   "elementType": "ArchiMate_BusinessObject",
+   "title": "Artikelstamm, Lagerbestand & Kundenauftrag",
+   "alias": "BUS-12",
+   "description": "Zentrale fachliche Informationseinheit zu Produkten, Preisen, verfügbarem Filialbestand sowie stationären und digitalen Kundenaufträgen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kern-Geschäftsobjekt"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kern-Geschäftsobjekt"
+    }
+   ]
+  },
+  {
+   "id": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "Papsoft papWIN / papCASH (Kernapplikation ERP & POS)",
+   "alias": "APP-01",
+   "description": "On-Premises-Kernapplikation für Warenwirtschaft, Einkauf, Lager und 2 Kassen; hoher Geschäftswert, aber lokaler Legacy-Betrieb auf Einzelserver.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "TIME",
+     "value": "Migrate"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "TIME: Migrate [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "officeprofi Webshop (Externer Webshop)",
+   "alias": "APP-02",
+   "description": "Extern gehosteter B2B-/B2C-White-Label-Webshop (Typ officeprofi / Grosshandels-Shop mit breitem Standardsortiment und Fremdartikelpflege) ohne Echtzeit-ERP-Sync.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "TIME",
+     "value": "Invest"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "TIME: Invest [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "0a4da03c-74b5-5698-8192-552347743520",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "Externe Firmen-Homepage (CMS / WordPress)",
+   "alias": "APP-03",
+   "description": "Extern gehostete Informationswebsite für Öffnungszeiten, Services, Kreativkurse und Absprung-Link zum Webshop; stabil, aber ohne Systemintegration.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "TIME",
+     "value": "Tolerate"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "TIME: Tolerate [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "27924e28-6d0d-5331-acdd-1af8759dc084",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "Microsoft 365 (Office 365 ohne SharePoint)",
+   "alias": "APP-04",
+   "description": "Cloud-Produktivitätssuite (Exchange Online, Outlook, Word, Excel) mit getrennten Cloud-Konten; SharePoint Online bleibt derzeit ungenutzt.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "TIME",
+     "value": "Invest"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "TIME: Invest"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "e5afe74e-aa1e-58f9-81af-3c3520b536b9",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationService",
+   "title": "Warenwirtschafts-, Lager- & POS-Service",
+   "alias": "APP-05",
+   "description": "Stellt Kassenabwicklung, Artikelstammverwaltung, Bestandsführung und Einkauf für Laden, Lager, Büro und CEO bereit.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "4108638f-1982-590d-95b0-2d83ec8fdc32",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationService",
+   "title": "E-Commerce- & Web-Informationsservice",
+   "alias": "APP-06",
+   "description": "Stellt Online-Produktkatalog, digitale Bestellfunktion sowie öffentliche Unternehmens- und Service-Informationen bereit.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "5b74a6ca-56ce-5b3d-8132-79d3e5dd5ba7",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationService",
+   "title": "E-Mail- & Office-Produktivitätsservice",
+   "alias": "APP-07",
+   "description": "Stellt geschäftliche E-Mail-Kommunikation, Kalender und Office-Bearbeitung für Administration, Büro und Homeoffice bereit.",
+   "notes": "",
+   "tags": []
+  },
+  {
+   "id": "606cfa03-d8c5-58e5-b5ce-09abd9d3566c",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_ApplicationInterface",
+   "title": "Lieferanten-EDI & Manueller CSV/XML-Abgleich",
+   "alias": "APP-08",
+   "description": "XML/CSV-Datenschnittstelle zu Office World Trade (Katalog/Bestellung) sowie manueller Dateiaustausch zwischen Kernapplikation und Webshop.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Medienbruch-Zone"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Medienbruch-Zone"
+    }
+   ]
+  },
+  {
+   "id": "aaeb88b8-0bb0-5d6c-b64d-a4ea41ddaa93",
+   "packageId": "8b60d93c-a344-5ff9-a021-cf160c72cae5",
+   "elementType": "ArchiMate_DataObject",
+   "title": "Artikel-, Bestands- & Auftragsdaten (ERP & Webshop)",
+   "alias": "APP-09",
+   "description": "Strukturierte Datensätze zu Artikeln, Preisen, Beständen und Aufträgen – aktuell doppelt im lokalen ERP und im externen Webshop gepflegt.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Redundant gepflegt!"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Redundant gepflegt!"
+    }
+   ]
+  },
+  {
+   "id": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_Device",
+   "title": "On-Premises Server SRV-PAP-01 (Einzelserver)",
+   "alias": "TEC-01",
+   "description": "Einziger physischer Windows-Server im Hinterzimmer; hostet Kernapplikation, Datenbank, klassisches Active Directory und lokalen Fileserver.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "SPOF!"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Kritisch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "SPOF! | Kritisch"
+    }
+   ],
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_SystemSoftware",
+   "title": "Windows Server OS, MS SQL Server & Klassisches AD DS",
+   "alias": "TEC-02",
+   "description": "Betriebssystem, ERP-Datenbank, lokale SMB-Dateifreigaben und klassisches Active Directory ohne Synchronisierung zu Microsoft 36514.",
+   "notes": "**[Annahme] Versionen:** Windows Server 2016 Standard, SQL Server 2016 Standard, AD DS (Funktionsebene 2016).\n\n- SQL Server 2016: Extended Support endete am 14.07.2026 (bereits abgelaufen)\n- Windows Server 2016: Extended Support endet am 12.01.2027\n\n→ Kein weiterer Ausbau; Ablösung durch WP 1 (Entra ID) und WP 2 (Cloud-ERP/POS).",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kein Entra-Sync! [Annahme DB]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kein Entra-Sync! [Annahme DB]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    },
+    {
+     "key": "Version",
+     "value": "Windows Server 2016 / SQL Server 2016 [Annahme]"
+    }
+   ],
+   "vendorSupportEndDate": "2026-07-14",
+   "technologyStandardStatus": "Restricted"
+  },
+  {
+   "id": "664402f1-64b4-5505-bae2-74a9ca67e2b9",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_Device",
+   "title": "Arbeitsplatz-Endgeräte (6× vor Ort + CEO-Homeoffice-Laptop)",
+   "alias": "TEC-03",
+   "description": "Physische Clients: 2 Kassen-PCs inkl. Scanner, 2 Büro-PCs, 1 Lager-PC, 1 Administrations-PC im Geschäft sowie 1 Laptop im CEO-Homeoffice.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "2 Büro, 2 Kasse, 1 Lager, 1 Admin + HO"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "2 Büro, 2 Kasse, 1 Lager, 1 Admin + HO"
+    }
+   ],
+   "lastReviewedAt": "2025-08-20"
+  },
+  {
+   "id": "2832139a-03e6-5aa2-ab86-0bb44a68f2af",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_Node",
+   "title": "Externe Cloud- & Hosting-Plattformen (M365, Webshop & Homepage)",
+   "alias": "TEC-04",
+   "description": "Extern betriebene Plattformen für Microsoft 365 (Cloud), externen Webshop (Grosshandels-Hosting) und gehostete Firmen-Homepage.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "SaaS / Managed"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "SaaS / Managed"
+    }
+   ],
+   "technologyStandardStatus": "Approved",
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "b67dfc84-8ab1-59ca-9191-9abcf8d4c84e",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_CommunicationNetwork",
+   "title": "Geschäfts-LAN/WLAN & KMU-Firewall mit VPN-Gateway",
+   "alias": "TEC-05",
+   "description": "Lokales Netzwerk für alle 6 Arbeitsplätze und SRV-PAP-01 sowie Internet-Firewall mit SSL-/IPsec-VPN-Endpunkt.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Ladennetz + Internet"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Ladennetz + Internet"
+    }
+   ],
+   "lastReviewedAt": "2025-08-20"
+  },
+  {
+   "id": "0ffa8fdd-1ef2-5d4e-9777-0fa619171689",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_Path",
+   "title": "Verschlüsselter VPN-Tunnel (CEO Homeoffice ↔ SRV-PAP-01)",
+   "alias": "TEC-06",
+   "description": "Logischer verschlüsselter Kommunikationspfad vom CEO-Homeoffice über die Geschäfts-Firewall direkt auf lokale Files und papWIN.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Remote-Access"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Remote-Access"
+    }
+   ]
+  },
+  {
+   "id": "c70e8ed1-ab2c-561c-8c09-06f820b0f0f5",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_TechnologyService",
+   "title": "Lokaler ERP-Hosting-, AD-Login- & Fileserver-Service",
+   "alias": "TEC-07",
+   "description": "Stellt SQL-Datenbankzugriff, lokale AD-Authentifizierung, Netzlaufwerke und Remote-Zugriff für Kernapplikation und Arbeitsplätze bereit.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "SPOF-Service"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "SPOF-Service"
+    }
+   ],
+   "technologyStandardStatus": "Restricted",
+   "vendorSupportEndDate": "2027-01-12"
+  },
+  {
+   "id": "abfc38b4-53fb-51c6-a53d-35a190a940c6",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_TechnologyService",
+   "title": "Cloud-SaaS- & Web-Hosting-Service",
+   "alias": "TEC-08",
+   "description": "Stellt externen Betrieb, HTTPS-Auslieferung und Cloud-Verfügbarkeit für Microsoft 365, externen Webshop und Firmen-Homepage bereit.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Hochverfügbar"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Hochverfügbar"
+    }
+   ],
+   "technologyStandardStatus": "Approved",
+   "lastReviewedAt": "2026-10-15"
+  },
+  {
+   "id": "81a68b6b-6ca8-55b0-a64e-0086953b83f9",
+   "packageId": "df3e0e25-a28e-59a4-84ad-11dca4b93e26",
+   "elementType": "ArchiMate_Artifact",
+   "title": "papWIN-SQL-Datenbank & Lokale Dateifreigaben",
+   "alias": "TEC-09",
+   "description": "Physische Datenbankdateien der Kernapplikation sowie lokale Netzlaufwerk-Dokumente (Offerten, Buchhaltung, Listen) auf SRV-PAP-01.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "On-Prem Datenbestand [Annahme DB]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "On-Prem Datenbestand [Annahme DB]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+   "packageId": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "elementType": "ArchiMate_Plateau",
+   "title": "Plateau As-Is: Ein-Server-Betrieb & isolierte Cloud-Inseln",
+   "alias": "MIG-01",
+   "description": "Aktuelle Architektur mit lokalem Server-SPOF, unsynchronisiertem AD, Office 365 ohne SharePoint und entkoppeltem Webshop.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Ist-Zustand (2026)"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Ist-Zustand (2026)"
+    }
+   ]
+  },
+  {
+   "id": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+   "packageId": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "elementType": "ArchiMate_Plateau",
+   "title": "Plateau Target: Resiliente Cloud- & Omnichannel-Papeterie",
+   "alias": "MIG-02",
+   "description": "Zielarchitektur mit Entra ID (SSO/MFA), SharePoint Online, automatisiertem ERP-Webshop-Sync und Cloud-fähigem ERP/POS ohne lokalen SPOF.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Zielbild (2027/28)"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Zielbild (2027/28)"
+    }
+   ]
+  },
+  {
+   "id": "f87a6391-2eaa-572a-b695-c414b6686f81",
+   "packageId": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "elementType": "ArchiMate_Gap",
+   "title": "Gap 1: Medienbruch ERP ↔ Externer Webshop & Doppelpflege",
+   "alias": "MIG-03",
+   "description": "Fehlende Echtzeit-Kopplung führt zu doppelter Artikel-, Preis- und Bestandsführung zwischen Kernapplikation und externem Webshop.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Spannungsfeld 1"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Spannungsfeld 1"
+    }
+   ]
+  },
+  {
+   "id": "97714181-3a98-5995-9105-149504e79ab5",
+   "packageId": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "elementType": "ArchiMate_Gap",
+   "title": "Gap 2: Server-SPOF, isoliertes AD & fehlendes SharePoint",
+   "alias": "MIG-04",
+   "description": "Einzelserver-Ausfallrisiko, unsynchronisiertes AD neben M365 und lokaler Fileserver-/VPN-Zwang statt moderner Cloud-Kollaboration.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Spannungsfeld 2 & 3"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Spannungsfeld 2 & 3"
+    }
+   ]
+  },
+  {
+   "id": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+   "packageId": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 1: M365-Modernisierung (Entra ID Join, MFA & SharePoint Online)",
+   "alias": "MIG-05",
+   "description": "Ablösung des klassischen AD durch Microsoft Entra ID, Migration der lokalen Dateifreigaben nach SharePoint Online und Abbau des VPN-Dateizwangs.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q1–Q2"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Quick Win"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q1–Q2 | Quick Win"
+    }
+   ]
+  },
+  {
+   "id": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "packageId": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 2: ERP–Webshop-Integration & Cloud-ERP/POS-Migration",
+   "alias": "MIG-06",
+   "description": "Einführung des bidirektionalen ERP–Webshop-Syncs (< 15 Min.) sowie Migration von ERP/POS in ein hochverfügbares Cloud-Hosting inkl. Rückbau SRV-PAP-01.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q2–Q4"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Kernumbau"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q2–Q4 | Kernumbau"
+    }
+   ]
+  },
+  {
+   "id": "1a9e69db-14ff-5d43-ac65-8ec13e436b8b",
+   "packageId": "7700fdb0-6e4f-5a6d-a3dc-c32adb1e9a69",
+   "elementType": "ArchiMate_ImplementationEvent",
+   "title": "Meilenstein: Entra ID & SharePoint produktiv",
+   "alias": "MIG-07",
+   "description": "Abschluss von WP 1: alle Arbeitsplätze Entra-ID-joined mit MFA, Fileserver-Daten in SharePoint Online, VPN-Dateizugriff abgeschaltet. Startfreigabe für WP 2.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q2"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Synchronisationspunkt"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q2 | Synchronisationspunkt"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "8a8ff657-918b-5951-91c3-58190c236301",
+   "sourceElementId": "d3b8435b-cef9-517c-8398-85552bbac5c5",
+   "targetElementId": "245704a7-7bc6-56c3-8bc3-e914278a696e",
+   "relationshipType": "Association",
+   "name": "ist betroffen von",
+   "description": ""
+  },
+  {
+   "id": "2038263a-b12c-5e31-a40f-3563886c4cd4",
+   "sourceElementId": "c88021b2-8409-5cb5-ae4b-a8835bb7c1ac",
+   "targetElementId": "245704a7-7bc6-56c3-8bc3-e914278a696e",
+   "relationshipType": "Association",
+   "name": "bewertet Ist-Zustand zu",
+   "description": ""
+  },
+  {
+   "id": "c5029b94-584b-5f65-b3b6-fa1553b7b548",
+   "sourceElementId": "c88021b2-8409-5cb5-ae4b-a8835bb7c1ac",
+   "targetElementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+   "relationshipType": "Influence",
+   "name": "erschwert (-) / begründet Dringlichkeit",
+   "description": "",
+   "influenceModifier": "-"
+  },
+  {
+   "id": "43271161-8fd5-502b-9d58-1f11f26555dd",
+   "sourceElementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+   "targetElementId": "245704a7-7bc6-56c3-8bc3-e914278a696e",
+   "relationshipType": "Influence",
+   "name": "adressiert (+)",
+   "description": "",
+   "influenceModifier": "+"
+  },
+  {
+   "id": "af6053aa-a3a1-5b41-88e9-a1f54dfd88f2",
+   "sourceElementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "targetElementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+   "relationshipType": "Realization",
+   "name": "macht Ziel messbar",
+   "description": ""
+  },
+  {
+   "id": "ac4e0b0e-f1ab-58bd-9991-68f3294adc35",
+   "sourceElementId": "0c62ebda-eb39-52f9-92da-4ec20e6933fe",
+   "targetElementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+   "relationshipType": "Influence",
+   "name": "leitet Zielarchitektur (+)",
+   "description": "",
+   "influenceModifier": "+"
+  },
+  {
+   "id": "c6d2c44c-4bc2-5620-8ecf-537b2bc9ce3e",
+   "sourceElementId": "b60b0140-6058-594e-94f8-21fe388cfd90",
+   "targetElementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+   "relationshipType": "Influence",
+   "name": "leitet Zielarchitektur (+)",
+   "description": "",
+   "influenceModifier": "+"
+  },
+  {
+   "id": "81c29b90-52f7-5d16-a69c-0a10d1f609c2",
+   "sourceElementId": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+   "targetElementId": "0c62ebda-eb39-52f9-92da-4ec20e6933fe",
+   "relationshipType": "Realization",
+   "name": "konkretisiert Prinzip",
+   "description": ""
+  },
+  {
+   "id": "3d4881cf-bddd-5d86-ad58-7e3178dd63b1",
+   "sourceElementId": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+   "targetElementId": "b60b0140-6058-594e-94f8-21fe388cfd90",
+   "relationshipType": "Realization",
+   "name": "konkretisiert Prinzip",
+   "description": ""
+  },
+  {
+   "id": "298009bf-3050-5a9e-a533-6391e82e5649",
+   "sourceElementId": "02f0b641-6ff2-5de4-920a-a74a229488dd",
+   "targetElementId": "b60b0140-6058-594e-94f8-21fe388cfd90",
+   "relationshipType": "Realization",
+   "name": "begrenzt Lösungsraum",
+   "description": ""
+  },
+  {
+   "id": "efb729e1-eb82-5e7f-b14a-bf3aebdd45d3",
+   "sourceElementId": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+   "targetElementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "relationshipType": "Realization",
+   "name": "ermöglicht KPI-Ziel",
+   "description": ""
+  },
+  {
+   "id": "2c01cf89-8da7-5df3-97e9-aeb7164edad1",
+   "sourceElementId": "17e5f4b7-97ad-57ab-849d-346a005ab3e7",
+   "targetElementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+   "relationshipType": "Realization",
+   "name": "setzt Ziel strategisch um",
+   "description": ""
+  },
+  {
+   "id": "4e7a9a2c-aa00-5040-96f9-5ab810789055",
+   "sourceElementId": "17e5f4b7-97ad-57ab-849d-346a005ab3e7",
+   "targetElementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "relationshipType": "Realization",
+   "name": "steuert auf Outcome hin",
+   "description": ""
+  },
+  {
+   "id": "a818d529-80bf-53e8-98ab-3edaac1ee306",
+   "sourceElementId": "82bb72b2-93e9-58d1-97f6-42a68808bbd0",
+   "targetElementId": "9d88bd73-2e60-565b-a6e7-ab0b2569f58c",
+   "relationshipType": "Composition",
+   "name": "umfasst Stufe 1",
+   "description": ""
+  },
+  {
+   "id": "f5c8fb42-f3e9-52c7-b696-a887ee0a1630",
+   "sourceElementId": "82bb72b2-93e9-58d1-97f6-42a68808bbd0",
+   "targetElementId": "88c39720-7287-5920-ace6-a9219266c9e5",
+   "relationshipType": "Composition",
+   "name": "umfasst Stufe 2",
+   "description": ""
+  },
+  {
+   "id": "920700a4-3c5e-51bf-a42f-358fd11b8535",
+   "sourceElementId": "82bb72b2-93e9-58d1-97f6-42a68808bbd0",
+   "targetElementId": "f9477568-f505-5515-b18a-8129dbb7d0b7",
+   "relationshipType": "Composition",
+   "name": "umfasst Stufe 3",
+   "description": ""
+  },
+  {
+   "id": "69260401-18ae-5676-ad30-071a25e44b08",
+   "sourceElementId": "9d88bd73-2e60-565b-a6e7-ab0b2569f58c",
+   "targetElementId": "88c39720-7287-5920-ace6-a9219266c9e5",
+   "relationshipType": "Flow",
+   "name": "Bestellte Ware & Lieferavise",
+   "description": ""
+  },
+  {
+   "id": "67bf082a-4ceb-55a1-afea-fd084022ba36",
+   "sourceElementId": "88c39720-7287-5920-ace6-a9219266c9e5",
+   "targetElementId": "f9477568-f505-5515-b18a-8129dbb7d0b7",
+   "relationshipType": "Flow",
+   "name": "Verkaufsbereite Ware & Bestände",
+   "description": ""
+  },
+  {
+   "id": "325f1ea2-2eda-5f24-acc5-837c5bf84980",
+   "sourceElementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+   "targetElementId": "9d88bd73-2e60-565b-a6e7-ab0b2569f58c",
+   "relationshipType": "Serving",
+   "name": "unterstützt Beschaffung",
+   "description": ""
+  },
+  {
+   "id": "b278611d-bf49-5e41-b2e2-1150227d155d",
+   "sourceElementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+   "targetElementId": "88c39720-7287-5920-ace6-a9219266c9e5",
+   "relationshipType": "Serving",
+   "name": "unterstützt Bestandsführung",
+   "description": ""
+  },
+  {
+   "id": "2c443521-21fa-5975-93e6-04ff7182f843",
+   "sourceElementId": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+   "targetElementId": "f9477568-f505-5515-b18a-8129dbb7d0b7",
+   "relationshipType": "Serving",
+   "name": "unterstützt Ladenverkauf",
+   "description": ""
+  },
+  {
+   "id": "948bfe57-652a-5440-9c2b-ed01b14c029a",
+   "sourceElementId": "13734eec-d47d-5619-8bb5-e82de5af120a",
+   "targetElementId": "f9477568-f505-5515-b18a-8129dbb7d0b7",
+   "relationshipType": "Serving",
+   "name": "unterstützt Online-Kanal",
+   "description": ""
+  },
+  {
+   "id": "c49e9994-3496-5710-9ecf-479eee202872",
+   "sourceElementId": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+   "targetElementId": "82bb72b2-93e9-58d1-97f6-42a68808bbd0",
+   "relationshipType": "Serving",
+   "name": "ermöglicht internen Betrieb",
+   "description": ""
+  },
+  {
+   "id": "ec13fd54-d106-58b1-ac09-92a30c435271",
+   "sourceElementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+   "targetElementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "relationshipType": "Realization",
+   "name": "trägt Bestandsaktualität",
+   "description": ""
+  },
+  {
+   "id": "f6dbf003-60b4-54e5-874d-df1e21cd37cd",
+   "sourceElementId": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+   "targetElementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "relationshipType": "Realization",
+   "name": "trägt Ladenverfügbarkeit",
+   "description": ""
+  },
+  {
+   "id": "fd377b38-9223-55e1-b0aa-67e9c56ee1f2",
+   "sourceElementId": "13734eec-d47d-5619-8bb5-e82de5af120a",
+   "targetElementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "relationshipType": "Realization",
+   "name": "trägt Omnichannel-Ziel",
+   "description": ""
+  },
+  {
+   "id": "dc9ca252-917d-5e70-8f10-7372fbd562fa",
+   "sourceElementId": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+   "targetElementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+   "relationshipType": "Realization",
+   "name": "trägt IT-Verfügbarkeit",
+   "description": ""
+  },
+  {
+   "id": "2224d8a5-8e88-5c05-b721-635ed2f71cba",
+   "sourceElementId": "02d2afc5-d89b-50e6-aa56-6b711fce8ce8",
+   "targetElementId": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+   "relationshipType": "Assignment",
+   "name": "stellt Fachberatung sicher",
+   "description": ""
+  },
+  {
+   "id": "97251f27-2c0a-55c3-95aa-603877062899",
+   "sourceElementId": "02d2afc5-d89b-50e6-aa56-6b711fce8ce8",
+   "targetElementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+   "relationshipType": "Assignment",
+   "name": "führt Beschaffung & Lager aus",
+   "description": ""
+  },
+  {
+   "id": "f8984876-1d36-52e6-b112-f39caedee06d",
+   "sourceElementId": "cabd694b-90b9-5975-b1d6-8013fcddc1e2",
+   "targetElementId": "c405a527-a1e1-5a43-b7fe-51711a1ffd97",
+   "relationshipType": "Assignment",
+   "name": "besetzt mit 2 MA",
+   "description": ""
+  },
+  {
+   "id": "a24365e4-ea93-51c8-b639-c1bb8d8658f3",
+   "sourceElementId": "cabd694b-90b9-5975-b1d6-8013fcddc1e2",
+   "targetElementId": "7ca91212-26ff-5191-a8d1-12938dacfd18",
+   "relationshipType": "Assignment",
+   "name": "besetzt mit 2 MA",
+   "description": ""
+  },
+  {
+   "id": "dd861645-ce79-554d-8ee3-acd11a7f0cfa",
+   "sourceElementId": "cabd694b-90b9-5975-b1d6-8013fcddc1e2",
+   "targetElementId": "7ee96886-9e24-5c3d-8004-c3d598ec0604",
+   "relationshipType": "Assignment",
+   "name": "besetzt mit 1 MA (CEO)",
+   "description": ""
+  },
+  {
+   "id": "dd3d1810-3478-598d-8118-9cd0da4bef8d",
+   "sourceElementId": "09072401-2463-5179-9548-906e4303208e",
+   "targetElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "relationshipType": "Serving",
+   "name": "liefert Ware & Katalogdaten",
+   "description": ""
+  },
+  {
+   "id": "af83af23-8dc1-5958-aed8-a52b49462cbe",
+   "sourceElementId": "7ca91212-26ff-5191-a8d1-12938dacfd18",
+   "targetElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "relationshipType": "Assignment",
+   "name": "führt aus",
+   "description": ""
+  },
+  {
+   "id": "e4b4e851-d4be-51e6-8077-ef5cbb2e677f",
+   "sourceElementId": "c405a527-a1e1-5a43-b7fe-51711a1ffd97",
+   "targetElementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+   "relationshipType": "Assignment",
+   "name": "führt aus",
+   "description": ""
+  },
+  {
+   "id": "b2732255-2392-5c65-9248-776017a8d003",
+   "sourceElementId": "7ca91212-26ff-5191-a8d1-12938dacfd18",
+   "targetElementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "relationshipType": "Assignment",
+   "name": "führt aus",
+   "description": ""
+  },
+  {
+   "id": "dc922825-d459-58ea-8c63-0103888c3354",
+   "sourceElementId": "7ee96886-9e24-5c3d-8004-c3d598ec0604",
+   "targetElementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+   "relationshipType": "Assignment",
+   "name": "steuert & nutzt im HO",
+   "description": ""
+  },
+  {
+   "id": "597ad564-1619-5d27-85d3-ac46e0bcf6ba",
+   "sourceElementId": "7ca91212-26ff-5191-a8d1-12938dacfd18",
+   "targetElementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+   "relationshipType": "Assignment",
+   "name": "führt Administration aus",
+   "description": ""
+  },
+  {
+   "id": "c78800ce-a4b6-5e00-9858-72664a8ab774",
+   "sourceElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "targetElementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+   "relationshipType": "Triggering",
+   "name": "stellt verkaufsfähige Ware bereit",
+   "description": ""
+  },
+  {
+   "id": "3a6159af-d409-5ce5-b9ad-fb111a9775c9",
+   "sourceElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "targetElementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "relationshipType": "Flow",
+   "name": "liefert Bestandsinfos (manuell)",
+   "description": ""
+  },
+  {
+   "id": "b2ba8884-9389-5f4f-b0b8-8d259d80a353",
+   "sourceElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "targetElementId": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+   "relationshipType": "Access",
+   "name": "pflegt / schreibt",
+   "description": "",
+   "accessType": "Write"
+  },
+  {
+   "id": "764b0e95-dc48-5a3f-9402-3e3e293f56e2",
+   "sourceElementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+   "targetElementId": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+   "relationshipType": "Access",
+   "name": "liest & reduziert Bestand",
+   "description": "",
+   "accessType": "ReadWrite"
+  },
+  {
+   "id": "df4d5182-b63a-5e9d-9a66-af751104d01a",
+   "sourceElementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "targetElementId": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+   "relationshipType": "Access",
+   "name": "pflegt redundant / liest",
+   "description": "",
+   "accessType": "ReadWrite"
+  },
+  {
+   "id": "65507c1d-0a5b-541c-8bc5-751064286eaa",
+   "sourceElementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+   "targetElementId": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+   "relationshipType": "Access",
+   "name": "wertet Aufträge aus",
+   "description": "",
+   "accessType": "Read"
+  },
+  {
+   "id": "96f1a7f2-d847-5efd-95d0-86f37fcce7d4",
+   "sourceElementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+   "targetElementId": "a3167e1a-519d-5ad8-adcc-79df73a4ef67",
+   "relationshipType": "Realization",
+   "name": "realisiert stationären Verkauf",
+   "description": ""
+  },
+  {
+   "id": "9bbe7cb5-983b-5e73-aee0-3f364f91c5f9",
+   "sourceElementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "targetElementId": "a3167e1a-519d-5ad8-adcc-79df73a4ef67",
+   "relationshipType": "Realization",
+   "name": "realisiert Online-Bestellung",
+   "description": ""
+  },
+  {
+   "id": "388b2fb6-8c74-543e-a96f-32a7cec46368",
+   "sourceElementId": "737365bd-31a3-5f88-a9d7-badd027d3507",
+   "targetElementId": "a3167e1a-519d-5ad8-adcc-79df73a4ef67",
+   "relationshipType": "Assignment",
+   "name": "exponiert Kundenservice",
+   "description": ""
+  },
+  {
+   "id": "90894780-e4fe-5aed-a949-ee588051398f",
+   "sourceElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "targetElementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+   "relationshipType": "Realization",
+   "name": "realisiert Capability",
+   "description": ""
+  },
+  {
+   "id": "9e8e7748-8e33-5851-a415-1b988a67b22f",
+   "sourceElementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+   "targetElementId": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+   "relationshipType": "Realization",
+   "name": "realisiert Capability",
+   "description": ""
+  },
+  {
+   "id": "070d335c-761d-5a58-bcb6-186652238717",
+   "sourceElementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "targetElementId": "13734eec-d47d-5619-8bb5-e82de5af120a",
+   "relationshipType": "Realization",
+   "name": "realisiert Capability",
+   "description": ""
+  },
+  {
+   "id": "eb97ce4d-b006-59cc-8a01-9afded4f935d",
+   "sourceElementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+   "targetElementId": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+   "relationshipType": "Realization",
+   "name": "realisiert Capability",
+   "description": ""
+  },
+  {
+   "id": "1ad2a773-2c6b-54e2-a923-5048ca233763",
+   "sourceElementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "targetElementId": "e5afe74e-aa1e-58f9-81af-3c3520b536b9",
+   "relationshipType": "Realization",
+   "name": "stellt bereit",
+   "description": ""
+  },
+  {
+   "id": "1394630b-a611-555b-8b39-018d58ada12b",
+   "sourceElementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "targetElementId": "4108638f-1982-590d-95b0-2d83ec8fdc32",
+   "relationshipType": "Realization",
+   "name": "stellt E-Commerce bereit",
+   "description": ""
+  },
+  {
+   "id": "45c9207b-c5be-5602-9ca2-71958f13fc6b",
+   "sourceElementId": "0a4da03c-74b5-5698-8192-552347743520",
+   "targetElementId": "4108638f-1982-590d-95b0-2d83ec8fdc32",
+   "relationshipType": "Realization",
+   "name": "stellt Web-Infos bereit",
+   "description": ""
+  },
+  {
+   "id": "bb5ad71c-cf24-568e-a194-bee75af8839c",
+   "sourceElementId": "27924e28-6d0d-5331-acdd-1af8759dc084",
+   "targetElementId": "5b74a6ca-56ce-5b3d-8132-79d3e5dd5ba7",
+   "relationshipType": "Realization",
+   "name": "stellt E-Mail & Office bereit",
+   "description": ""
+  },
+  {
+   "id": "0a1166bc-3858-5073-82e7-bfbb58db72b7",
+   "sourceElementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "targetElementId": "606cfa03-d8c5-58e5-b5ce-09abd9d3566c",
+   "relationshipType": "Composition",
+   "name": "exponiert Schnittstelle",
+   "description": ""
+  },
+  {
+   "id": "959ca81b-2d14-57d9-8841-8bc311772b93",
+   "sourceElementId": "606cfa03-d8c5-58e5-b5ce-09abd9d3566c",
+   "targetElementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "relationshipType": "Serving",
+   "name": "manueller CSV/XML-Abgleich (Medienbruch)",
+   "description": ""
+  },
+  {
+   "id": "32b11d0f-54bf-562a-b95a-696b9101a801",
+   "sourceElementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "targetElementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "relationshipType": "Flow",
+   "name": "Online-Bestellungen (manuell übertragen)",
+   "description": ""
+  },
+  {
+   "id": "72ca6101-f03b-5473-90d1-13aa301ba8b1",
+   "sourceElementId": "0a4da03c-74b5-5698-8192-552347743520",
+   "targetElementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "relationshipType": "Flow",
+   "name": "Web-Weiterleitung zum Shop",
+   "description": ""
+  },
+  {
+   "id": "5b94e87e-c543-5556-81e6-d3ad94270dc8",
+   "sourceElementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "targetElementId": "aaeb88b8-0bb0-5d6c-b64d-a4ea41ddaa93",
+   "relationshipType": "Access",
+   "name": "liest & schreibt (führend lokal)",
+   "description": "",
+   "accessType": "ReadWrite"
+  },
+  {
+   "id": "9e6c8604-f052-540d-a43c-8b859aaedf0d",
+   "sourceElementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "targetElementId": "aaeb88b8-0bb0-5d6c-b64d-a4ea41ddaa93",
+   "relationshipType": "Access",
+   "name": "liest & schreibt (redundant extern!)",
+   "description": "",
+   "accessType": "ReadWrite"
+  },
+  {
+   "id": "5169b252-dc1b-5e03-85e1-1d68fb2bbc60",
+   "sourceElementId": "aaeb88b8-0bb0-5d6c-b64d-a4ea41ddaa93",
+   "targetElementId": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+   "relationshipType": "Realization",
+   "name": "realisiert Geschäftsobjekt",
+   "description": ""
+  },
+  {
+   "id": "d61ceffa-93eb-5306-9e73-c3d0d2b9ee19",
+   "sourceElementId": "e5afe74e-aa1e-58f9-81af-3c3520b536b9",
+   "targetElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "relationshipType": "Serving",
+   "name": "unterstützt Beschaffung & Lager",
+   "description": ""
+  },
+  {
+   "id": "a40d41a6-9dad-5e06-95a4-9ae6c912d6b5",
+   "sourceElementId": "e5afe74e-aa1e-58f9-81af-3c3520b536b9",
+   "targetElementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+   "relationshipType": "Serving",
+   "name": "unterstützt Kasse & Verkauf",
+   "description": ""
+  },
+  {
+   "id": "c75434ee-1a3a-58b3-ad0c-c96ac011bd38",
+   "sourceElementId": "e5afe74e-aa1e-58f9-81af-3c3520b536b9",
+   "targetElementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "relationshipType": "Serving",
+   "name": "erfordert manuelle Auftragsübernahme",
+   "description": ""
+  },
+  {
+   "id": "e0e4e45d-1853-52d4-b3d8-ecccb8fcdc10",
+   "sourceElementId": "4108638f-1982-590d-95b0-2d83ec8fdc32",
+   "targetElementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+   "relationshipType": "Serving",
+   "name": "unterstützt Online-Bestellung",
+   "description": ""
+  },
+  {
+   "id": "b0132b97-f318-5c43-a344-4adb54a2b5bb",
+   "sourceElementId": "5b74a6ca-56ce-5b3d-8132-79d3e5dd5ba7",
+   "targetElementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+   "relationshipType": "Serving",
+   "name": "unterstützt Mail & Office",
+   "description": ""
+  },
+  {
+   "id": "b9d72f2f-86c6-5354-aea7-9cca67bdb53d",
+   "sourceElementId": "5b74a6ca-56ce-5b3d-8132-79d3e5dd5ba7",
+   "targetElementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+   "relationshipType": "Serving",
+   "name": "Bestellungen an Penta per E-Mail",
+   "description": ""
+  },
+  {
+   "id": "d30a9c0a-1a1c-574e-a9ed-0665855bf4ee",
+   "sourceElementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "targetElementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+   "relationshipType": "Realization",
+   "name": "redundante Artikel-/Bestandspflege (Spannungsfeld 1)",
+   "description": "Im Quelldokument als Serving modelliert; korrigiert auf Realization (ArchiMate 3.2, Appendix B)."
+  },
+  {
+   "id": "7c526d94-1658-5f16-80c6-eeb81243e66b",
+   "sourceElementId": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+   "targetElementId": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+   "relationshipType": "Composition",
+   "name": "betreibt Systemsoftware",
+   "description": ""
+  },
+  {
+   "id": "38fe054a-65a8-5d7d-aabf-c9a6ac3a3bac",
+   "sourceElementId": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+   "targetElementId": "81a68b6b-6ca8-55b0-a64e-0086953b83f9",
+   "relationshipType": "Assignment",
+   "name": "speichert & verwaltet",
+   "description": ""
+  },
+  {
+   "id": "596cbb1a-530b-5535-886e-515d33fa6601",
+   "sourceElementId": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+   "targetElementId": "c70e8ed1-ab2c-561c-8c09-06f820b0f0f5",
+   "relationshipType": "Realization",
+   "name": "erbringt lokalen Plattform-Service",
+   "description": ""
+  },
+  {
+   "id": "135216db-990a-50e9-83f0-85ac82fb6132",
+   "sourceElementId": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+   "targetElementId": "c70e8ed1-ab2c-561c-8c09-06f820b0f0f5",
+   "relationshipType": "Realization",
+   "name": "erbringt SQL-, AD- & File-Service",
+   "description": ""
+  },
+  {
+   "id": "2e0d33c7-7198-572b-bab2-ac655e5baa5d",
+   "sourceElementId": "2832139a-03e6-5aa2-ab86-0bb44a68f2af",
+   "targetElementId": "abfc38b4-53fb-51c6-a53d-35a190a940c6",
+   "relationshipType": "Realization",
+   "name": "erbringt Cloud- & Hosting-Service",
+   "description": ""
+  },
+  {
+   "id": "a64d3f62-5adf-55d3-b150-c329fa4a2f36",
+   "sourceElementId": "81a68b6b-6ca8-55b0-a64e-0086953b83f9",
+   "targetElementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "relationshipType": "Realization",
+   "name": "realisiert ERP/POS-Persistenz",
+   "description": ""
+  },
+  {
+   "id": "bddb14d8-c4c9-5553-a488-5d1e88451daa",
+   "sourceElementId": "81a68b6b-6ca8-55b0-a64e-0086953b83f9",
+   "targetElementId": "aaeb88b8-0bb0-5d6c-b64d-a4ea41ddaa93",
+   "relationshipType": "Realization",
+   "name": "speichert lokale ERP-Daten",
+   "description": ""
+  },
+  {
+   "id": "e84837ec-c828-54e1-bad9-be09c74bdf34",
+   "sourceElementId": "c70e8ed1-ab2c-561c-8c09-06f820b0f0f5",
+   "targetElementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "relationshipType": "Serving",
+   "name": "betreibt Kernapplikation (SPOF!)",
+   "description": ""
+  },
+  {
+   "id": "f132b254-c1fe-5de5-b35d-0536a675ede6",
+   "sourceElementId": "c70e8ed1-ab2c-561c-8c09-06f820b0f0f5",
+   "targetElementId": "664402f1-64b4-5505-bae2-74a9ca67e2b9",
+   "relationshipType": "Serving",
+   "name": "stellt AD-Login & Netzlaufwerke bereit",
+   "description": ""
+  },
+  {
+   "id": "b04e3997-89cb-5f58-bd9e-28787cf6c2a4",
+   "sourceElementId": "abfc38b4-53fb-51c6-a53d-35a190a940c6",
+   "targetElementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+   "relationshipType": "Serving",
+   "name": "hostet externen Webshop",
+   "description": ""
+  },
+  {
+   "id": "039e9a12-8624-53be-8245-2ab6f04c07dd",
+   "sourceElementId": "abfc38b4-53fb-51c6-a53d-35a190a940c6",
+   "targetElementId": "0a4da03c-74b5-5698-8192-552347743520",
+   "relationshipType": "Serving",
+   "name": "hostet externe Homepage",
+   "description": ""
+  },
+  {
+   "id": "0f3f45d0-f9f4-52c2-99ea-575b9cc48a3f",
+   "sourceElementId": "abfc38b4-53fb-51c6-a53d-35a190a940c6",
+   "targetElementId": "27924e28-6d0d-5331-acdd-1af8759dc084",
+   "relationshipType": "Serving",
+   "name": "betreibt Microsoft 365 Cloud",
+   "description": ""
+  },
+  {
+   "id": "a65c27ca-1538-554d-9eb8-ae7b74df291a",
+   "sourceElementId": "b67dfc84-8ab1-59ca-9191-9abcf8d4c84e",
+   "targetElementId": "0ffa8fdd-1ef2-5d4e-9777-0fa619171689",
+   "relationshipType": "Realization",
+   "name": "realisiert VPN-Tunnel",
+   "description": ""
+  },
+  {
+   "id": "a020852e-188a-5cfc-8cce-f92634f3e94a",
+   "sourceElementId": "b67dfc84-8ab1-59ca-9191-9abcf8d4c84e",
+   "targetElementId": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+   "relationshipType": "Association",
+   "name": "bindet Einzelserver an",
+   "description": ""
+  },
+  {
+   "id": "5866ecee-0c3c-5a15-9e1d-28bc4e6cdd07",
+   "sourceElementId": "b67dfc84-8ab1-59ca-9191-9abcf8d4c84e",
+   "targetElementId": "664402f1-64b4-5505-bae2-74a9ca67e2b9",
+   "relationshipType": "Association",
+   "name": "verbindet 6 Arbeitsplätze & Firewall",
+   "description": ""
+  },
+  {
+   "id": "33c60a59-8be3-5242-a4c0-1f4007c260dd",
+   "sourceElementId": "b67dfc84-8ab1-59ca-9191-9abcf8d4c84e",
+   "targetElementId": "2832139a-03e6-5aa2-ab86-0bb44a68f2af",
+   "relationshipType": "Association",
+   "name": "Internet-Uplink zu Cloud-Plattformen",
+   "description": ""
+  },
+  {
+   "id": "2ea69c37-a149-5ca9-bae1-7f4c229a29ab",
+   "sourceElementId": "0ffa8fdd-1ef2-5d4e-9777-0fa619171689",
+   "targetElementId": "664402f1-64b4-5505-bae2-74a9ca67e2b9",
+   "relationshipType": "Association",
+   "name": "verbindet CEO-Homeoffice-Laptop",
+   "description": ""
+  },
+  {
+   "id": "81ac48f6-5689-5713-8612-d3c5f4488eb0",
+   "sourceElementId": "0ffa8fdd-1ef2-5d4e-9777-0fa619171689",
+   "targetElementId": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+   "relationshipType": "Association",
+   "name": "terminiert auf lokalem Server",
+   "description": ""
+  },
+  {
+   "id": "5a123470-7276-5d06-9219-8099ebd101c7",
+   "sourceElementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+   "targetElementId": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+   "relationshipType": "Aggregation",
+   "name": "enthält Server-SPOF im Ist",
+   "description": ""
+  },
+  {
+   "id": "3b5f47c7-0572-5b93-bd57-dda6bf2e1285",
+   "sourceElementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+   "targetElementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+   "relationshipType": "Aggregation",
+   "name": "enthält On-Prem-Kernapplikation",
+   "description": ""
+  },
+  {
+   "id": "01b672e1-d9f7-5280-bb1a-932ff9eeee83",
+   "sourceElementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+   "targetElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+   "relationshipType": "Triggering",
+   "name": "Übergang in Zielzustand",
+   "description": ""
+  },
+  {
+   "id": "de220411-0f2b-5f99-98c4-08955fe10c78",
+   "sourceElementId": "f87a6391-2eaa-572a-b695-c414b6686f81",
+   "targetElementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+   "relationshipType": "Association",
+   "name": "Ausgangslücke im Ist",
+   "description": ""
+  },
+  {
+   "id": "468d5720-554f-529f-9cf3-8ec8359c04a3",
+   "sourceElementId": "f87a6391-2eaa-572a-b695-c414b6686f81",
+   "targetElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+   "relationshipType": "Association",
+   "name": "geschlossen im Zielbild",
+   "description": ""
+  },
+  {
+   "id": "6d57b8f6-b78b-520e-90e6-5b2f867df5b9",
+   "sourceElementId": "97714181-3a98-5995-9105-149504e79ab5",
+   "targetElementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+   "relationshipType": "Association",
+   "name": "Ausgangslücke im Ist",
+   "description": ""
+  },
+  {
+   "id": "0f301354-9fe9-57c0-8fab-dee1b204f1a5",
+   "sourceElementId": "97714181-3a98-5995-9105-149504e79ab5",
+   "targetElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+   "relationshipType": "Association",
+   "name": "geschlossen im Zielbild",
+   "description": ""
+  },
+  {
+   "id": "1f46127f-410c-5a80-b801-e7ea066a6937",
+   "sourceElementId": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+   "targetElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+   "relationshipType": "Realization",
+   "name": "baut Cloud-Arbeitsplatz auf",
+   "description": ""
+  },
+  {
+   "id": "f6cc5bda-cfb2-5d4d-8a30-0a1289fe30ee",
+   "sourceElementId": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+   "targetElementId": "97714181-3a98-5995-9105-149504e79ab5",
+   "relationshipType": "Association",
+   "name": "schliesst AD-/SharePoint-Lücke",
+   "description": ""
+  },
+  {
+   "id": "98a916bb-5ad2-5651-9fa4-01c04b700057",
+   "sourceElementId": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+   "targetElementId": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+   "relationshipType": "Realization",
+   "name": "erfüllt Entra-/SharePoint-Anforderung",
+   "description": ""
+  },
+  {
+   "id": "464f7643-e77f-5e69-8171-42edc36b4c80",
+   "sourceElementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "targetElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+   "relationshipType": "Realization",
+   "name": "baut Omnichannel & Cloud-ERP auf",
+   "description": ""
+  },
+  {
+   "id": "a7ef56db-0ef1-58cb-8d78-1c4793982632",
+   "sourceElementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "targetElementId": "f87a6391-2eaa-572a-b695-c414b6686f81",
+   "relationshipType": "Association",
+   "name": "schliesst ERP–Webshop-Lücke",
+   "description": ""
+  },
+  {
+   "id": "61034390-1b79-5dfc-a4d2-022592dde708",
+   "sourceElementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "targetElementId": "97714181-3a98-5995-9105-149504e79ab5",
+   "relationshipType": "Association",
+   "name": "eliminiert Server-SPOF",
+   "description": ""
+  },
+  {
+   "id": "cf7a0f0e-17e2-56fc-9ce5-86a038786a98",
+   "sourceElementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "targetElementId": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+   "relationshipType": "Realization",
+   "name": "erfüllt ERP–Webshop-Anforderung",
+   "description": ""
+  },
+  {
+   "id": "e7ab35e8-99d6-5a1a-aa6e-4a14de9a42c7",
+   "sourceElementId": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+   "targetElementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "relationshipType": "Triggering",
+   "name": "schafft Cloud-Basis vor ERP-Migration",
+   "description": ""
+  },
+  {
+   "id": "ac34f78e-1194-5566-a74d-58255be7847f",
+   "sourceElementId": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+   "targetElementId": "17e5f4b7-97ad-57ab-849d-346a005ab3e7",
+   "relationshipType": "Realization",
+   "name": "setzt Modernisierungsstrategie um",
+   "description": ""
+  },
+  {
+   "id": "19f838a3-3a8b-5bd3-a6d0-de03a0174d4c",
+   "sourceElementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "targetElementId": "17e5f4b7-97ad-57ab-849d-346a005ab3e7",
+   "relationshipType": "Realization",
+   "name": "setzt Modernisierungsstrategie um",
+   "description": ""
+  },
+  {
+   "id": "44eb4298-03e2-5326-9426-f100da010c90",
+   "sourceElementId": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+   "targetElementId": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+   "relationshipType": "Realization",
+   "name": "lokales AD & Fileserver (ohne Cloud-Sync – Fragmentierung)",
+   "description": "Im Quelldokument als Serving modelliert; korrigiert auf Realization (ArchiMate 3.2, Appendix B)."
+  },
+  {
+   "id": "d57d4c08-7c4a-50ee-ba98-1bbc9374fd3e",
+   "sourceElementId": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+   "targetElementId": "1a9e69db-14ff-5d43-ac65-8ec13e436b8b",
+   "relationshipType": "Triggering",
+   "name": "schliesst ab mit",
+   "description": ""
+  },
+  {
+   "id": "354735f1-14fb-59d7-9cc4-ba3efa96205c",
+   "sourceElementId": "1a9e69db-14ff-5d43-ac65-8ec13e436b8b",
+   "targetElementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+   "relationshipType": "Triggering",
+   "name": "gibt Start frei",
+   "description": ""
+  }
+ ],
+ "views": [
+  {
+   "id": "b78de607-03d7-53ce-8476-38e0f7a86d15",
+   "packageId": "b2aea2ef-7e32-5bc3-b127-dd32b7db4bde",
+   "name": "V01 Executive Strategy & Motivation",
+   "viewType": "ArchiMateMotivation",
+   "description": "Zielgruppe: Geschäftsleitung (Inhaberin/CEO) · Decide × Overview. Leitfrage: «Warum verändern wir uns, welche messbaren Outcomes streben wir an und welche Capabilities sind dafür kritisch?»",
+   "status": "Approved",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "d1c19c94-0c7a-5d14-b04b-4556e7628d83",
+     "elementId": "d3b8435b-cef9-517c-8398-85552bbac5c5",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "d94c88b7-03a2-5772-9feb-a192ea4905d9",
+     "elementId": "245704a7-7bc6-56c3-8bc3-e914278a696e",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c3b84e52-b51d-5a98-8fad-febad181048a",
+     "elementId": "c88021b2-8409-5cb5-ae4b-a8835bb7c1ac",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "298abd2b-4009-5fe2-a867-7ea7666fb82d",
+     "elementId": "0c62ebda-eb39-52f9-92da-4ec20e6933fe",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "165a6933-8ba9-561f-ba04-3eb97b181b32",
+     "elementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "87d9d258-9604-5d50-91a6-5f49ef87d461",
+     "elementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "071e99cc-85d6-52a2-a7de-1a9a75506eca",
+     "elementId": "b60b0140-6058-594e-94f8-21fe388cfd90",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "efa2b733-cf77-54ad-b405-d035677f8572",
+     "elementId": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "51331e39-3676-5056-85e4-d8f02d988df2",
+     "elementId": "02f0b641-6ff2-5de4-920a-a74a229488dd",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "281bcf2b-5b15-5223-8e03-a26c91c3935b",
+     "elementId": "17e5f4b7-97ad-57ab-849d-346a005ab3e7",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a688bd73-3021-53e7-8150-060520e654ea",
+     "elementId": "02d2afc5-d89b-50e6-aa56-6b711fce8ce8",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "62a996af-b839-5e2d-905d-7db5487b1d23",
+     "elementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8654aa85-231e-5082-9f5f-c93c8a2489fe",
+     "elementId": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1829fbdb-2ca3-5c60-aaf1-08db5f62aea7",
+     "elementId": "13734eec-d47d-5619-8bb5-e82de5af120a",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "e2806257-2648-5bde-b5e9-603854a806ad",
+     "elementId": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "853a6d20-af38-5fd6-a05f-7fea6a1eef32",
+     "relationshipId": "8a8ff657-918b-5951-91c3-58190c236301",
+     "sourceNodeId": "d1c19c94-0c7a-5d14-b04b-4556e7628d83",
+     "targetNodeId": "d94c88b7-03a2-5772-9feb-a192ea4905d9"
+    },
+    {
+     "id": "4a440e1a-1d64-51e4-b863-0d4ae25ba6da",
+     "relationshipId": "2038263a-b12c-5e31-a40f-3563886c4cd4",
+     "sourceNodeId": "c3b84e52-b51d-5a98-8fad-febad181048a",
+     "targetNodeId": "d94c88b7-03a2-5772-9feb-a192ea4905d9"
+    },
+    {
+     "id": "b7b20712-31f0-5a80-b1ed-cc5c39eb10cf",
+     "relationshipId": "c5029b94-584b-5f65-b3b6-fa1553b7b548",
+     "sourceNodeId": "c3b84e52-b51d-5a98-8fad-febad181048a",
+     "targetNodeId": "165a6933-8ba9-561f-ba04-3eb97b181b32"
+    },
+    {
+     "id": "76b49f42-a56d-526f-9017-ad215075c07c",
+     "relationshipId": "43271161-8fd5-502b-9d58-1f11f26555dd",
+     "sourceNodeId": "165a6933-8ba9-561f-ba04-3eb97b181b32",
+     "targetNodeId": "d94c88b7-03a2-5772-9feb-a192ea4905d9"
+    },
+    {
+     "id": "77731c02-14f0-55d5-a3f1-591d17660de6",
+     "relationshipId": "af6053aa-a3a1-5b41-88e9-a1f54dfd88f2",
+     "sourceNodeId": "87d9d258-9604-5d50-91a6-5f49ef87d461",
+     "targetNodeId": "165a6933-8ba9-561f-ba04-3eb97b181b32"
+    },
+    {
+     "id": "778dfc7b-cd1d-5e63-ab10-bf475d593014",
+     "relationshipId": "ac4e0b0e-f1ab-58bd-9991-68f3294adc35",
+     "sourceNodeId": "298abd2b-4009-5fe2-a867-7ea7666fb82d",
+     "targetNodeId": "165a6933-8ba9-561f-ba04-3eb97b181b32"
+    },
+    {
+     "id": "11b7298e-5285-534c-b210-53d16af96ddd",
+     "relationshipId": "c6d2c44c-4bc2-5620-8ecf-537b2bc9ce3e",
+     "sourceNodeId": "071e99cc-85d6-52a2-a7de-1a9a75506eca",
+     "targetNodeId": "165a6933-8ba9-561f-ba04-3eb97b181b32"
+    },
+    {
+     "id": "9807ed5b-8561-529d-8d2d-92add8f3666c",
+     "relationshipId": "81c29b90-52f7-5d16-a69c-0a10d1f609c2",
+     "sourceNodeId": "efa2b733-cf77-54ad-b405-d035677f8572",
+     "targetNodeId": "298abd2b-4009-5fe2-a867-7ea7666fb82d"
+    },
+    {
+     "id": "6938c6d5-d163-5b63-8f43-e7799cd6fe5d",
+     "relationshipId": "3d4881cf-bddd-5d86-ad58-7e3178dd63b1",
+     "sourceNodeId": "efa2b733-cf77-54ad-b405-d035677f8572",
+     "targetNodeId": "071e99cc-85d6-52a2-a7de-1a9a75506eca"
+    },
+    {
+     "id": "deca9392-0e2e-54ee-b364-4d032e36730c",
+     "relationshipId": "298009bf-3050-5a9e-a533-6391e82e5649",
+     "sourceNodeId": "51331e39-3676-5056-85e4-d8f02d988df2",
+     "targetNodeId": "071e99cc-85d6-52a2-a7de-1a9a75506eca"
+    },
+    {
+     "id": "6a9641d9-0aac-5add-8c96-b504bf1b6c74",
+     "relationshipId": "efb729e1-eb82-5e7f-b14a-bf3aebdd45d3",
+     "sourceNodeId": "efa2b733-cf77-54ad-b405-d035677f8572",
+     "targetNodeId": "87d9d258-9604-5d50-91a6-5f49ef87d461"
+    },
+    {
+     "id": "ead53fda-5b47-51db-8ea6-b6af786b8e57",
+     "relationshipId": "2c01cf89-8da7-5df3-97e9-aeb7164edad1",
+     "sourceNodeId": "281bcf2b-5b15-5223-8e03-a26c91c3935b",
+     "targetNodeId": "165a6933-8ba9-561f-ba04-3eb97b181b32"
+    },
+    {
+     "id": "a9d3e6a4-bdc4-576e-b5ae-00a678b6a427",
+     "relationshipId": "4e7a9a2c-aa00-5040-96f9-5ab810789055",
+     "sourceNodeId": "281bcf2b-5b15-5223-8e03-a26c91c3935b",
+     "targetNodeId": "87d9d258-9604-5d50-91a6-5f49ef87d461"
+    },
+    {
+     "id": "235f165c-297f-534c-ad24-49a6be08a5d9",
+     "relationshipId": "ec13fd54-d106-58b1-ac09-92a30c435271",
+     "sourceNodeId": "62a996af-b839-5e2d-905d-7db5487b1d23",
+     "targetNodeId": "87d9d258-9604-5d50-91a6-5f49ef87d461"
+    },
+    {
+     "id": "332ece52-86f4-5b41-8e88-50315d7d15f0",
+     "relationshipId": "f6dbf003-60b4-54e5-874d-df1e21cd37cd",
+     "sourceNodeId": "8654aa85-231e-5082-9f5f-c93c8a2489fe",
+     "targetNodeId": "87d9d258-9604-5d50-91a6-5f49ef87d461"
+    },
+    {
+     "id": "50ad5484-3b94-55f0-9c9c-ac2601bfcfb1",
+     "relationshipId": "fd377b38-9223-55e1-b0aa-67e9c56ee1f2",
+     "sourceNodeId": "1829fbdb-2ca3-5c60-aaf1-08db5f62aea7",
+     "targetNodeId": "87d9d258-9604-5d50-91a6-5f49ef87d461"
+    },
+    {
+     "id": "286ab606-d3ce-5ceb-8c34-c6215949f169",
+     "relationshipId": "dc9ca252-917d-5e70-8f10-7372fbd562fa",
+     "sourceNodeId": "e2806257-2648-5bde-b5e9-603854a806ad",
+     "targetNodeId": "87d9d258-9604-5d50-91a6-5f49ef87d461"
+    },
+    {
+     "id": "6a403ab7-547d-5ad0-8de1-c9ce204cdf19",
+     "relationshipId": "2224d8a5-8e88-5c05-b721-635ed2f71cba",
+     "sourceNodeId": "a688bd73-3021-53e7-8150-060520e654ea",
+     "targetNodeId": "8654aa85-231e-5082-9f5f-c93c8a2489fe"
+    },
+    {
+     "id": "1882a4e5-43aa-5bbd-a67f-55326cdf3fdb",
+     "relationshipId": "97251f27-2c0a-55c3-95aa-603877062899",
+     "sourceNodeId": "a688bd73-3021-53e7-8150-060520e654ea",
+     "targetNodeId": "62a996af-b839-5e2d-905d-7db5487b1d23"
+    }
+   ]
+  },
+  {
+   "id": "c35f8650-baef-54f7-89ec-e0226427f608",
+   "packageId": "b2aea2ef-7e32-5bc3-b127-dd32b7db4bde",
+   "name": "V02 Capability Map & Bebauungsplan",
+   "viewType": "ArchiMateStrategy",
+   "description": "Zielgruppe: Geschäftsleitung & IT · Decide × Overview. Leitfrage: «Wo haben wir Applikations-Redundanzen, Lücken oder Investitionsbedarf?» TIME: papWIN Migrate · Webshop Invest · Homepage Tolerate · M365 Invest.",
+   "status": "InReview",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "d81db0dc-660b-5f73-a974-09e0d60b401c",
+     "elementId": "82bb72b2-93e9-58d1-97f6-42a68808bbd0",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8d645cc9-eb1f-5e9f-9684-402110799696",
+     "elementId": "9d88bd73-2e60-565b-a6e7-ab0b2569f58c",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1d97c51b-d9eb-5d53-a877-759cfddafa7d",
+     "elementId": "88c39720-7287-5920-ace6-a9219266c9e5",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "7bbcb13d-8049-5ca0-b879-c2016935299b",
+     "elementId": "f9477568-f505-5515-b18a-8129dbb7d0b7",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "eff4fc2c-24cc-5e3b-bc44-afabcfda4950",
+     "elementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "5ea26610-ea01-5a4e-b485-2d3a4ee4961d",
+     "elementId": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "e39a3443-aaca-5442-9926-8332282916e0",
+     "elementId": "13734eec-d47d-5619-8bb5-e82de5af120a",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "0787180c-aff5-578a-9283-f3fabb451a85",
+     "elementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "078e00eb-a988-5281-8b2c-9c45095d71cb",
+     "elementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "0439ba16-6dab-5094-83da-1fb05a38eaaf",
+     "elementId": "0a4da03c-74b5-5698-8192-552347743520",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "19864764-57b9-550f-9f71-1a7f194f04dd",
+     "elementId": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "24748b59-31f8-5c08-99ee-389bb6c1acc3",
+     "elementId": "27924e28-6d0d-5331-acdd-1af8759dc084",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "be276463-b42b-5d6c-903d-261206a529da",
+     "elementId": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "9f00618f-9bc2-513a-8fa1-589ef38d35af",
+     "relationshipId": "a818d529-80bf-53e8-98ab-3edaac1ee306",
+     "sourceNodeId": "d81db0dc-660b-5f73-a974-09e0d60b401c",
+     "targetNodeId": "8d645cc9-eb1f-5e9f-9684-402110799696"
+    },
+    {
+     "id": "0d175b16-792c-5b37-be9e-b9b220e338b1",
+     "relationshipId": "f5c8fb42-f3e9-52c7-b696-a887ee0a1630",
+     "sourceNodeId": "d81db0dc-660b-5f73-a974-09e0d60b401c",
+     "targetNodeId": "1d97c51b-d9eb-5d53-a877-759cfddafa7d"
+    },
+    {
+     "id": "8e782ac2-c71c-5954-922f-f28319e81ff6",
+     "relationshipId": "920700a4-3c5e-51bf-a42f-358fd11b8535",
+     "sourceNodeId": "d81db0dc-660b-5f73-a974-09e0d60b401c",
+     "targetNodeId": "7bbcb13d-8049-5ca0-b879-c2016935299b"
+    },
+    {
+     "id": "2337dbcb-29a2-591c-8208-62b75b158de5",
+     "relationshipId": "69260401-18ae-5676-ad30-071a25e44b08",
+     "sourceNodeId": "8d645cc9-eb1f-5e9f-9684-402110799696",
+     "targetNodeId": "1d97c51b-d9eb-5d53-a877-759cfddafa7d"
+    },
+    {
+     "id": "c6bc606d-73e6-59ac-92d1-5e7bc28530aa",
+     "relationshipId": "67bf082a-4ceb-55a1-afea-fd084022ba36",
+     "sourceNodeId": "1d97c51b-d9eb-5d53-a877-759cfddafa7d",
+     "targetNodeId": "7bbcb13d-8049-5ca0-b879-c2016935299b"
+    },
+    {
+     "id": "e1ae6939-a41d-50ec-9177-b6884be87ee6",
+     "relationshipId": "325f1ea2-2eda-5f24-acc5-837c5bf84980",
+     "sourceNodeId": "eff4fc2c-24cc-5e3b-bc44-afabcfda4950",
+     "targetNodeId": "8d645cc9-eb1f-5e9f-9684-402110799696"
+    },
+    {
+     "id": "854d6ab9-d3c6-5360-b424-576814c896d2",
+     "relationshipId": "b278611d-bf49-5e41-b2e2-1150227d155d",
+     "sourceNodeId": "eff4fc2c-24cc-5e3b-bc44-afabcfda4950",
+     "targetNodeId": "1d97c51b-d9eb-5d53-a877-759cfddafa7d"
+    },
+    {
+     "id": "6cd444ca-4660-5953-b76f-1918ca677d76",
+     "relationshipId": "2c443521-21fa-5975-93e6-04ff7182f843",
+     "sourceNodeId": "5ea26610-ea01-5a4e-b485-2d3a4ee4961d",
+     "targetNodeId": "7bbcb13d-8049-5ca0-b879-c2016935299b"
+    },
+    {
+     "id": "42894b74-aefb-5f5b-99eb-12d01f857610",
+     "relationshipId": "948bfe57-652a-5440-9c2b-ed01b14c029a",
+     "sourceNodeId": "e39a3443-aaca-5442-9926-8332282916e0",
+     "targetNodeId": "7bbcb13d-8049-5ca0-b879-c2016935299b"
+    },
+    {
+     "id": "bf5f66dd-f2c0-596a-863c-0be2fe17a032",
+     "relationshipId": "c49e9994-3496-5710-9ecf-479eee202872",
+     "sourceNodeId": "19864764-57b9-550f-9f71-1a7f194f04dd",
+     "targetNodeId": "d81db0dc-660b-5f73-a974-09e0d60b401c"
+    },
+    {
+     "id": "fd642bd7-d316-5b56-9c6e-2f0c6d7162ff",
+     "relationshipId": "32b11d0f-54bf-562a-b95a-696b9101a801",
+     "sourceNodeId": "078e00eb-a988-5281-8b2c-9c45095d71cb",
+     "targetNodeId": "0787180c-aff5-578a-9283-f3fabb451a85"
+    },
+    {
+     "id": "686f4de0-426b-5041-875d-2ddab771defc",
+     "relationshipId": "72ca6101-f03b-5473-90d1-13aa301ba8b1",
+     "sourceNodeId": "0439ba16-6dab-5094-83da-1fb05a38eaaf",
+     "targetNodeId": "078e00eb-a988-5281-8b2c-9c45095d71cb"
+    },
+    {
+     "id": "0ca92a95-da4c-5428-a0a2-853c246261b9",
+     "relationshipId": "d30a9c0a-1a1c-574e-a9ed-0665855bf4ee",
+     "sourceNodeId": "078e00eb-a988-5281-8b2c-9c45095d71cb",
+     "targetNodeId": "eff4fc2c-24cc-5e3b-bc44-afabcfda4950"
+    },
+    {
+     "id": "54795c14-90fa-5fed-98ec-39c312d94231",
+     "relationshipId": "44eb4298-03e2-5326-9426-f100da010c90",
+     "sourceNodeId": "be276463-b42b-5d6c-903d-261206a529da",
+     "targetNodeId": "19864764-57b9-550f-9f71-1a7f194f04dd"
+    }
+   ]
+  },
+  {
+   "id": "ddb496d5-2000-56ac-ba76-9ce68d35af98",
+   "packageId": "b2aea2ef-7e32-5bc3-b127-dd32b7db4bde",
+   "name": "V03 Business Process & Service",
+   "viewType": "ArchiMateBusiness",
+   "description": "Zielgruppe: Ladenleitung, Verkauf, Lager/Backoffice · Inform × Coherence. Leitfrage: «Wie greifen Kernprozesse, Rollen, Geschäftsobjekte und Services entlang des Wertstroms ineinander?»",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "00a932d6-7e79-501a-81c3-aba23a90f1a7",
+     "elementId": "82bb72b2-93e9-58d1-97f6-42a68808bbd0",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "5a9fd479-5357-5467-bc7d-237ba71c288e",
+     "elementId": "9d88bd73-2e60-565b-a6e7-ab0b2569f58c",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "613b16c7-c38e-58d2-bc34-6d2a08678cf9",
+     "elementId": "88c39720-7287-5920-ace6-a9219266c9e5",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "837a675f-3a9e-5e3f-8918-3c414748152f",
+     "elementId": "f9477568-f505-5515-b18a-8129dbb7d0b7",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "de209bec-cf4d-5bcc-b732-81d1cf1de541",
+     "elementId": "737365bd-31a3-5f88-a9d7-badd027d3507",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "78f78a67-b6ba-51bc-ad92-ed60c09a0008",
+     "elementId": "a3167e1a-519d-5ad8-adcc-79df73a4ef67",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "eb238d93-a92e-5f3b-a7dc-562a2552862e",
+     "elementId": "09072401-2463-5179-9548-906e4303208e",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "3613c208-ea29-565d-a5b6-4d62e67e2e06",
+     "elementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a2e49106-9f34-5390-a509-a5f4cbf23d93",
+     "elementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "824b46f8-20ae-5b01-a94a-1be08256ad94",
+     "elementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "0a9ec92b-e634-59b7-a1fb-fcbd51c3855e",
+     "elementId": "cabd694b-90b9-5975-b1d6-8013fcddc1e2",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "95f843f8-917e-5a63-ba4e-c101e7a17e79",
+     "elementId": "c405a527-a1e1-5a43-b7fe-51711a1ffd97",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "5c70aa1f-ffc0-589d-a5ee-70f8651a8ecb",
+     "elementId": "7ca91212-26ff-5191-a8d1-12938dacfd18",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "19602d24-aaf1-517c-b9cf-d056e9b1de3c",
+     "elementId": "7ee96886-9e24-5c3d-8004-c3d598ec0604",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a747d2e3-0be2-5738-869f-a91d86d3397e",
+     "elementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "cd7475cd-226f-5c40-b939-ed74784c467b",
+     "elementId": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "d5fd1734-23a9-5ced-a43d-24963e54a5ab",
+     "relationshipId": "a818d529-80bf-53e8-98ab-3edaac1ee306",
+     "sourceNodeId": "00a932d6-7e79-501a-81c3-aba23a90f1a7",
+     "targetNodeId": "5a9fd479-5357-5467-bc7d-237ba71c288e"
+    },
+    {
+     "id": "f11dcf94-d4c2-5c8e-b880-232ab1168554",
+     "relationshipId": "f5c8fb42-f3e9-52c7-b696-a887ee0a1630",
+     "sourceNodeId": "00a932d6-7e79-501a-81c3-aba23a90f1a7",
+     "targetNodeId": "613b16c7-c38e-58d2-bc34-6d2a08678cf9"
+    },
+    {
+     "id": "64f6effa-ee21-5416-92b0-1b8e03ebbfdb",
+     "relationshipId": "920700a4-3c5e-51bf-a42f-358fd11b8535",
+     "sourceNodeId": "00a932d6-7e79-501a-81c3-aba23a90f1a7",
+     "targetNodeId": "837a675f-3a9e-5e3f-8918-3c414748152f"
+    },
+    {
+     "id": "472ee41d-84ea-591a-9537-7fa9312c4af2",
+     "relationshipId": "69260401-18ae-5676-ad30-071a25e44b08",
+     "sourceNodeId": "5a9fd479-5357-5467-bc7d-237ba71c288e",
+     "targetNodeId": "613b16c7-c38e-58d2-bc34-6d2a08678cf9"
+    },
+    {
+     "id": "d08cca65-1d38-581c-9d61-ab409d8ed136",
+     "relationshipId": "67bf082a-4ceb-55a1-afea-fd084022ba36",
+     "sourceNodeId": "613b16c7-c38e-58d2-bc34-6d2a08678cf9",
+     "targetNodeId": "837a675f-3a9e-5e3f-8918-3c414748152f"
+    },
+    {
+     "id": "1a80ec49-9a93-51e3-9c05-aed8d4515de1",
+     "relationshipId": "f8984876-1d36-52e6-b112-f39caedee06d",
+     "sourceNodeId": "0a9ec92b-e634-59b7-a1fb-fcbd51c3855e",
+     "targetNodeId": "95f843f8-917e-5a63-ba4e-c101e7a17e79"
+    },
+    {
+     "id": "4023951b-f5b5-5d08-b0a7-32eaf3c8e511",
+     "relationshipId": "a24365e4-ea93-51c8-b639-c1bb8d8658f3",
+     "sourceNodeId": "0a9ec92b-e634-59b7-a1fb-fcbd51c3855e",
+     "targetNodeId": "5c70aa1f-ffc0-589d-a5ee-70f8651a8ecb"
+    },
+    {
+     "id": "0090a7d7-6a17-5aa6-9629-a10cc4335680",
+     "relationshipId": "dd861645-ce79-554d-8ee3-acd11a7f0cfa",
+     "sourceNodeId": "0a9ec92b-e634-59b7-a1fb-fcbd51c3855e",
+     "targetNodeId": "19602d24-aaf1-517c-b9cf-d056e9b1de3c"
+    },
+    {
+     "id": "9b2d4a1c-44d6-5632-8bba-5f0b3e91df1c",
+     "relationshipId": "dd3d1810-3478-598d-8118-9cd0da4bef8d",
+     "sourceNodeId": "eb238d93-a92e-5f3b-a7dc-562a2552862e",
+     "targetNodeId": "3613c208-ea29-565d-a5b6-4d62e67e2e06"
+    },
+    {
+     "id": "eb221168-d2cd-5eda-8030-2f77fa82e996",
+     "relationshipId": "af83af23-8dc1-5958-aed8-a52b49462cbe",
+     "sourceNodeId": "5c70aa1f-ffc0-589d-a5ee-70f8651a8ecb",
+     "targetNodeId": "3613c208-ea29-565d-a5b6-4d62e67e2e06"
+    },
+    {
+     "id": "a4f89752-16ed-5ad0-ad88-aff4da6c97ec",
+     "relationshipId": "e4b4e851-d4be-51e6-8077-ef5cbb2e677f",
+     "sourceNodeId": "95f843f8-917e-5a63-ba4e-c101e7a17e79",
+     "targetNodeId": "a2e49106-9f34-5390-a509-a5f4cbf23d93"
+    },
+    {
+     "id": "0d0e9c78-1d2c-5912-a2fe-acc66c53ff50",
+     "relationshipId": "b2732255-2392-5c65-9248-776017a8d003",
+     "sourceNodeId": "5c70aa1f-ffc0-589d-a5ee-70f8651a8ecb",
+     "targetNodeId": "824b46f8-20ae-5b01-a94a-1be08256ad94"
+    },
+    {
+     "id": "77569d64-63f7-5a0f-aae2-f238026fc855",
+     "relationshipId": "dc922825-d459-58ea-8c63-0103888c3354",
+     "sourceNodeId": "19602d24-aaf1-517c-b9cf-d056e9b1de3c",
+     "targetNodeId": "a747d2e3-0be2-5738-869f-a91d86d3397e"
+    },
+    {
+     "id": "b987f99f-7514-574c-b8c0-c0a5b22b540a",
+     "relationshipId": "597ad564-1619-5d27-85d3-ac46e0bcf6ba",
+     "sourceNodeId": "5c70aa1f-ffc0-589d-a5ee-70f8651a8ecb",
+     "targetNodeId": "a747d2e3-0be2-5738-869f-a91d86d3397e"
+    },
+    {
+     "id": "9bf02e03-22dd-55ef-a2e4-efe66ffc156f",
+     "relationshipId": "c78800ce-a4b6-5e00-9858-72664a8ab774",
+     "sourceNodeId": "3613c208-ea29-565d-a5b6-4d62e67e2e06",
+     "targetNodeId": "a2e49106-9f34-5390-a509-a5f4cbf23d93"
+    },
+    {
+     "id": "86c22422-8a37-5537-85dd-257afbbdabae",
+     "relationshipId": "3a6159af-d409-5ce5-b9ad-fb111a9775c9",
+     "sourceNodeId": "3613c208-ea29-565d-a5b6-4d62e67e2e06",
+     "targetNodeId": "824b46f8-20ae-5b01-a94a-1be08256ad94"
+    },
+    {
+     "id": "d9704783-95d3-5e7f-ba55-0a2c73c06795",
+     "relationshipId": "b2ba8884-9389-5f4f-b0b8-8d259d80a353",
+     "sourceNodeId": "3613c208-ea29-565d-a5b6-4d62e67e2e06",
+     "targetNodeId": "cd7475cd-226f-5c40-b939-ed74784c467b"
+    },
+    {
+     "id": "93959a52-cf17-5a6a-b07c-d5d1ff511304",
+     "relationshipId": "764b0e95-dc48-5a3f-9402-3e3e293f56e2",
+     "sourceNodeId": "a2e49106-9f34-5390-a509-a5f4cbf23d93",
+     "targetNodeId": "cd7475cd-226f-5c40-b939-ed74784c467b"
+    },
+    {
+     "id": "55359ffa-1edc-53a3-9b09-1475afc6b671",
+     "relationshipId": "df4d5182-b63a-5e9d-9a66-af751104d01a",
+     "sourceNodeId": "824b46f8-20ae-5b01-a94a-1be08256ad94",
+     "targetNodeId": "cd7475cd-226f-5c40-b939-ed74784c467b"
+    },
+    {
+     "id": "342a9c38-6355-524a-bae7-c4a1e4edce14",
+     "relationshipId": "65507c1d-0a5b-541c-8bc5-751064286eaa",
+     "sourceNodeId": "a747d2e3-0be2-5738-869f-a91d86d3397e",
+     "targetNodeId": "cd7475cd-226f-5c40-b939-ed74784c467b"
+    },
+    {
+     "id": "9c94aeec-b6bf-5fd6-af57-46a1018c3cf9",
+     "relationshipId": "96f1a7f2-d847-5efd-95d0-86f37fcce7d4",
+     "sourceNodeId": "a2e49106-9f34-5390-a509-a5f4cbf23d93",
+     "targetNodeId": "78f78a67-b6ba-51bc-ad92-ed60c09a0008"
+    },
+    {
+     "id": "b20ed721-3fb3-5cb3-b7f8-6228911cea05",
+     "relationshipId": "9bbe7cb5-983b-5e73-aee0-3f364f91c5f9",
+     "sourceNodeId": "824b46f8-20ae-5b01-a94a-1be08256ad94",
+     "targetNodeId": "78f78a67-b6ba-51bc-ad92-ed60c09a0008"
+    },
+    {
+     "id": "62fbef53-c91d-5717-a85d-ac645f45e365",
+     "relationshipId": "388b2fb6-8c74-543e-a96f-32a7cec46368",
+     "sourceNodeId": "de209bec-cf4d-5bcc-b732-81d1cf1de541",
+     "targetNodeId": "78f78a67-b6ba-51bc-ad92-ed60c09a0008"
+    }
+   ]
+  },
+  {
+   "id": "9f36aea1-1682-5395-92f0-0ca4e10a3f53",
+   "packageId": "b2aea2ef-7e32-5bc3-b127-dd32b7db4bde",
+   "name": "V04 Application Cooperation & Integration",
+   "viewType": "ArchiMateApplication",
+   "description": "Zielgruppe: IT-Partner & Solution Architects · Design × Coherence. Leitfrage: «Wie sind die Applikationen gekoppelt – und wo sitzen Legacy-Engpässe?» Doppelter Schreibzugriff auf APP-09 (REL-60/REL-61).",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "8bfdcadf-1e40-5540-b4f3-8aa1a3352374",
+     "elementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a50d650b-12a5-551c-87eb-f984a222b6b1",
+     "elementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "330f2ff1-ee37-511b-aca0-3a2e9a0df48a",
+     "elementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "f5c588d9-82a7-5187-b14b-29370728e435",
+     "elementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "da0559ab-fa6b-567b-a5bf-b5fde6a59468",
+     "elementId": "80d98b84-7e3c-5ada-93cb-9b0368f2af52",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "fa4e8077-5282-52d6-8b4a-cade3b46299e",
+     "elementId": "e5afe74e-aa1e-58f9-81af-3c3520b536b9",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a750c4f9-e391-5b7e-be63-50e33bce9ef9",
+     "elementId": "4108638f-1982-590d-95b0-2d83ec8fdc32",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "f16afcbb-fc93-50ec-a240-9fa3d5a8a90f",
+     "elementId": "5b74a6ca-56ce-5b3d-8132-79d3e5dd5ba7",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "de7619c3-11ee-57e8-9240-b6039d047e3e",
+     "elementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "2bdf0a02-d9ef-5aa5-a0ac-b493b92591bd",
+     "elementId": "606cfa03-d8c5-58e5-b5ce-09abd9d3566c",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "d952274a-d7da-5b41-ad9e-eaaccdf84106",
+     "elementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "00bddd71-a46a-50bc-800b-824a6c8c9639",
+     "elementId": "0a4da03c-74b5-5698-8192-552347743520",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "d4d140a8-2be7-5162-9c30-5cb54adc2339",
+     "elementId": "27924e28-6d0d-5331-acdd-1af8759dc084",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "b94518c3-a4ea-54d9-ab69-f62d47e341ac",
+     "elementId": "aaeb88b8-0bb0-5d6c-b64d-a4ea41ddaa93",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "88e6daaf-8b81-597d-a3f6-3b70c70a5b1b",
+     "relationshipId": "c78800ce-a4b6-5e00-9858-72664a8ab774",
+     "sourceNodeId": "8bfdcadf-1e40-5540-b4f3-8aa1a3352374",
+     "targetNodeId": "a50d650b-12a5-551c-87eb-f984a222b6b1"
+    },
+    {
+     "id": "72256821-e284-500e-b505-8c55c2ba484d",
+     "relationshipId": "3a6159af-d409-5ce5-b9ad-fb111a9775c9",
+     "sourceNodeId": "8bfdcadf-1e40-5540-b4f3-8aa1a3352374",
+     "targetNodeId": "330f2ff1-ee37-511b-aca0-3a2e9a0df48a"
+    },
+    {
+     "id": "cb006103-4f52-546b-98bc-2717e5a97d12",
+     "relationshipId": "b2ba8884-9389-5f4f-b0b8-8d259d80a353",
+     "sourceNodeId": "8bfdcadf-1e40-5540-b4f3-8aa1a3352374",
+     "targetNodeId": "da0559ab-fa6b-567b-a5bf-b5fde6a59468"
+    },
+    {
+     "id": "29665264-432f-56c1-bd05-867b8c5a79fe",
+     "relationshipId": "764b0e95-dc48-5a3f-9402-3e3e293f56e2",
+     "sourceNodeId": "a50d650b-12a5-551c-87eb-f984a222b6b1",
+     "targetNodeId": "da0559ab-fa6b-567b-a5bf-b5fde6a59468"
+    },
+    {
+     "id": "409546db-cf43-5703-9cbd-0746f4c15afa",
+     "relationshipId": "df4d5182-b63a-5e9d-9a66-af751104d01a",
+     "sourceNodeId": "330f2ff1-ee37-511b-aca0-3a2e9a0df48a",
+     "targetNodeId": "da0559ab-fa6b-567b-a5bf-b5fde6a59468"
+    },
+    {
+     "id": "5c5ce74e-23db-5cc2-95a0-99ef1b39d18c",
+     "relationshipId": "65507c1d-0a5b-541c-8bc5-751064286eaa",
+     "sourceNodeId": "f5c588d9-82a7-5187-b14b-29370728e435",
+     "targetNodeId": "da0559ab-fa6b-567b-a5bf-b5fde6a59468"
+    },
+    {
+     "id": "0df512d2-b81b-5e6c-bbc2-1bc3a8bb0388",
+     "relationshipId": "1ad2a773-2c6b-54e2-a923-5048ca233763",
+     "sourceNodeId": "de7619c3-11ee-57e8-9240-b6039d047e3e",
+     "targetNodeId": "fa4e8077-5282-52d6-8b4a-cade3b46299e"
+    },
+    {
+     "id": "693ebdb7-164c-5a00-873b-00e081629ad6",
+     "relationshipId": "1394630b-a611-555b-8b39-018d58ada12b",
+     "sourceNodeId": "d952274a-d7da-5b41-ad9e-eaaccdf84106",
+     "targetNodeId": "a750c4f9-e391-5b7e-be63-50e33bce9ef9"
+    },
+    {
+     "id": "11142522-b6a3-5aca-b1d6-384e3ffd1001",
+     "relationshipId": "45c9207b-c5be-5602-9ca2-71958f13fc6b",
+     "sourceNodeId": "00bddd71-a46a-50bc-800b-824a6c8c9639",
+     "targetNodeId": "a750c4f9-e391-5b7e-be63-50e33bce9ef9"
+    },
+    {
+     "id": "50fa7aa8-8178-5c43-803b-53704c6bb853",
+     "relationshipId": "bb5ad71c-cf24-568e-a194-bee75af8839c",
+     "sourceNodeId": "d4d140a8-2be7-5162-9c30-5cb54adc2339",
+     "targetNodeId": "f16afcbb-fc93-50ec-a240-9fa3d5a8a90f"
+    },
+    {
+     "id": "9523e256-da74-5e3a-b15e-c23fecad4083",
+     "relationshipId": "0a1166bc-3858-5073-82e7-bfbb58db72b7",
+     "sourceNodeId": "de7619c3-11ee-57e8-9240-b6039d047e3e",
+     "targetNodeId": "2bdf0a02-d9ef-5aa5-a0ac-b493b92591bd"
+    },
+    {
+     "id": "b25a3ff8-0ef9-5128-824a-7b9fecd3c364",
+     "relationshipId": "959ca81b-2d14-57d9-8841-8bc311772b93",
+     "sourceNodeId": "2bdf0a02-d9ef-5aa5-a0ac-b493b92591bd",
+     "targetNodeId": "d952274a-d7da-5b41-ad9e-eaaccdf84106"
+    },
+    {
+     "id": "7951e0c9-1743-57b1-a35c-0b1a3d300f34",
+     "relationshipId": "32b11d0f-54bf-562a-b95a-696b9101a801",
+     "sourceNodeId": "d952274a-d7da-5b41-ad9e-eaaccdf84106",
+     "targetNodeId": "de7619c3-11ee-57e8-9240-b6039d047e3e"
+    },
+    {
+     "id": "1779aeef-2dd6-5542-abf4-52c1b4236ae3",
+     "relationshipId": "72ca6101-f03b-5473-90d1-13aa301ba8b1",
+     "sourceNodeId": "00bddd71-a46a-50bc-800b-824a6c8c9639",
+     "targetNodeId": "d952274a-d7da-5b41-ad9e-eaaccdf84106"
+    },
+    {
+     "id": "48eeebd6-5728-5454-9754-ac5a786affe3",
+     "relationshipId": "5b94e87e-c543-5556-81e6-d3ad94270dc8",
+     "sourceNodeId": "de7619c3-11ee-57e8-9240-b6039d047e3e",
+     "targetNodeId": "b94518c3-a4ea-54d9-ab69-f62d47e341ac"
+    },
+    {
+     "id": "1bf8d89b-db7a-5392-8687-82e399068004",
+     "relationshipId": "9e6c8604-f052-540d-a43c-8b859aaedf0d",
+     "sourceNodeId": "d952274a-d7da-5b41-ad9e-eaaccdf84106",
+     "targetNodeId": "b94518c3-a4ea-54d9-ab69-f62d47e341ac"
+    },
+    {
+     "id": "0e84a22d-4cd1-5ef8-9046-de7be5e3200b",
+     "relationshipId": "5169b252-dc1b-5e03-85e1-1d68fb2bbc60",
+     "sourceNodeId": "b94518c3-a4ea-54d9-ab69-f62d47e341ac",
+     "targetNodeId": "da0559ab-fa6b-567b-a5bf-b5fde6a59468"
+    },
+    {
+     "id": "892f24e6-6ebd-5bcc-9202-e937c8a71dbd",
+     "relationshipId": "d61ceffa-93eb-5306-9e73-c3d0d2b9ee19",
+     "sourceNodeId": "fa4e8077-5282-52d6-8b4a-cade3b46299e",
+     "targetNodeId": "8bfdcadf-1e40-5540-b4f3-8aa1a3352374"
+    },
+    {
+     "id": "4c294133-5f32-578d-8035-3d69d7063f5e",
+     "relationshipId": "a40d41a6-9dad-5e06-95a4-9ae6c912d6b5",
+     "sourceNodeId": "fa4e8077-5282-52d6-8b4a-cade3b46299e",
+     "targetNodeId": "a50d650b-12a5-551c-87eb-f984a222b6b1"
+    },
+    {
+     "id": "0565ade6-1727-5a7c-b0b2-eb25656b31f7",
+     "relationshipId": "c75434ee-1a3a-58b3-ad0c-c96ac011bd38",
+     "sourceNodeId": "fa4e8077-5282-52d6-8b4a-cade3b46299e",
+     "targetNodeId": "330f2ff1-ee37-511b-aca0-3a2e9a0df48a"
+    },
+    {
+     "id": "2fd1602e-4d42-5f76-8ed1-62728855806a",
+     "relationshipId": "e0e4e45d-1853-52d4-b3d8-ecccb8fcdc10",
+     "sourceNodeId": "a750c4f9-e391-5b7e-be63-50e33bce9ef9",
+     "targetNodeId": "330f2ff1-ee37-511b-aca0-3a2e9a0df48a"
+    },
+    {
+     "id": "f6625e80-2a13-58b2-abca-53cfe6775b5f",
+     "relationshipId": "b0132b97-f318-5c43-a344-4adb54a2b5bb",
+     "sourceNodeId": "f16afcbb-fc93-50ec-a240-9fa3d5a8a90f",
+     "targetNodeId": "f5c588d9-82a7-5187-b14b-29370728e435"
+    },
+    {
+     "id": "454814d4-010a-5c9a-8447-80fe798d7da3",
+     "relationshipId": "b9d72f2f-86c6-5354-aea7-9cca67bdb53d",
+     "sourceNodeId": "f16afcbb-fc93-50ec-a240-9fa3d5a8a90f",
+     "targetNodeId": "8bfdcadf-1e40-5540-b4f3-8aa1a3352374"
+    }
+   ]
+  },
+  {
+   "id": "cb189333-5af3-5b33-ab20-79dcdc02939c",
+   "packageId": "b2aea2ef-7e32-5bc3-b127-dd32b7db4bde",
+   "name": "V05 Technology, Cloud & Network Infrastructure",
+   "viewType": "ArchiMateTechnology",
+   "description": "Zielgruppe: Externer IT-Dienstleister · Design × Coherence–Details. Leitfrage: «Worauf laufen die geschäftskritischen Applikationen und wo ist der Blast Radius am grössten?» [SPOF: SRV-PAP-01]",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "8562263f-5a94-5363-bd9d-4ea5ed239839",
+     "elementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "7be9c50b-3715-5d77-9028-49e96b76c950",
+     "elementId": "aaeb88b8-0bb0-5d6c-b64d-a4ea41ddaa93",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "dcfb779a-0d67-5361-8e96-bd5f46f2bf75",
+     "elementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "cba819a6-7e16-5057-b1c4-28f0ded82e7e",
+     "elementId": "0a4da03c-74b5-5698-8192-552347743520",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "cb3cbf60-cca4-5685-a6cc-c3c73876f0f3",
+     "elementId": "27924e28-6d0d-5331-acdd-1af8759dc084",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "496e090b-fa0d-5c25-9a75-6204efc54b14",
+     "elementId": "c70e8ed1-ab2c-561c-8c09-06f820b0f0f5",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "90a1c60b-b79a-5ecd-966e-8c8dc15a69ae",
+     "elementId": "abfc38b4-53fb-51c6-a53d-35a190a940c6",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "b2d13488-6ea0-5a0a-8b03-ac70e250bf00",
+     "elementId": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "ba43da31-d327-59e1-84f9-374721d780e8",
+     "elementId": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "fe702476-1356-54ca-914e-2236bec519cc",
+     "elementId": "81a68b6b-6ca8-55b0-a64e-0086953b83f9",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "3759b604-1176-52c8-a17f-cd3633d5e6e5",
+     "elementId": "2832139a-03e6-5aa2-ab86-0bb44a68f2af",
+     "parentNodeId": null,
+     "x": 964,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "9cef3712-68ea-5596-851b-1792b549526d",
+     "elementId": "664402f1-64b4-5505-bae2-74a9ca67e2b9",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "50bbc6cd-3e97-54f8-9bee-ac1b35f76004",
+     "elementId": "b67dfc84-8ab1-59ca-9191-9abcf8d4c84e",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "3c03d9a4-5ee2-576e-92ce-5fe8290ce64b",
+     "elementId": "0ffa8fdd-1ef2-5d4e-9777-0fa619171689",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "7c079633-d6ef-5804-b11c-f667cb18093a",
+     "relationshipId": "32b11d0f-54bf-562a-b95a-696b9101a801",
+     "sourceNodeId": "dcfb779a-0d67-5361-8e96-bd5f46f2bf75",
+     "targetNodeId": "8562263f-5a94-5363-bd9d-4ea5ed239839"
+    },
+    {
+     "id": "2c4d9ba6-22b5-50d9-bb2f-ca0d9c5ea860",
+     "relationshipId": "72ca6101-f03b-5473-90d1-13aa301ba8b1",
+     "sourceNodeId": "cba819a6-7e16-5057-b1c4-28f0ded82e7e",
+     "targetNodeId": "dcfb779a-0d67-5361-8e96-bd5f46f2bf75"
+    },
+    {
+     "id": "d9aa85a8-5e49-5463-b5a3-431d84bf9e86",
+     "relationshipId": "5b94e87e-c543-5556-81e6-d3ad94270dc8",
+     "sourceNodeId": "8562263f-5a94-5363-bd9d-4ea5ed239839",
+     "targetNodeId": "7be9c50b-3715-5d77-9028-49e96b76c950"
+    },
+    {
+     "id": "bda40e08-99af-50dd-9873-25fbc7564c11",
+     "relationshipId": "9e6c8604-f052-540d-a43c-8b859aaedf0d",
+     "sourceNodeId": "dcfb779a-0d67-5361-8e96-bd5f46f2bf75",
+     "targetNodeId": "7be9c50b-3715-5d77-9028-49e96b76c950"
+    },
+    {
+     "id": "c2b5478d-b688-59c0-a526-13bc8e6418a3",
+     "relationshipId": "7c526d94-1658-5f16-80c6-eeb81243e66b",
+     "sourceNodeId": "b2d13488-6ea0-5a0a-8b03-ac70e250bf00",
+     "targetNodeId": "ba43da31-d327-59e1-84f9-374721d780e8"
+    },
+    {
+     "id": "2522632d-ed91-5323-9c29-abf47f14d1b4",
+     "relationshipId": "38fe054a-65a8-5d7d-aabf-c9a6ac3a3bac",
+     "sourceNodeId": "ba43da31-d327-59e1-84f9-374721d780e8",
+     "targetNodeId": "fe702476-1356-54ca-914e-2236bec519cc"
+    },
+    {
+     "id": "d70dded9-fc7f-5d70-914b-12ca98fc88ca",
+     "relationshipId": "596cbb1a-530b-5535-886e-515d33fa6601",
+     "sourceNodeId": "b2d13488-6ea0-5a0a-8b03-ac70e250bf00",
+     "targetNodeId": "496e090b-fa0d-5c25-9a75-6204efc54b14"
+    },
+    {
+     "id": "9c1f4dc4-1f25-5a4c-83b1-caa1329f4c44",
+     "relationshipId": "135216db-990a-50e9-83f0-85ac82fb6132",
+     "sourceNodeId": "ba43da31-d327-59e1-84f9-374721d780e8",
+     "targetNodeId": "496e090b-fa0d-5c25-9a75-6204efc54b14"
+    },
+    {
+     "id": "f38ecc90-c719-544e-afb8-d35c49c9b2c8",
+     "relationshipId": "2e0d33c7-7198-572b-bab2-ac655e5baa5d",
+     "sourceNodeId": "3759b604-1176-52c8-a17f-cd3633d5e6e5",
+     "targetNodeId": "90a1c60b-b79a-5ecd-966e-8c8dc15a69ae"
+    },
+    {
+     "id": "ac28d857-5aec-5e3b-9ac7-37ec98c7dae5",
+     "relationshipId": "a64d3f62-5adf-55d3-b150-c329fa4a2f36",
+     "sourceNodeId": "fe702476-1356-54ca-914e-2236bec519cc",
+     "targetNodeId": "8562263f-5a94-5363-bd9d-4ea5ed239839"
+    },
+    {
+     "id": "e11f1a4f-5340-5d97-b759-d494a7a7c2af",
+     "relationshipId": "bddb14d8-c4c9-5553-a488-5d1e88451daa",
+     "sourceNodeId": "fe702476-1356-54ca-914e-2236bec519cc",
+     "targetNodeId": "7be9c50b-3715-5d77-9028-49e96b76c950"
+    },
+    {
+     "id": "44cb84fc-922d-5bb9-99f8-0aff4dbfb379",
+     "relationshipId": "e84837ec-c828-54e1-bad9-be09c74bdf34",
+     "sourceNodeId": "496e090b-fa0d-5c25-9a75-6204efc54b14",
+     "targetNodeId": "8562263f-5a94-5363-bd9d-4ea5ed239839"
+    },
+    {
+     "id": "3fd95f46-ad81-5f39-99c3-f02749818752",
+     "relationshipId": "f132b254-c1fe-5de5-b35d-0536a675ede6",
+     "sourceNodeId": "496e090b-fa0d-5c25-9a75-6204efc54b14",
+     "targetNodeId": "9cef3712-68ea-5596-851b-1792b549526d"
+    },
+    {
+     "id": "2c3b8570-cb6c-5916-830b-6119f9f1af96",
+     "relationshipId": "b04e3997-89cb-5f58-bd9e-28787cf6c2a4",
+     "sourceNodeId": "90a1c60b-b79a-5ecd-966e-8c8dc15a69ae",
+     "targetNodeId": "dcfb779a-0d67-5361-8e96-bd5f46f2bf75"
+    },
+    {
+     "id": "ccc2ca9a-4dfa-53d1-a0e2-78100543a38f",
+     "relationshipId": "039e9a12-8624-53be-8245-2ab6f04c07dd",
+     "sourceNodeId": "90a1c60b-b79a-5ecd-966e-8c8dc15a69ae",
+     "targetNodeId": "cba819a6-7e16-5057-b1c4-28f0ded82e7e"
+    },
+    {
+     "id": "cd0033bf-0128-5581-a38a-22cdad0040f3",
+     "relationshipId": "0f3f45d0-f9f4-52c2-99ea-575b9cc48a3f",
+     "sourceNodeId": "90a1c60b-b79a-5ecd-966e-8c8dc15a69ae",
+     "targetNodeId": "cb3cbf60-cca4-5685-a6cc-c3c73876f0f3"
+    },
+    {
+     "id": "9c8b174c-60c2-5dbb-a2f0-fe5afb633e11",
+     "relationshipId": "a65c27ca-1538-554d-9eb8-ae7b74df291a",
+     "sourceNodeId": "50bbc6cd-3e97-54f8-9bee-ac1b35f76004",
+     "targetNodeId": "3c03d9a4-5ee2-576e-92ce-5fe8290ce64b"
+    },
+    {
+     "id": "9674f079-a527-59e1-93e9-2ffc2f435d42",
+     "relationshipId": "a020852e-188a-5cfc-8cce-f92634f3e94a",
+     "sourceNodeId": "50bbc6cd-3e97-54f8-9bee-ac1b35f76004",
+     "targetNodeId": "b2d13488-6ea0-5a0a-8b03-ac70e250bf00"
+    },
+    {
+     "id": "a1e89c13-220f-5679-adbb-0208e04970d7",
+     "relationshipId": "5866ecee-0c3c-5a15-9e1d-28bc4e6cdd07",
+     "sourceNodeId": "50bbc6cd-3e97-54f8-9bee-ac1b35f76004",
+     "targetNodeId": "9cef3712-68ea-5596-851b-1792b549526d"
+    },
+    {
+     "id": "fc648947-640e-5977-80e3-3abc4a23466a",
+     "relationshipId": "33c60a59-8be3-5242-a4c0-1f4007c260dd",
+     "sourceNodeId": "50bbc6cd-3e97-54f8-9bee-ac1b35f76004",
+     "targetNodeId": "3759b604-1176-52c8-a17f-cd3633d5e6e5"
+    },
+    {
+     "id": "78e0a8de-bcb1-52bf-ae6a-312a53c3b8d4",
+     "relationshipId": "2ea69c37-a149-5ca9-bae1-7f4c229a29ab",
+     "sourceNodeId": "3c03d9a4-5ee2-576e-92ce-5fe8290ce64b",
+     "targetNodeId": "9cef3712-68ea-5596-851b-1792b549526d"
+    },
+    {
+     "id": "5f458957-7116-594e-87ef-cff42db48f45",
+     "relationshipId": "81ac48f6-5689-5713-8612-d3c5f4488eb0",
+     "sourceNodeId": "3c03d9a4-5ee2-576e-92ce-5fe8290ce64b",
+     "targetNodeId": "b2d13488-6ea0-5a0a-8b03-ac70e250bf00"
+    }
+   ]
+  },
+  {
+   "id": "0f6b6dad-ab31-52b0-ac5e-6161c186f83e",
+   "packageId": "b2aea2ef-7e32-5bc3-b127-dd32b7db4bde",
+   "name": "V06 End-to-End Traceability, Impact & Transition",
+   "viewType": "ArchiMateLayered",
+   "description": "Zielgruppe: Geschäftsleitung, Programmleitung & IT-Partner · Decide & Design × Coherence. Links vertikaler Impact-Pfad ab SRV-PAP-01, rechts Roadmap As-Is → WP 1 → Meilenstein → WP 2 → Target.",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "527c307b-1ede-5bdd-bc21-22a387380cce",
+     "elementId": "5cdf6afb-d396-520e-869a-719ac2f37d1c",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c697b065-199d-53f1-a957-d27110a6004b",
+     "elementId": "b1f8c872-3b03-50ef-a1cd-89521eacc7f3",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "291bb5c6-b6fd-5d0a-9136-682457b4f15e",
+     "elementId": "c88021b2-8409-5cb5-ae4b-a8835bb7c1ac",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "fc3c811e-429b-5fa9-a192-cfb77a4f9332",
+     "elementId": "0c62ebda-eb39-52f9-92da-4ec20e6933fe",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "7fffe1a3-9bed-58b4-af4a-95b78f303db1",
+     "elementId": "b60b0140-6058-594e-94f8-21fe388cfd90",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c07254d7-ce33-55b6-8e20-845a540e4d4f",
+     "elementId": "f1c08cb8-ce8e-5127-ab4f-3d10d3b4154b",
+     "parentNodeId": null,
+     "x": 1360,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "52af055d-397e-5b6f-9146-722f26ea2ae5",
+     "elementId": "17e5f4b7-97ad-57ab-849d-346a005ab3e7",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "bb9bdc84-6686-5562-8049-ffbd5469b99b",
+     "elementId": "df0ef95c-0fab-54be-a873-345193f26ae6",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "eae0142d-154f-5564-b71a-139d9d15b474",
+     "elementId": "14f491e5-42ba-52e0-a85f-93bb0f799bc2",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "9c718021-4cbf-57b6-80f1-ed50592f7bda",
+     "elementId": "1205968d-f2c2-5180-9750-616a44b9a9f6",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "2cff4c0c-61cf-50a3-a532-3d25684159a5",
+     "elementId": "405f7e07-7bb8-50fb-a1b7-03de6c487aa1",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "b03d958b-09a5-59df-9403-dbbd56666cf6",
+     "elementId": "8eea038d-bcd5-58da-a67a-efe80e7cce1e",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "818b91dc-b49f-5604-90c9-1ec50bd0b7a4",
+     "elementId": "4c5b5520-e49b-5518-8a82-138db3612614",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8fcfd5ac-7c58-57d2-bced-ab4568c1c387",
+     "elementId": "f9ad8c37-6cdd-569e-8c99-512c7533ebee",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "61b4f46c-61b5-574e-8301-46cc976a9e99",
+     "elementId": "e5afe74e-aa1e-58f9-81af-3c3520b536b9",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c3776d6d-947a-50e8-a3c0-e132173cae90",
+     "elementId": "4108638f-1982-590d-95b0-2d83ec8fdc32",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "64dd544a-ed67-5a1f-8361-8a283ba0ed01",
+     "elementId": "5b74a6ca-56ce-5b3d-8132-79d3e5dd5ba7",
+     "parentNodeId": null,
+     "x": 964,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1b01b4c6-6d51-5b20-9649-31386499337c",
+     "elementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "333b5bf5-f9ce-5507-ae16-4ccd4d19ae72",
+     "elementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "023c0c44-abd1-5668-b542-bfd01c1e9afd",
+     "elementId": "27924e28-6d0d-5331-acdd-1af8759dc084",
+     "parentNodeId": null,
+     "x": 964,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c154ecbd-5b26-592d-af6d-fd428bced923",
+     "elementId": "c70e8ed1-ab2c-561c-8c09-06f820b0f0f5",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "0250cf33-46c7-59e3-b68a-be65c3da9c59",
+     "elementId": "31c6679a-5118-5daa-8d0a-37d2ee1649fb",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "132312fb-e8a8-52dc-be7c-3f7464852f21",
+     "elementId": "81a68b6b-6ca8-55b0-a64e-0086953b83f9",
+     "parentNodeId": null,
+     "x": 964,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "81f79cb5-85d3-50cc-8bbc-22476f9802cb",
+     "elementId": "8b93367f-78db-5464-9a60-5de57cd60ee2",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 952,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "0041b42c-09be-5e03-81f4-61ea6cac0b25",
+     "elementId": "664402f1-64b4-5505-bae2-74a9ca67e2b9",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 952,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "04cf6377-76fc-519d-87c2-1765e52d308e",
+     "elementId": "0ffa8fdd-1ef2-5d4e-9777-0fa619171689",
+     "parentNodeId": null,
+     "x": 964,
+     "y": 952,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "9bb7e02a-05be-5fd7-b3f6-5d32ab193ad1",
+     "elementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 1104,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "38a84487-3d99-5425-8723-523f85044a53",
+     "elementId": "f87a6391-2eaa-572a-b695-c414b6686f81",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 1104,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a428ba59-76ee-5611-a934-7ac765858434",
+     "elementId": "97714181-3a98-5995-9105-149504e79ab5",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 1104,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "d65cf6f1-6afd-5215-95dd-76a8dab5f01a",
+     "elementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 1104,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1e744501-461c-5b62-a9a7-289c09f667ac",
+     "elementId": "c0b48ce1-2130-578e-9d5d-cbab8b7202ec",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 1256,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "2df1468d-a08d-548f-b30f-1b6d51ced399",
+     "elementId": "1a9e69db-14ff-5d43-ac65-8ec13e436b8b",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 1256,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "3696b66a-c573-5e82-a1c6-38d5ce303705",
+     "elementId": "62332720-4e76-594b-bc07-baf6d82adf44",
+     "parentNodeId": null,
+     "x": 964,
+     "y": 1256,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "a58ee9d2-ce08-55d5-aa2f-d3a7908decd6",
+     "relationshipId": "c5029b94-584b-5f65-b3b6-fa1553b7b548",
+     "sourceNodeId": "291bb5c6-b6fd-5d0a-9136-682457b4f15e",
+     "targetNodeId": "527c307b-1ede-5bdd-bc21-22a387380cce"
+    },
+    {
+     "id": "8ba6446b-5d44-5ae1-8b85-4d11f28e2ba2",
+     "relationshipId": "af6053aa-a3a1-5b41-88e9-a1f54dfd88f2",
+     "sourceNodeId": "c697b065-199d-53f1-a957-d27110a6004b",
+     "targetNodeId": "527c307b-1ede-5bdd-bc21-22a387380cce"
+    },
+    {
+     "id": "1fa73f63-1dd1-5a42-8212-252685a1b0c4",
+     "relationshipId": "ac4e0b0e-f1ab-58bd-9991-68f3294adc35",
+     "sourceNodeId": "fc3c811e-429b-5fa9-a192-cfb77a4f9332",
+     "targetNodeId": "527c307b-1ede-5bdd-bc21-22a387380cce"
+    },
+    {
+     "id": "57b80f49-0e49-5399-90ce-4b69866d5271",
+     "relationshipId": "c6d2c44c-4bc2-5620-8ecf-537b2bc9ce3e",
+     "sourceNodeId": "7fffe1a3-9bed-58b4-af4a-95b78f303db1",
+     "targetNodeId": "527c307b-1ede-5bdd-bc21-22a387380cce"
+    },
+    {
+     "id": "5e4b6d22-3159-5e18-8ccb-7220da1f907b",
+     "relationshipId": "81c29b90-52f7-5d16-a69c-0a10d1f609c2",
+     "sourceNodeId": "c07254d7-ce33-55b6-8e20-845a540e4d4f",
+     "targetNodeId": "fc3c811e-429b-5fa9-a192-cfb77a4f9332"
+    },
+    {
+     "id": "0310052a-a12b-5774-bb5f-4adfbeca5bcc",
+     "relationshipId": "3d4881cf-bddd-5d86-ad58-7e3178dd63b1",
+     "sourceNodeId": "c07254d7-ce33-55b6-8e20-845a540e4d4f",
+     "targetNodeId": "7fffe1a3-9bed-58b4-af4a-95b78f303db1"
+    },
+    {
+     "id": "8a803bcd-92b9-5c74-8506-4b038c2a4087",
+     "relationshipId": "efb729e1-eb82-5e7f-b14a-bf3aebdd45d3",
+     "sourceNodeId": "c07254d7-ce33-55b6-8e20-845a540e4d4f",
+     "targetNodeId": "c697b065-199d-53f1-a957-d27110a6004b"
+    },
+    {
+     "id": "a1dc172a-ef8c-5bf0-a3b6-e7ecf5249b6d",
+     "relationshipId": "2c01cf89-8da7-5df3-97e9-aeb7164edad1",
+     "sourceNodeId": "52af055d-397e-5b6f-9146-722f26ea2ae5",
+     "targetNodeId": "527c307b-1ede-5bdd-bc21-22a387380cce"
+    },
+    {
+     "id": "f07047aa-a80f-5f80-b284-95aca7405731",
+     "relationshipId": "4e7a9a2c-aa00-5040-96f9-5ab810789055",
+     "sourceNodeId": "52af055d-397e-5b6f-9146-722f26ea2ae5",
+     "targetNodeId": "c697b065-199d-53f1-a957-d27110a6004b"
+    },
+    {
+     "id": "d5e50f7b-2954-5ead-bb61-35d8bbda320e",
+     "relationshipId": "ec13fd54-d106-58b1-ac09-92a30c435271",
+     "sourceNodeId": "bb9bdc84-6686-5562-8049-ffbd5469b99b",
+     "targetNodeId": "c697b065-199d-53f1-a957-d27110a6004b"
+    },
+    {
+     "id": "1872d216-7480-5102-8571-6504c11d7c0e",
+     "relationshipId": "f6dbf003-60b4-54e5-874d-df1e21cd37cd",
+     "sourceNodeId": "eae0142d-154f-5564-b71a-139d9d15b474",
+     "targetNodeId": "c697b065-199d-53f1-a957-d27110a6004b"
+    },
+    {
+     "id": "2ee92821-0c14-5d63-a463-386a607054a3",
+     "relationshipId": "dc9ca252-917d-5e70-8f10-7372fbd562fa",
+     "sourceNodeId": "9c718021-4cbf-57b6-80f1-ed50592f7bda",
+     "targetNodeId": "c697b065-199d-53f1-a957-d27110a6004b"
+    },
+    {
+     "id": "007303b6-de75-53b1-9457-58a31ae1d83f",
+     "relationshipId": "c78800ce-a4b6-5e00-9858-72664a8ab774",
+     "sourceNodeId": "2cff4c0c-61cf-50a3-a532-3d25684159a5",
+     "targetNodeId": "b03d958b-09a5-59df-9403-dbbd56666cf6"
+    },
+    {
+     "id": "18e22257-0f94-58a8-9a88-f9a5c218769f",
+     "relationshipId": "3a6159af-d409-5ce5-b9ad-fb111a9775c9",
+     "sourceNodeId": "2cff4c0c-61cf-50a3-a532-3d25684159a5",
+     "targetNodeId": "818b91dc-b49f-5604-90c9-1ec50bd0b7a4"
+    },
+    {
+     "id": "093a450b-0b72-57a2-b25e-be8c549790bb",
+     "relationshipId": "90894780-e4fe-5aed-a949-ee588051398f",
+     "sourceNodeId": "2cff4c0c-61cf-50a3-a532-3d25684159a5",
+     "targetNodeId": "bb9bdc84-6686-5562-8049-ffbd5469b99b"
+    },
+    {
+     "id": "14c7b38b-2d33-5eec-ab57-273e47cbb5f4",
+     "relationshipId": "9e8e7748-8e33-5851-a415-1b988a67b22f",
+     "sourceNodeId": "b03d958b-09a5-59df-9403-dbbd56666cf6",
+     "targetNodeId": "eae0142d-154f-5564-b71a-139d9d15b474"
+    },
+    {
+     "id": "9c3d76ed-83ac-5813-b75b-3e1089a0e352",
+     "relationshipId": "eb97ce4d-b006-59cc-8a01-9afded4f935d",
+     "sourceNodeId": "8fcfd5ac-7c58-57d2-bced-ab4568c1c387",
+     "targetNodeId": "9c718021-4cbf-57b6-80f1-ed50592f7bda"
+    },
+    {
+     "id": "6d259641-26fe-5997-ae12-d2a1c4460371",
+     "relationshipId": "1ad2a773-2c6b-54e2-a923-5048ca233763",
+     "sourceNodeId": "1b01b4c6-6d51-5b20-9649-31386499337c",
+     "targetNodeId": "61b4f46c-61b5-574e-8301-46cc976a9e99"
+    },
+    {
+     "id": "53548b15-e184-5bf3-ad79-59928419e20f",
+     "relationshipId": "1394630b-a611-555b-8b39-018d58ada12b",
+     "sourceNodeId": "333b5bf5-f9ce-5507-ae16-4ccd4d19ae72",
+     "targetNodeId": "c3776d6d-947a-50e8-a3c0-e132173cae90"
+    },
+    {
+     "id": "88a697bf-6f45-5ccb-81a2-cd572ac4e969",
+     "relationshipId": "bb5ad71c-cf24-568e-a194-bee75af8839c",
+     "sourceNodeId": "023c0c44-abd1-5668-b542-bfd01c1e9afd",
+     "targetNodeId": "64dd544a-ed67-5a1f-8361-8a283ba0ed01"
+    },
+    {
+     "id": "3588f8c1-3183-5de1-b623-c3faf2857390",
+     "relationshipId": "32b11d0f-54bf-562a-b95a-696b9101a801",
+     "sourceNodeId": "333b5bf5-f9ce-5507-ae16-4ccd4d19ae72",
+     "targetNodeId": "1b01b4c6-6d51-5b20-9649-31386499337c"
+    },
+    {
+     "id": "959a5cec-79c6-58f7-b4da-5c357ecc481b",
+     "relationshipId": "d61ceffa-93eb-5306-9e73-c3d0d2b9ee19",
+     "sourceNodeId": "61b4f46c-61b5-574e-8301-46cc976a9e99",
+     "targetNodeId": "2cff4c0c-61cf-50a3-a532-3d25684159a5"
+    },
+    {
+     "id": "ee2024bc-a383-5619-be0a-03107d449972",
+     "relationshipId": "a40d41a6-9dad-5e06-95a4-9ae6c912d6b5",
+     "sourceNodeId": "61b4f46c-61b5-574e-8301-46cc976a9e99",
+     "targetNodeId": "b03d958b-09a5-59df-9403-dbbd56666cf6"
+    },
+    {
+     "id": "fe6688a4-d016-5bf5-9267-afa1af00e1cd",
+     "relationshipId": "c75434ee-1a3a-58b3-ad0c-c96ac011bd38",
+     "sourceNodeId": "61b4f46c-61b5-574e-8301-46cc976a9e99",
+     "targetNodeId": "818b91dc-b49f-5604-90c9-1ec50bd0b7a4"
+    },
+    {
+     "id": "0c54757a-d9f5-5b3c-9c92-fba18037bf00",
+     "relationshipId": "e0e4e45d-1853-52d4-b3d8-ecccb8fcdc10",
+     "sourceNodeId": "c3776d6d-947a-50e8-a3c0-e132173cae90",
+     "targetNodeId": "818b91dc-b49f-5604-90c9-1ec50bd0b7a4"
+    },
+    {
+     "id": "a7ffa367-05cb-5896-aeb1-c27531943a92",
+     "relationshipId": "b0132b97-f318-5c43-a344-4adb54a2b5bb",
+     "sourceNodeId": "64dd544a-ed67-5a1f-8361-8a283ba0ed01",
+     "targetNodeId": "8fcfd5ac-7c58-57d2-bced-ab4568c1c387"
+    },
+    {
+     "id": "a6e876d9-48eb-5b65-af9f-9d2d5b465ff1",
+     "relationshipId": "b9d72f2f-86c6-5354-aea7-9cca67bdb53d",
+     "sourceNodeId": "64dd544a-ed67-5a1f-8361-8a283ba0ed01",
+     "targetNodeId": "2cff4c0c-61cf-50a3-a532-3d25684159a5"
+    },
+    {
+     "id": "0edbf420-1770-56dd-856f-41f53bfdc682",
+     "relationshipId": "d30a9c0a-1a1c-574e-a9ed-0665855bf4ee",
+     "sourceNodeId": "333b5bf5-f9ce-5507-ae16-4ccd4d19ae72",
+     "targetNodeId": "bb9bdc84-6686-5562-8049-ffbd5469b99b"
+    },
+    {
+     "id": "25445241-04c0-5471-a19b-035cf8d03d25",
+     "relationshipId": "7c526d94-1658-5f16-80c6-eeb81243e66b",
+     "sourceNodeId": "81f79cb5-85d3-50cc-8bbc-22476f9802cb",
+     "targetNodeId": "0250cf33-46c7-59e3-b68a-be65c3da9c59"
+    },
+    {
+     "id": "0b23be7d-67da-5eaf-b174-4417e502c7d9",
+     "relationshipId": "38fe054a-65a8-5d7d-aabf-c9a6ac3a3bac",
+     "sourceNodeId": "0250cf33-46c7-59e3-b68a-be65c3da9c59",
+     "targetNodeId": "132312fb-e8a8-52dc-be7c-3f7464852f21"
+    },
+    {
+     "id": "978bf011-24ca-5342-b46a-e8af4fe5e8b5",
+     "relationshipId": "596cbb1a-530b-5535-886e-515d33fa6601",
+     "sourceNodeId": "81f79cb5-85d3-50cc-8bbc-22476f9802cb",
+     "targetNodeId": "c154ecbd-5b26-592d-af6d-fd428bced923"
+    },
+    {
+     "id": "42e38a93-9be9-53a8-bfa2-adb1687527fa",
+     "relationshipId": "135216db-990a-50e9-83f0-85ac82fb6132",
+     "sourceNodeId": "0250cf33-46c7-59e3-b68a-be65c3da9c59",
+     "targetNodeId": "c154ecbd-5b26-592d-af6d-fd428bced923"
+    },
+    {
+     "id": "ec5ec80e-cdd2-57aa-8835-ea56bb542227",
+     "relationshipId": "a64d3f62-5adf-55d3-b150-c329fa4a2f36",
+     "sourceNodeId": "132312fb-e8a8-52dc-be7c-3f7464852f21",
+     "targetNodeId": "1b01b4c6-6d51-5b20-9649-31386499337c"
+    },
+    {
+     "id": "4c036c4f-7213-536f-92c3-e4bcba639be2",
+     "relationshipId": "e84837ec-c828-54e1-bad9-be09c74bdf34",
+     "sourceNodeId": "c154ecbd-5b26-592d-af6d-fd428bced923",
+     "targetNodeId": "1b01b4c6-6d51-5b20-9649-31386499337c"
+    },
+    {
+     "id": "725880b6-4ef3-5c89-8592-db596524da36",
+     "relationshipId": "f132b254-c1fe-5de5-b35d-0536a675ede6",
+     "sourceNodeId": "c154ecbd-5b26-592d-af6d-fd428bced923",
+     "targetNodeId": "0041b42c-09be-5e03-81f4-61ea6cac0b25"
+    },
+    {
+     "id": "71907eec-4033-5c2b-b8c0-aec0da34d0d2",
+     "relationshipId": "2ea69c37-a149-5ca9-bae1-7f4c229a29ab",
+     "sourceNodeId": "04cf6377-76fc-519d-87c2-1765e52d308e",
+     "targetNodeId": "0041b42c-09be-5e03-81f4-61ea6cac0b25"
+    },
+    {
+     "id": "8ebf701f-1331-5528-83be-12939865df25",
+     "relationshipId": "81ac48f6-5689-5713-8612-d3c5f4488eb0",
+     "sourceNodeId": "04cf6377-76fc-519d-87c2-1765e52d308e",
+     "targetNodeId": "81f79cb5-85d3-50cc-8bbc-22476f9802cb"
+    },
+    {
+     "id": "62f2f07a-c7f9-5225-aed6-9c431eb79cd3",
+     "relationshipId": "5a123470-7276-5d06-9219-8099ebd101c7",
+     "sourceNodeId": "9bb7e02a-05be-5fd7-b3f6-5d32ab193ad1",
+     "targetNodeId": "81f79cb5-85d3-50cc-8bbc-22476f9802cb"
+    },
+    {
+     "id": "21de9a48-9f90-5c70-b9dc-d61daa10bedb",
+     "relationshipId": "3b5f47c7-0572-5b93-bd57-dda6bf2e1285",
+     "sourceNodeId": "9bb7e02a-05be-5fd7-b3f6-5d32ab193ad1",
+     "targetNodeId": "1b01b4c6-6d51-5b20-9649-31386499337c"
+    },
+    {
+     "id": "78edb11a-8ea9-5412-bcf4-a89cf0835308",
+     "relationshipId": "01b672e1-d9f7-5280-bb1a-932ff9eeee83",
+     "sourceNodeId": "9bb7e02a-05be-5fd7-b3f6-5d32ab193ad1",
+     "targetNodeId": "d65cf6f1-6afd-5215-95dd-76a8dab5f01a"
+    },
+    {
+     "id": "b519f4e5-43e6-5b01-b9bb-00af349200c5",
+     "relationshipId": "de220411-0f2b-5f99-98c4-08955fe10c78",
+     "sourceNodeId": "38a84487-3d99-5425-8723-523f85044a53",
+     "targetNodeId": "9bb7e02a-05be-5fd7-b3f6-5d32ab193ad1"
+    },
+    {
+     "id": "8e0f0e14-53de-5aa2-a260-c08739bb217d",
+     "relationshipId": "468d5720-554f-529f-9cf3-8ec8359c04a3",
+     "sourceNodeId": "38a84487-3d99-5425-8723-523f85044a53",
+     "targetNodeId": "d65cf6f1-6afd-5215-95dd-76a8dab5f01a"
+    },
+    {
+     "id": "1b0a84a2-5d78-5eb0-836e-18d225b2901e",
+     "relationshipId": "6d57b8f6-b78b-520e-90e6-5b2f867df5b9",
+     "sourceNodeId": "a428ba59-76ee-5611-a934-7ac765858434",
+     "targetNodeId": "9bb7e02a-05be-5fd7-b3f6-5d32ab193ad1"
+    },
+    {
+     "id": "98112648-a782-5d24-a761-24c5cd9a70eb",
+     "relationshipId": "0f301354-9fe9-57c0-8fab-dee1b204f1a5",
+     "sourceNodeId": "a428ba59-76ee-5611-a934-7ac765858434",
+     "targetNodeId": "d65cf6f1-6afd-5215-95dd-76a8dab5f01a"
+    },
+    {
+     "id": "181e4089-d747-5840-b091-22912a999a7c",
+     "relationshipId": "1f46127f-410c-5a80-b801-e7ea066a6937",
+     "sourceNodeId": "1e744501-461c-5b62-a9a7-289c09f667ac",
+     "targetNodeId": "d65cf6f1-6afd-5215-95dd-76a8dab5f01a"
+    },
+    {
+     "id": "2d1b66fd-16df-5a9a-b403-638fbfbf8e71",
+     "relationshipId": "f6cc5bda-cfb2-5d4d-8a30-0a1289fe30ee",
+     "sourceNodeId": "1e744501-461c-5b62-a9a7-289c09f667ac",
+     "targetNodeId": "a428ba59-76ee-5611-a934-7ac765858434"
+    },
+    {
+     "id": "053d72b8-d71d-51d4-9513-aa0c7b3617ff",
+     "relationshipId": "98a916bb-5ad2-5651-9fa4-01c04b700057",
+     "sourceNodeId": "1e744501-461c-5b62-a9a7-289c09f667ac",
+     "targetNodeId": "c07254d7-ce33-55b6-8e20-845a540e4d4f"
+    },
+    {
+     "id": "0b141acd-616c-56f2-b329-4c0ed2a99a2f",
+     "relationshipId": "464f7643-e77f-5e69-8171-42edc36b4c80",
+     "sourceNodeId": "3696b66a-c573-5e82-a1c6-38d5ce303705",
+     "targetNodeId": "d65cf6f1-6afd-5215-95dd-76a8dab5f01a"
+    },
+    {
+     "id": "b04e0cdd-43fc-5749-ae17-74021cf06102",
+     "relationshipId": "a7ef56db-0ef1-58cb-8d78-1c4793982632",
+     "sourceNodeId": "3696b66a-c573-5e82-a1c6-38d5ce303705",
+     "targetNodeId": "38a84487-3d99-5425-8723-523f85044a53"
+    },
+    {
+     "id": "a61b9631-ec29-52d2-b0f2-50c908253d41",
+     "relationshipId": "61034390-1b79-5dfc-a4d2-022592dde708",
+     "sourceNodeId": "3696b66a-c573-5e82-a1c6-38d5ce303705",
+     "targetNodeId": "a428ba59-76ee-5611-a934-7ac765858434"
+    },
+    {
+     "id": "10b6670c-c36d-5e3f-8610-958d844dbdfe",
+     "relationshipId": "cf7a0f0e-17e2-56fc-9ce5-86a038786a98",
+     "sourceNodeId": "3696b66a-c573-5e82-a1c6-38d5ce303705",
+     "targetNodeId": "c07254d7-ce33-55b6-8e20-845a540e4d4f"
+    },
+    {
+     "id": "4e7b022f-063e-5c34-92bc-ddd15651541a",
+     "relationshipId": "e7ab35e8-99d6-5a1a-aa6e-4a14de9a42c7",
+     "sourceNodeId": "1e744501-461c-5b62-a9a7-289c09f667ac",
+     "targetNodeId": "3696b66a-c573-5e82-a1c6-38d5ce303705"
+    },
+    {
+     "id": "b0bb37df-d05f-5fb6-8466-ed4180d5a77d",
+     "relationshipId": "ac34f78e-1194-5566-a74d-58255be7847f",
+     "sourceNodeId": "1e744501-461c-5b62-a9a7-289c09f667ac",
+     "targetNodeId": "52af055d-397e-5b6f-9146-722f26ea2ae5"
+    },
+    {
+     "id": "1799bef9-089f-530b-8746-1dfa6d1d70a8",
+     "relationshipId": "19f838a3-3a8b-5bd3-a6d0-de03a0174d4c",
+     "sourceNodeId": "3696b66a-c573-5e82-a1c6-38d5ce303705",
+     "targetNodeId": "52af055d-397e-5b6f-9146-722f26ea2ae5"
+    },
+    {
+     "id": "0402d483-fa15-5535-bf95-a2443aeb71e5",
+     "relationshipId": "44eb4298-03e2-5326-9426-f100da010c90",
+     "sourceNodeId": "0250cf33-46c7-59e3-b68a-be65c3da9c59",
+     "targetNodeId": "9c718021-4cbf-57b6-80f1-ed50592f7bda"
+    },
+    {
+     "id": "e2d36613-cbbb-56bc-a280-6fe744be0492",
+     "relationshipId": "d57d4c08-7c4a-50ee-ba98-1bbc9374fd3e",
+     "sourceNodeId": "1e744501-461c-5b62-a9a7-289c09f667ac",
+     "targetNodeId": "2df1468d-a08d-548f-b30f-1b6d51ced399"
+    },
+    {
+     "id": "d64f796b-1186-522b-9a8e-75d93860bb68",
+     "relationshipId": "354735f1-14fb-59d7-9cc4-ba3efa96205c",
+     "sourceNodeId": "2df1468d-a08d-548f-b30f-1b6d51ced399",
+     "targetNodeId": "3696b66a-c573-5e82-a1c6-38d5ce303705"
+    }
+   ]
+  }
+ ],
+ "applicationPortfolio": {
+  "config": {
+   "businessThreshold": 3.0,
+   "technicalThreshold": 3.0,
+   "criteria": [
+    {
+     "id": "5d300ac6-4b7a-5ebc-a6c1-93cc538c9df5",
+     "dimension": "Business",
+     "name": "Abdeckung fachlicher Anforderungen",
+     "description": "In welchem Umfang deckt die Applikation die fachlichen Anforderungen ab?",
+     "weight": 1.0,
+     "sortOrder": 0
+    },
+    {
+     "id": "7738dcc6-039b-5d86-b04f-464e546ad0a6",
+     "dimension": "Business",
+     "name": "Unterstützung der Geschäftsprozesse",
+     "description": "Wie wirksam unterstützt die Applikation die zugrunde liegenden Geschäftsprozesse?",
+     "weight": 1.0,
+     "sortOrder": 1
+    },
+    {
+     "id": "e913bbd7-0844-5f0d-9651-efc01998c074",
+     "dimension": "Business",
+     "name": "Geschäftlicher Nutzen",
+     "description": "Welchen Beitrag leistet die Applikation zur Wertschöpfung der Organisation?",
+     "weight": 1.0,
+     "sortOrder": 2
+    },
+    {
+     "id": "89985a7b-a35b-5834-8e42-796464204416",
+     "dimension": "Business",
+     "name": "Benutzerfreundlichkeit",
+     "description": "Wie intuitiv, ergonomisch und effizient ist die Bedienung der Applikation?",
+     "weight": 1.0,
+     "sortOrder": 3
+    },
+    {
+     "id": "7502d188-0e30-541b-bda7-019fd514709b",
+     "dimension": "Business",
+     "name": "Zufriedenheit der Anwenderinnen und Anwender",
+     "description": "Wie zufrieden sind die Nutzerinnen und Nutzer im täglichen Einsatz?",
+     "weight": 1.0,
+     "sortOrder": 4
+    },
+    {
+     "id": "6bcce31f-7a3c-5efe-a606-653ebc5cfd34",
+     "dimension": "Business",
+     "name": "Übereinstimmung mit der Unternehmensstrategie",
+     "description": "Wie gut passt die Applikation zur langfristigen strategischen Ausrichtung?",
+     "weight": 1.0,
+     "sortOrder": 5
+    },
+    {
+     "id": "7a90f5e2-7b64-5b09-a97e-ac21e3ca7c79",
+     "dimension": "Business",
+     "name": "Zukunftsfähigkeit aus fachlicher Sicht",
+     "description": "Wie gut kann die Applikation zukünftige fachliche Entwicklungen abbilden?",
+     "weight": 1.0,
+     "sortOrder": 6
+    },
+    {
+     "id": "ee99831f-50e0-55cd-bcaa-b611ec17b00c",
+     "dimension": "Technical",
+     "name": "Technologische Aktualität",
+     "description": "Wie modern und zukunftssicher ist der eingesetzte Technologie-Stack?",
+     "weight": 1.0,
+     "sortOrder": 0
+    },
+    {
+     "id": "0b47455c-da73-598a-aa40-4a67036420ea",
+     "dimension": "Technical",
+     "name": "Wartbarkeit",
+     "description": "Wie einfach und risikoarm lässt sich die Applikation warten und anpassen?",
+     "weight": 1.0,
+     "sortOrder": 1
+    },
+    {
+     "id": "7fd141aa-10ec-5c57-ba28-7e5f3420f832",
+     "dimension": "Technical",
+     "name": "Informationssicherheit",
+     "description": "Wie gut erfüllt die Applikation Anforderungen an Sicherheit und Datenschutz?",
+     "weight": 1.0,
+     "sortOrder": 2
+    },
+    {
+     "id": "b58712d9-bd44-5e05-895b-d29274dad3a6",
+     "dimension": "Technical",
+     "name": "Stabilität und Verfügbarkeit",
+     "description": "Wie zuverlässig und ausfallsicher läuft die Applikation im Betrieb?",
+     "weight": 1.0,
+     "sortOrder": 3
+    },
+    {
+     "id": "37a7c46b-3844-56a2-b47e-abe2d43cb5a2",
+     "dimension": "Technical",
+     "name": "Integrationsfähigkeit",
+     "description": "Wie gut lässt sich die Applikation über Standardschnittstellen anbinden?",
+     "weight": 1.0,
+     "sortOrder": 4
+    },
+    {
+     "id": "0dc4f4a6-7e23-50e1-8f1d-0017c8b10f31",
+     "dimension": "Technical",
+     "name": "Skalierbarkeit",
+     "description": "Wie gut skaliert die Applikation bei steigender Last und Datenvolumen?",
+     "weight": 1.0,
+     "sortOrder": 5
+    },
+    {
+     "id": "df8059c9-120b-5ba7-a80d-dbac037a6da5",
+     "dimension": "Technical",
+     "name": "Unterstützung durch Hersteller oder Entwicklergemeinschaft",
+     "description": "Wie verlässlich sind Support, Updates und Ökosystem?",
+     "weight": 1.0,
+     "sortOrder": 6
+    },
+    {
+     "id": "15be9183-fe7f-54c1-9803-6b1e8c689ed7",
+     "dimension": "Technical",
+     "name": "Technische Schulden",
+     "description": "Geringere technische Schulden entsprechen einer höheren Eignung (5 = sehr geringe technische Schulden).",
+     "weight": 1.0,
+     "sortOrder": 7
+    },
+    {
+     "id": "a5c9ef9c-8985-5040-9ad1-35c46be591bc",
+     "dimension": "Technical",
+     "name": "Einhaltung technischer Standards",
+     "description": "In welchem Umfang entspricht die Applikation den technischen Architekturstandards?",
+     "weight": 1.0,
+     "sortOrder": 8
+    }
+   ],
+   "invest": {
+    "label": "Investieren",
+    "bgColor": "#e4f2e9",
+    "pointColor": "#26764d"
+   },
+   "migrate": {
+    "label": "Migrieren",
+    "bgColor": "#fff1d9",
+    "pointColor": "#a66b1e"
+   },
+   "sustain": {
+    "label": "Weiterbetreiben",
+    "bgColor": "#e5eef9",
+    "pointColor": "#386da1"
+   },
+   "retire": {
+    "label": "Ausser Betrieb nehmen",
+    "bgColor": "#fae7e6",
+    "pointColor": "#ae4444"
+   },
+   "defaultSizeProperty": "AnnualOperatingCost",
+   "defaultColorProperty": "EffectiveRecommendation",
+   "visibleProperties": [
+    "AnnualOperatingCost",
+    "BusinessCriticality",
+    "LifecycleStatus",
+    "OrganizationalUnit",
+    "ApplicationCategory",
+    "Owner"
+   ],
+   "currencyCode": "CHF",
+   "reviewIntervalMonths": 12,
+   "activePlateauElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62"
+  },
+  "assessments": [
+   {
+    "elementId": "5afeec25-6a1a-500d-af3d-6bebee6be92b",
+    "scores": [
+     {
+      "criterionId": "5d300ac6-4b7a-5ebc-a6c1-93cc538c9df5",
+      "score": 5
+     },
+     {
+      "criterionId": "7738dcc6-039b-5d86-b04f-464e546ad0a6",
+      "score": 3
+     },
+     {
+      "criterionId": "e913bbd7-0844-5f0d-9651-efc01998c074",
+      "score": 5
+     },
+     {
+      "criterionId": "89985a7b-a35b-5834-8e42-796464204416",
+      "score": 3
+     },
+     {
+      "criterionId": "7502d188-0e30-541b-bda7-019fd514709b",
+      "score": 3
+     },
+     {
+      "criterionId": "6bcce31f-7a3c-5efe-a606-653ebc5cfd34",
+      "score": 3
+     },
+     {
+      "criterionId": "7a90f5e2-7b64-5b09-a97e-ac21e3ca7c79",
+      "score": 3
+     },
+     {
+      "criterionId": "ee99831f-50e0-55cd-bcaa-b611ec17b00c",
+      "score": 2
+     },
+     {
+      "criterionId": "0b47455c-da73-598a-aa40-4a67036420ea",
+      "score": 2
+     },
+     {
+      "criterionId": "7fd141aa-10ec-5c57-ba28-7e5f3420f832",
+      "score": 2
+     },
+     {
+      "criterionId": "b58712d9-bd44-5e05-895b-d29274dad3a6",
+      "score": 3
+     },
+     {
+      "criterionId": "37a7c46b-3844-56a2-b47e-abe2d43cb5a2",
+      "score": 1
+     },
+     {
+      "criterionId": "0dc4f4a6-7e23-50e1-8f1d-0017c8b10f31",
+      "score": 2
+     },
+     {
+      "criterionId": "df8059c9-120b-5ba7-a80d-dbac037a6da5",
+      "score": 2
+     },
+     {
+      "criterionId": "15be9183-fe7f-54c1-9803-6b1e8c689ed7",
+      "score": 3
+     },
+     {
+      "criterionId": "a5c9ef9c-8985-5040-9ad1-35c46be591bc",
+      "score": 2
+     }
+    ],
+    "lastAssessedAt": "2026-11-20T09:00:00Z",
+    "annualOperatingCost": 9800,
+    "businessCriticality": "VeryHigh",
+    "lifecycleStatus": "Active",
+    "organizationalUnit": "Geschäftsführung",
+    "applicationCategory": "Warenwirtschaft & Kasse (ERP/POS)",
+    "owner": "Claudia Brunner",
+    "actualIntroductionDate": "2014-03-01",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+      "targetStatus": "InTarget"
+     },
+     {
+      "plateauElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+      "targetStatus": "Transition"
+     }
+    ],
+    "exceptions": [
+     {
+      "title": "Betrieb auf Einzelserver ohne Redundanz",
+      "rationale": "papWIN/papCASH läuft bis zum Abschluss von WP 2 auf SRV-PAP-01 ohne Hochverfügbarkeit; tägliches Backup auf NAS als Kompensation.",
+      "expiresAt": "2027-12-31",
+      "linkedElementId": "c88021b2-8409-5cb5-ae4b-a8835bb7c1ac"
+     }
+    ]
+   },
+   {
+    "elementId": "e7b12b11-56b8-5c9a-89dd-c591c7aea458",
+    "scores": [
+     {
+      "criterionId": "5d300ac6-4b7a-5ebc-a6c1-93cc538c9df5",
+      "score": 5
+     },
+     {
+      "criterionId": "7738dcc6-039b-5d86-b04f-464e546ad0a6",
+      "score": 4
+     },
+     {
+      "criterionId": "e913bbd7-0844-5f0d-9651-efc01998c074",
+      "score": 5
+     },
+     {
+      "criterionId": "89985a7b-a35b-5834-8e42-796464204416",
+      "score": 3
+     },
+     {
+      "criterionId": "7502d188-0e30-541b-bda7-019fd514709b",
+      "score": 4
+     },
+     {
+      "criterionId": "6bcce31f-7a3c-5efe-a606-653ebc5cfd34",
+      "score": 5
+     },
+     {
+      "criterionId": "7a90f5e2-7b64-5b09-a97e-ac21e3ca7c79",
+      "score": 3
+     },
+     {
+      "criterionId": "ee99831f-50e0-55cd-bcaa-b611ec17b00c",
+      "score": 4
+     },
+     {
+      "criterionId": "0b47455c-da73-598a-aa40-4a67036420ea",
+      "score": 5
+     },
+     {
+      "criterionId": "7fd141aa-10ec-5c57-ba28-7e5f3420f832",
+      "score": 3
+     },
+     {
+      "criterionId": "b58712d9-bd44-5e05-895b-d29274dad3a6",
+      "score": 4
+     },
+     {
+      "criterionId": "37a7c46b-3844-56a2-b47e-abe2d43cb5a2",
+      "score": 5
+     },
+     {
+      "criterionId": "0dc4f4a6-7e23-50e1-8f1d-0017c8b10f31",
+      "score": 5
+     },
+     {
+      "criterionId": "df8059c9-120b-5ba7-a80d-dbac037a6da5",
+      "score": 3
+     },
+     {
+      "criterionId": "15be9183-fe7f-54c1-9803-6b1e8c689ed7",
+      "score": 3
+     },
+     {
+      "criterionId": "a5c9ef9c-8985-5040-9ad1-35c46be591bc",
+      "score": 4
+     }
+    ],
+    "lastAssessedAt": "2026-11-20T09:00:00Z",
+    "annualOperatingCost": 3700,
+    "businessCriticality": "High",
+    "lifecycleStatus": "Active",
+    "organizationalUnit": "Lager & Einkauf",
+    "applicationCategory": "E-Commerce (B2B/B2C)",
+    "owner": "Nina Odermatt",
+    "actualIntroductionDate": "2021-09-01",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+      "targetStatus": "InTarget"
+     }
+    ]
+   },
+   {
+    "elementId": "0a4da03c-74b5-5698-8192-552347743520",
+    "scores": [
+     {
+      "criterionId": "5d300ac6-4b7a-5ebc-a6c1-93cc538c9df5",
+      "score": 1
+     },
+     {
+      "criterionId": "7738dcc6-039b-5d86-b04f-464e546ad0a6",
+      "score": 3
+     },
+     {
+      "criterionId": "e913bbd7-0844-5f0d-9651-efc01998c074",
+      "score": 2
+     },
+     {
+      "criterionId": "89985a7b-a35b-5834-8e42-796464204416",
+      "score": 2
+     },
+     {
+      "criterionId": "7502d188-0e30-541b-bda7-019fd514709b",
+      "score": 2
+     },
+     {
+      "criterionId": "6bcce31f-7a3c-5efe-a606-653ebc5cfd34",
+      "score": 3
+     },
+     {
+      "criterionId": "7a90f5e2-7b64-5b09-a97e-ac21e3ca7c79",
+      "score": 3
+     },
+     {
+      "criterionId": "ee99831f-50e0-55cd-bcaa-b611ec17b00c",
+      "score": 4
+     },
+     {
+      "criterionId": "0b47455c-da73-598a-aa40-4a67036420ea",
+      "score": 3
+     },
+     {
+      "criterionId": "7fd141aa-10ec-5c57-ba28-7e5f3420f832",
+      "score": 4
+     },
+     {
+      "criterionId": "b58712d9-bd44-5e05-895b-d29274dad3a6",
+      "score": 3
+     },
+     {
+      "criterionId": "37a7c46b-3844-56a2-b47e-abe2d43cb5a2",
+      "score": 4
+     },
+     {
+      "criterionId": "0dc4f4a6-7e23-50e1-8f1d-0017c8b10f31",
+      "score": 3
+     },
+     {
+      "criterionId": "df8059c9-120b-5ba7-a80d-dbac037a6da5",
+      "score": 3
+     },
+     {
+      "criterionId": "15be9183-fe7f-54c1-9803-6b1e8c689ed7",
+      "score": 3
+     },
+     {
+      "criterionId": "a5c9ef9c-8985-5040-9ad1-35c46be591bc",
+      "score": 4
+     }
+    ],
+    "lastAssessedAt": "2026-11-20T09:00:00Z",
+    "annualOperatingCost": 1200,
+    "businessCriticality": "Low",
+    "lifecycleStatus": "Active",
+    "organizationalUnit": "Administration",
+    "applicationCategory": "Web-Präsenz",
+    "owner": "Reto Amstutz",
+    "actualIntroductionDate": "2019-05-01",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+      "targetStatus": "InTarget"
+     }
+    ]
+   },
+   {
+    "elementId": "27924e28-6d0d-5331-acdd-1af8759dc084",
+    "scores": [
+     {
+      "criterionId": "5d300ac6-4b7a-5ebc-a6c1-93cc538c9df5",
+      "score": 4
+     },
+     {
+      "criterionId": "7738dcc6-039b-5d86-b04f-464e546ad0a6",
+      "score": 5
+     },
+     {
+      "criterionId": "e913bbd7-0844-5f0d-9651-efc01998c074",
+      "score": 5
+     },
+     {
+      "criterionId": "89985a7b-a35b-5834-8e42-796464204416",
+      "score": 4
+     },
+     {
+      "criterionId": "7502d188-0e30-541b-bda7-019fd514709b",
+      "score": 4
+     },
+     {
+      "criterionId": "6bcce31f-7a3c-5efe-a606-653ebc5cfd34",
+      "score": 3
+     },
+     {
+      "criterionId": "7a90f5e2-7b64-5b09-a97e-ac21e3ca7c79",
+      "score": 4
+     },
+     {
+      "criterionId": "ee99831f-50e0-55cd-bcaa-b611ec17b00c",
+      "score": 3
+     },
+     {
+      "criterionId": "0b47455c-da73-598a-aa40-4a67036420ea",
+      "score": 4
+     },
+     {
+      "criterionId": "7fd141aa-10ec-5c57-ba28-7e5f3420f832",
+      "score": 5
+     },
+     {
+      "criterionId": "b58712d9-bd44-5e05-895b-d29274dad3a6",
+      "score": 4
+     },
+     {
+      "criterionId": "37a7c46b-3844-56a2-b47e-abe2d43cb5a2",
+      "score": 3
+     },
+     {
+      "criterionId": "0dc4f4a6-7e23-50e1-8f1d-0017c8b10f31",
+      "score": 5
+     },
+     {
+      "criterionId": "df8059c9-120b-5ba7-a80d-dbac037a6da5",
+      "score": 4
+     },
+     {
+      "criterionId": "15be9183-fe7f-54c1-9803-6b1e8c689ed7",
+      "score": 4
+     },
+     {
+      "criterionId": "a5c9ef9c-8985-5040-9ad1-35c46be591bc",
+      "score": 3
+     }
+    ],
+    "lastAssessedAt": "2026-11-20T09:00:00Z",
+    "annualOperatingCost": 1560,
+    "businessCriticality": "High",
+    "lifecycleStatus": "Active",
+    "organizationalUnit": "Administration",
+    "applicationCategory": "Kollaboration & Identität",
+    "owner": "Sandro Imfeld",
+    "actualIntroductionDate": "2020-04-01",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+      "targetStatus": "InTarget"
+     }
+    ]
+   }
+  ]
+ },
+ "synchronizationPoints": [
+  {
+   "id": "e6eb0c3e-8345-5522-bd16-cc888a209501",
+   "elementId": "1a9e69db-14ff-5d43-ac65-8ec13e436b8b",
+   "sourcePlateauElementId": "e3d13ed4-fe78-590d-a555-3b8b494914b4",
+   "targetPlateauElementId": "2dd5a373-f89b-527c-b471-a69b83f8ec62",
+   "targetDate": "2027-06-30",
+   "approver": "Claudia Brunner",
+   "criteria": [
+    {
+     "condition": "Alle 6 Arbeitsplätze und der CEO-Laptop sind Entra-ID-joined, MFA ist für alle 5 Konten erzwungen.",
+     "responsible": "Sandro Imfeld",
+     "isFulfilled": false
+    },
+    {
+     "condition": "Lokale Dateifreigaben (Offerten, Buchhaltung, Listen) sind nach SharePoint Online migriert; Berechtigungen durch GF abgenommen.",
+     "responsible": "Reto Amstutz",
+     "isFulfilled": false
+    },
+    {
+     "condition": "VPN-Dateizugriff aus dem Homeoffice ist deaktiviert; Zugriff erfolgt nur noch über M365.",
+     "responsible": "Sandro Imfeld",
+     "isFulfilled": false
+    }
+   ]
+  }
+ ]
+}

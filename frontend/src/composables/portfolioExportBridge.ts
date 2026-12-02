@@ -1,0 +1,16 @@
+import { shallowRef } from 'vue'
+
+/**
+ * The export menu lives in the page header (PF-03), the matrix on the overview: the overview registers what the header
+ * needs to export the matrix as PNG or PDF, and removes it when it is left.
+ */
+export interface MatrixExportSource {
+  getSvgElement: () => SVGSVGElement | null
+  getLegendItems: () => Array<{ label: string; color: string }>
+  sizeLabel: () => string
+  colorLabel: () => string
+  classifiedCount: () => number
+  unclassifiedCount: () => number
+}
+
+export const matrixExportSource = shallowRef<MatrixExportSource | null>(null)

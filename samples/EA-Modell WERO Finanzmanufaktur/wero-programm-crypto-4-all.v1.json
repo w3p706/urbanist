@@ -1,0 +1,2486 @@
+{
+ "schemaVersion": "1.0",
+ "metadata": {
+  "sourceSystem": "Urbanist Demo-Generator",
+  "exportedAt": "2026-11-29T12:00:00Z",
+  "description": "WERO – Programm Crypto-4-All (Lösungsarchitektur, verknüpft über Mandantenkatalog)"
+ },
+ "modelRoots": [
+  {
+   "id": "eaf89d85-3c1f-587e-a622-989082193511",
+   "name": "Programm Crypto-4-All – Lösungsarchitektur",
+   "notation": "ArchiMate",
+   "sortOrder": 0
+  }
+ ],
+ "packages": [
+  {
+   "id": "52a52129-1251-53cb-9489-2e9037716519",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "01_Motivation & Compliance",
+   "description": "",
+   "sortOrder": 0
+  },
+  {
+   "id": "1e2c7ced-12a3-5993-bc61-fa5f6bf0a7c4",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "02_Capabilities",
+   "description": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "03_Business",
+   "description": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "a301bc05-c70a-5a85-8d96-639910716321",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "04_Application",
+   "description": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "c735e8a3-e145-5b34-b888-2bdf1f2ffb91",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "05_Technology",
+   "description": "",
+   "sortOrder": 4
+  },
+  {
+   "id": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "06_Roadmap",
+   "description": "",
+   "sortOrder": 5
+  },
+  {
+   "id": "483b4dba-fd20-57ae-a307-d4766a09e5b1",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "90_Katalogreferenzen (Kern-Repository)",
+   "description": "Aus dem WERO-Mandantenkatalog übernommene Referenzen auf das Kern-Repository (Avaloq, IAM, Capabilities, Outcomes). Änderungen erfolgen ausschliesslich im Kern-Workspace.",
+   "sortOrder": 6
+  },
+  {
+   "id": "81478e31-c911-529c-917d-e4638cd6beac",
+   "modelRootId": "eaf89d85-3c1f-587e-a622-989082193511",
+   "parentPackageId": null,
+   "name": "99_Views",
+   "description": "",
+   "sortOrder": 7
+  }
+ ],
+ "elements": [
+  {
+   "id": "020165c6-6f17-592c-847d-22f9e451b5cb",
+   "packageId": "52a52129-1251-53cb-9489-2e9037716519",
+   "elementType": "ArchiMate_Driver",
+   "title": "Kundennachfrage nach Krypto im Private Banking (CH/SG)",
+   "alias": "C-M01",
+   "description": "Vermögende Kunden in Zürich und Singapur verlangen Krypto-Anlagen im bestehenden Depot statt bei externen Börsen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Markttreiber"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Markttreiber"
+    }
+   ]
+  },
+  {
+   "id": "01709512-2a53-5bea-9dbf-0fe84fd11176",
+   "packageId": "52a52129-1251-53cb-9489-2e9037716519",
+   "elementType": "ArchiMate_Goal",
+   "title": "Krypto-Handel & -Verwahrung für Bestandskunden innert 9 Monaten",
+   "alias": "C-M02",
+   "description": "Pilot für ausgewählte Private-Banking-Kunden in CH und SG, danach Öffnung für alle qualifizierten Kunden.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Programmziel"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Programmziel"
+    }
+   ]
+  },
+  {
+   "id": "80366c03-dffd-5356-a874-610728660ef8",
+   "packageId": "52a52129-1251-53cb-9489-2e9037716519",
+   "elementType": "ArchiMate_Requirement",
+   "title": "Segregierte Verwahrung gemäss Art. 37d / 16 Abs. 1bis BankG",
+   "alias": "C-M03",
+   "description": "Kryptobasiswerte müssen jederzeit den Kunden zugeordnet und im Konkursfall abgesondert werden können (Einzel- oder Sammelverwahrung mit Zuordnung).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Regulatorisch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Regulatorisch"
+    }
+   ]
+  },
+  {
+   "id": "bdd38cc2-867d-5659-a2ab-ecd9afec53d3",
+   "packageId": "52a52129-1251-53cb-9489-2e9037716519",
+   "elementType": "ArchiMate_Requirement",
+   "title": "Travel Rule & KYT für alle On-Chain-Transfers",
+   "alias": "C-M04",
+   "description": "Für jede Ein- und Auslieferung sind Originator-/Beneficiary-Daten auszutauschen und Wallet-Adressen risikobasiert zu prüfen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "FATF R."
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "GwV-FINMA"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "FATF R. | GwV-FINMA"
+    }
+   ]
+  },
+  {
+   "id": "ea0e1c3c-6ad1-55fc-8198-c8422dccc189",
+   "packageId": "52a52129-1251-53cb-9489-2e9037716519",
+   "elementType": "ArchiMate_Constraint",
+   "title": "FINMA-Aufsichtsmitteilung 01/2026 – Krypto-Verwahrung",
+   "alias": "C-M05",
+   "description": "Leitplanken der FINMA zu Verwahrung, Schlüsselmanagement (HSM/MPC), Drittverwahrern und Risikomanagement.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Regulatorisch [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Regulatorisch [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "4ab372a4-7bc2-598c-b909-c5657ddacfc0",
+   "packageId": "52a52129-1251-53cb-9489-2e9037716519",
+   "elementType": "ArchiMate_Assessment",
+   "title": "Kein AML-Monitoring für On-Chain-Transaktionen",
+   "alias": "C-M06",
+   "description": "NICE Actimize (Kern-Repository) kann keine Blockchain-Daten auswerten; ohne KYT ist ein Go-Live nicht bewilligungsfähig.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Risiko",
+     "value": "Hoch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Risiko: Hoch"
+    }
+   ]
+  },
+  {
+   "id": "c90c4c81-0c8d-5b13-b0e1-6278af7d006b",
+   "packageId": "1e2c7ced-12a3-5993-bc61-fa5f6bf0a7c4",
+   "elementType": "ArchiMate_Capability",
+   "title": "Wallet- & Schlüsselverwaltung",
+   "alias": "C-S01",
+   "description": "Sichere Erzeugung, Speicherung und Nutzung privater Schlüssel (HSM/MPC) inkl. Cold/Warm/Hot-Wallet-Policies.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Capability-Typ",
+     "value": "Strategic"
+    },
+    {
+     "key": "Handlungsbedarf",
+     "value": "Build"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Strategic | Build"
+    }
+   ],
+   "lastReviewedAt": "2026-11-10"
+  },
+  {
+   "id": "45345d2c-46b0-538a-afb9-369d886d7637",
+   "packageId": "1e2c7ced-12a3-5993-bc61-fa5f6bf0a7c4",
+   "elementType": "ArchiMate_Capability",
+   "title": "Krypto-Handel & Liquiditätsbeschaffung",
+   "alias": "C-S02",
+   "description": "Best-Execution über mehrere Liquiditätsanbieter, Preisbildung und Abwicklung gegen CHF/USD/SGD.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Capability-Typ",
+     "value": "Strategic"
+    },
+    {
+     "key": "Handlungsbedarf",
+     "value": "Build"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Strategic | Build"
+    }
+   ],
+   "lastReviewedAt": "2026-11-10"
+  },
+  {
+   "id": "eaa04f88-4b21-5043-beb7-d30e5a0d8b4b",
+   "packageId": "1e2c7ced-12a3-5993-bc61-fa5f6bf0a7c4",
+   "elementType": "ArchiMate_Capability",
+   "title": "Blockchain-Compliance (KYT & Travel Rule)",
+   "alias": "C-S03",
+   "description": "Risikobewertung von Wallet-Adressen und Transaktionen sowie Datenaustausch nach Travel Rule.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Capability-Typ",
+     "value": "Core"
+    },
+    {
+     "key": "Handlungsbedarf",
+     "value": "Build"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Core | Build"
+    }
+   ],
+   "lastReviewedAt": "2026-11-10"
+  },
+  {
+   "id": "21477264-4816-5c99-b902-82d3149501ec",
+   "packageId": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "elementType": "ArchiMate_BusinessRole",
+   "title": "Digital Asset Operations (Zürich & Singapur)",
+   "alias": "C-B01",
+   "description": "Betreibt Ein-/Auslieferungen, Wallet-Policies und Abstimmungen zwischen Custody-Plattform und Kernbank.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "6 FTE [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "6 FTE [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "b27f01ed-3cce-55c9-8bd1-ec1f686e0ef9",
+   "packageId": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "elementType": "ArchiMate_BusinessRole",
+   "title": "Crypto Compliance Analyst",
+   "alias": "C-B02",
+   "description": "Prüft KYT-Alerts und Travel-Rule-Daten und gibt Auslieferungen im 4-Augen-Prinzip frei.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "3 FTE [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "3 FTE [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "9811decc-a798-5827-9661-2f2589700619",
+   "packageId": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "elementType": "ArchiMate_BusinessProcess",
+   "title": "Krypto-Kauf/-Verkauf ausführen",
+   "alias": "C-B03",
+   "description": "Kundenauftrag aus Beratung oder E-Banking wird über den Smart Order Router ausgeführt und in Avaloq verbucht.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kernprozess"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kernprozess"
+    }
+   ]
+  },
+  {
+   "id": "b316da83-c03e-52d6-9372-6440fbdb2b14",
+   "packageId": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "elementType": "ArchiMate_BusinessProcess",
+   "title": "Krypto-Einlieferung prüfen und gutschreiben",
+   "alias": "C-B04",
+   "description": "Eingehende On-Chain-Transfers werden per KYT und Travel Rule geprüft, bevor die Gutschrift im Depot erfolgt.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kernprozess"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kernprozess"
+    }
+   ],
+   "lastReviewedAt": "2026-11-10"
+  },
+  {
+   "id": "811b1efe-5507-5e6f-9ef5-4520a4da7a5e",
+   "packageId": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "elementType": "ArchiMate_BusinessProcess",
+   "title": "Krypto-Auslieferung freigeben (4-Augen)",
+   "alias": "C-B05",
+   "description": "Auslieferungen an externe Wallets erfordern KYT-Freigabe, Travel-Rule-Daten und eine Quorum-Signatur.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kernprozess"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Kritisch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kernprozess | Kritisch"
+    }
+   ],
+   "lastReviewedAt": "2026-11-10"
+  },
+  {
+   "id": "7d62b954-ec22-56cc-83d2-1785575667e2",
+   "packageId": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "elementType": "ArchiMate_BusinessService",
+   "title": "Krypto-Handel & Verwahrung für Private-Banking-Kunden",
+   "alias": "C-B06",
+   "description": "Kauf, Verkauf, Verwahrung und Transfer von BTC und ETH im bestehenden WERO-Depot.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kundenservice"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kundenservice"
+    }
+   ]
+  },
+  {
+   "id": "b64f5a49-6c66-5d9a-a1f4-513156f85010",
+   "packageId": "784b91d9-62ed-5c8a-be39-ae852177018f",
+   "elementType": "ArchiMate_BusinessObject",
+   "title": "Krypto-Position & Wallet-Zuordnung",
+   "alias": "C-B07",
+   "description": "Kundenbezogene Bestände je Kryptobasiswert inkl. Zuordnung zu Wallets (Segregationsnachweis).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Geschäftsobjekt"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Geschäftsobjekt"
+    }
+   ]
+  },
+  {
+   "id": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "Taurus-PROTECT (Custody & Wallet-Management)",
+   "alias": "C-A01",
+   "description": "Regulierte Custody-Plattform mit HSM/MPC, Policy-Engine und vorkonfiguriertem Avaloq-Connector.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Geplant"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Ziel 2027 [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Geplant | Ziel 2027 [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "lastReviewedAt": "2026-11-10"
+  },
+  {
+   "id": "fa746bba-d822-5745-80a2-b1340ea9447e",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "Krypto-Trading-Gateway (Smart Order Router)",
+   "alias": "C-A02",
+   "description": "Anbindung von 3 Liquiditätsanbietern, Preisaggregation und Best-Execution.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Geplant"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Ziel 2027 [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Geplant | Ziel 2027 [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "Chainalysis KYT (Blockchain-Transaktionsmonitoring)",
+   "alias": "C-A03",
+   "description": "Echtzeit-Risikobewertung von Adressen und Transaktionen; ergänzt NICE Actimize für On-Chain-Daten.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Pilot"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Einführung [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Pilot | Einführung [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "lastReviewedAt": "2026-11-10"
+  },
+  {
+   "id": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationComponent",
+   "title": "Notabene (Travel-Rule-Lösung)",
+   "alias": "C-A04",
+   "description": "Austausch von Originator-/Beneficiary-Daten mit anderen VASPs nach FATF Recommendation 16.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Geplant"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Ziel 2027 [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Geplant | Ziel 2027 [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "2160b042-a001-58a8-a92f-788cd4318601",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationService",
+   "title": "Krypto-Verwahrungs-Service",
+   "alias": "C-A05",
+   "description": "Wallet-Erstellung, Bestandsführung on-chain, Signatur und Broadcast von Transaktionen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Layer-Entkopplung"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Layer-Entkopplung"
+    }
+   ]
+  },
+  {
+   "id": "6e971797-d42d-52d9-bc2b-1fbd2e25b96c",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationService",
+   "title": "Krypto-Handels-Service",
+   "alias": "C-A06",
+   "description": "Preisabfrage, Orderausführung und Settlement-Instruktionen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Layer-Entkopplung"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Layer-Entkopplung"
+    }
+   ]
+  },
+  {
+   "id": "adc6e331-c9b9-5dc8-b3c6-299f7d3b0f0a",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationService",
+   "title": "Blockchain-Compliance-Service",
+   "alias": "C-A07",
+   "description": "KYT-Screening und Travel-Rule-Datenaustausch als gemeinsamer Prüfschritt für Ein- und Auslieferungen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Layer-Entkopplung"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Layer-Entkopplung"
+    }
+   ]
+  },
+  {
+   "id": "34b9c81f-a49a-544d-a8db-a4861f99937d",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_ApplicationInterface",
+   "title": "Avaloq Digital-Asset-Connector (Taurus ↔ Avaloq)",
+   "alias": "C-A08",
+   "description": "Standard-Connector für Positionsabgleich, Buchungen und Kundenstammdaten zwischen Taurus-PROTECT und Avaloq.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "REST"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "Events"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "REST | Events"
+    }
+   ]
+  },
+  {
+   "id": "4c53adb7-d925-55d4-ab6e-b6f54e176e2d",
+   "packageId": "a301bc05-c70a-5a85-8d96-639910716321",
+   "elementType": "ArchiMate_DataObject",
+   "title": "Wallet-, Adress- & On-Chain-Transaktionsdaten",
+   "alias": "C-A09",
+   "description": "Wallet-Metadaten, Adressbuch, Transaktions-Hashes, KYT-Scores und Travel-Rule-Nachrichten.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Schutzbedarf",
+     "value": "sehr hoch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Schutzbedarf: sehr hoch"
+    }
+   ]
+  },
+  {
+   "id": "95d2a7dc-3566-529a-84aa-bdeff1352917",
+   "packageId": "c735e8a3-e145-5b34-b888-2bdf1f2ffb91",
+   "elementType": "ArchiMate_Device",
+   "title": "HSM-Cluster (FIPS 140-2 Level 3, Zürich & Singapur)",
+   "alias": "C-T01",
+   "description": "Hardware-Sicherheitsmodule für Schlüsselerzeugung und Signatur; Backup-HSM in Singapur.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Schlüsselhoheit CH/SG [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Schlüsselhoheit CH/SG [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "4788f6c2-396e-53b0-85f2-87d563f8bf8c",
+   "packageId": "c735e8a3-e145-5b34-b888-2bdf1f2ffb91",
+   "elementType": "ArchiMate_Node",
+   "title": "Taurus-PROTECT Plattform (Hybrid: HSM On-Prem + Cloud-Nodes)",
+   "alias": "C-T02",
+   "description": "Applikationsknoten in der Swiss Sovereign Cloud, Signatur ausschliesslich in den On-Prem-HSM.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Hybrid [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Hybrid [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "technologyStandardStatus": "Trial"
+  },
+  {
+   "id": "8b45ab0b-070f-5981-92a5-4665ca4a1d2b",
+   "packageId": "c735e8a3-e145-5b34-b888-2bdf1f2ffb91",
+   "elementType": "ArchiMate_TechnologyService",
+   "title": "MPC-/HSM-Signatur-Service",
+   "alias": "C-T03",
+   "description": "Quorum-basierte Signatur von Transaktionen gemäss Wallet-Policy (Cold/Warm/Hot).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kritisch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kritisch"
+    }
+   ],
+   "technologyStandardStatus": "Trial"
+  },
+  {
+   "id": "01dff2b5-7e84-5179-bd85-b992223386d8",
+   "packageId": "c735e8a3-e145-5b34-b888-2bdf1f2ffb91",
+   "elementType": "ArchiMate_Node",
+   "title": "Öffentliche Blockchain-Netzwerke (Bitcoin, Ethereum)",
+   "alias": "C-T04",
+   "description": "Externe Netzwerke, an die signierte Transaktionen übermittelt und von denen Blöcke gelesen werden.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Extern"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Extern"
+    }
+   ],
+   "technologyStandardStatus": "Approved"
+  },
+  {
+   "id": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_Plateau",
+   "title": "Krypto-Pilot intern (Q3/2027)",
+   "alias": "C-G01",
+   "description": "Custody und KYT produktiv für interne Testkunden und Mitarbeitende; Handel nur über einen Liquiditätsanbieter.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Zwischenzustand"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Zwischenzustand"
+    }
+   ]
+  },
+  {
+   "id": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_Plateau",
+   "title": "Krypto-Live für Private-Banking-Kunden (Q4/2027)",
+   "alias": "C-G02",
+   "description": "Kauf, Verkauf, Verwahrung und Transfers für qualifizierte Kunden in CH und SG.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Zielzustand"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Zielzustand"
+    }
+   ]
+  },
+  {
+   "id": "f2b7da9d-6a27-59a5-bd8b-d9de1e312ac9",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 2. Custody-Setup, HSM & Avaloq-Connector",
+   "alias": "C-G03",
+   "description": "Beschaffung und Härtung HSM, Aufbau Taurus-PROTECT, Integration Avaloq-Connector und Wallet-Policies.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q1–Q3/2027"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CHF 2,4 Mio. [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q1–Q3/2027 | CHF 2,4 Mio. [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "22df4290-31dc-564e-bdcd-e1fc637b1b7e",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 2. Handel & Liquiditätsanbindung",
+   "alias": "C-G04",
+   "description": "Smart Order Router, Anbindung von drei Liquiditätsanbietern, Preis- und Limitensteuerung.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q2–Q4/2027"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CHF 1,1 Mio. [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q2–Q4/2027 | CHF 1,1 Mio. [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "fa0801c6-295b-52f5-8047-1755a9162333",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 2. KYT, Travel Rule & Compliance-Abnahme",
+   "alias": "C-G05",
+   "description": "Einführung Chainalysis KYT und Notabene, Weisungen, Schulung und FINMA-Dossier.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q1–Q3/2027"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CHF 0,6 Mio. [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q1–Q3/2027 | CHF 0,6 Mio. [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "b7f43968-64ea-5ab8-bc9b-1ce3af54fd09",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_Deliverable",
+   "title": "FINMA-Dossier Krypto-Verwahrung inkl. Segregationsnachweis",
+   "alias": "C-G06",
+   "description": "Nachweis der Konkursabsonderung, Schlüsselmanagement-Konzept und Auslagerungsbeurteilung.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Abnahme Compliance"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Abnahme Compliance"
+    }
+   ]
+  },
+  {
+   "id": "e968e8e6-61da-5383-8814-5f6b28587049",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_Deliverable",
+   "title": "Penetrationstest-Bericht Custody-Plattform",
+   "alias": "C-G07",
+   "description": "Externer Pentest von Taurus-PROTECT, Connector und Signatur-Workflows.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Abnahme CISO"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Abnahme CISO"
+    }
+   ]
+  },
+  {
+   "id": "47431b68-9275-5b04-b3b6-ec46845bd536",
+   "packageId": "57ee019d-f40c-5c41-8e37-70e670489958",
+   "elementType": "ArchiMate_ImplementationEvent",
+   "title": "Go-Live Krypto-Verwahrung (Pilot Private Banking)",
+   "alias": "C-G08",
+   "description": "Freigabe des Übergangs vom internen Pilot zum Kunden-Live-Betrieb.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Synchronisationspunkt"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Synchronisationspunkt"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "41dd51d3-6cda-5b01-a2df-f6c96057e813",
+   "sourceElementId": "020165c6-6f17-592c-847d-22f9e451b5cb",
+   "targetElementId": "01709512-2a53-5bea-9dbf-0fe84fd11176",
+   "relationshipType": "Influence",
+   "name": "begründet (+)",
+   "description": "",
+   "influenceModifier": "+"
+  },
+  {
+   "id": "d7590384-6867-5114-9fa9-64e32d5a3f8e",
+   "sourceElementId": "4ab372a4-7bc2-598c-b909-c5657ddacfc0",
+   "targetElementId": "01709512-2a53-5bea-9dbf-0fe84fd11176",
+   "relationshipType": "Influence",
+   "name": "gefährdet (-)",
+   "description": "",
+   "influenceModifier": "-"
+  },
+  {
+   "id": "91fc3179-2570-5796-8fec-cce70922390f",
+   "sourceElementId": "80366c03-dffd-5356-a874-610728660ef8",
+   "targetElementId": "01709512-2a53-5bea-9dbf-0fe84fd11176",
+   "relationshipType": "Realization",
+   "name": "Voraussetzung",
+   "description": ""
+  },
+  {
+   "id": "61898363-8c57-5d9d-8ef3-b8567bb486c1",
+   "sourceElementId": "bdd38cc2-867d-5659-a2ab-ecd9afec53d3",
+   "targetElementId": "01709512-2a53-5bea-9dbf-0fe84fd11176",
+   "relationshipType": "Realization",
+   "name": "Voraussetzung",
+   "description": ""
+  },
+  {
+   "id": "514f2c35-5c01-598f-89ea-ee52a96053a8",
+   "sourceElementId": "ea0e1c3c-6ad1-55fc-8198-c8422dccc189",
+   "targetElementId": "80366c03-dffd-5356-a874-610728660ef8",
+   "relationshipType": "Influence",
+   "name": "konkretisiert (+)",
+   "description": "",
+   "influenceModifier": "+"
+  },
+  {
+   "id": "b2edd6ea-4acb-5f5e-808b-9696f120c2d9",
+   "sourceElementId": "4ab372a4-7bc2-598c-b909-c5657ddacfc0",
+   "targetElementId": "bdd38cc2-867d-5659-a2ab-ecd9afec53d3",
+   "relationshipType": "Association",
+   "name": "begründet Anforderung",
+   "description": ""
+  },
+  {
+   "id": "5520292e-0485-52b6-bfc3-b094f6f4daca",
+   "sourceElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "targetElementId": "80366c03-dffd-5356-a874-610728660ef8",
+   "relationshipType": "Realization",
+   "name": "erfüllt (Segregation)",
+   "description": ""
+  },
+  {
+   "id": "79b0c55a-abfa-532f-9232-0c1511105045",
+   "sourceElementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+   "targetElementId": "bdd38cc2-867d-5659-a2ab-ecd9afec53d3",
+   "relationshipType": "Realization",
+   "name": "erfüllt (KYT)",
+   "description": ""
+  },
+  {
+   "id": "7f3f9a87-d234-5ad6-8fe6-b92600e973c5",
+   "sourceElementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+   "targetElementId": "bdd38cc2-867d-5659-a2ab-ecd9afec53d3",
+   "relationshipType": "Realization",
+   "name": "erfüllt (Travel Rule)",
+   "description": ""
+  },
+  {
+   "id": "4086f570-e3a8-530f-bc84-5cfe0e61aa44",
+   "sourceElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "targetElementId": "2160b042-a001-58a8-a92f-788cd4318601",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "4cbbdb4a-6f4f-530d-95db-10b30a0246f4",
+   "sourceElementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+   "targetElementId": "6e971797-d42d-52d9-bc2b-1fbd2e25b96c",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "783d5dc2-9938-56d4-85b8-360874e4388a",
+   "sourceElementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+   "targetElementId": "adc6e331-c9b9-5dc8-b3c6-299f7d3b0f0a",
+   "relationshipType": "Realization",
+   "name": "realisiert (KYT)",
+   "description": ""
+  },
+  {
+   "id": "0e50b76e-03ef-5c2d-96e0-7b051d60d912",
+   "sourceElementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+   "targetElementId": "adc6e331-c9b9-5dc8-b3c6-299f7d3b0f0a",
+   "relationshipType": "Realization",
+   "name": "realisiert (Travel Rule)",
+   "description": ""
+  },
+  {
+   "id": "6f1d49ed-5fd6-5cb5-af54-c6f6ff5d8352",
+   "sourceElementId": "2160b042-a001-58a8-a92f-788cd4318601",
+   "targetElementId": "b316da83-c03e-52d6-9372-6440fbdb2b14",
+   "relationshipType": "Serving",
+   "name": "Gutschrift on-chain",
+   "description": ""
+  },
+  {
+   "id": "5f69a690-5755-5992-9435-b969c8df23b3",
+   "sourceElementId": "2160b042-a001-58a8-a92f-788cd4318601",
+   "targetElementId": "811b1efe-5507-5e6f-9ef5-4520a4da7a5e",
+   "relationshipType": "Serving",
+   "name": "Signatur & Broadcast",
+   "description": ""
+  },
+  {
+   "id": "f9a7723a-e809-5471-b17b-80d71e14d544",
+   "sourceElementId": "6e971797-d42d-52d9-bc2b-1fbd2e25b96c",
+   "targetElementId": "9811decc-a798-5827-9661-2f2589700619",
+   "relationshipType": "Serving",
+   "name": "Orderausführung",
+   "description": ""
+  },
+  {
+   "id": "2448341c-7480-55e0-a6c9-18d447e2a12a",
+   "sourceElementId": "adc6e331-c9b9-5dc8-b3c6-299f7d3b0f0a",
+   "targetElementId": "b316da83-c03e-52d6-9372-6440fbdb2b14",
+   "relationshipType": "Serving",
+   "name": "Prüfung Einlieferung",
+   "description": ""
+  },
+  {
+   "id": "3dafe656-5af4-58e1-9065-643e92f741a8",
+   "sourceElementId": "adc6e331-c9b9-5dc8-b3c6-299f7d3b0f0a",
+   "targetElementId": "811b1efe-5507-5e6f-9ef5-4520a4da7a5e",
+   "relationshipType": "Serving",
+   "name": "Prüfung Auslieferung",
+   "description": ""
+  },
+  {
+   "id": "ee4b64e3-6b94-5c2c-80fd-f40aed544e5e",
+   "sourceElementId": "21477264-4816-5c99-b902-82d3149501ec",
+   "targetElementId": "9811decc-a798-5827-9661-2f2589700619",
+   "relationshipType": "Assignment",
+   "name": "führt aus",
+   "description": ""
+  },
+  {
+   "id": "37806e9c-098b-5ad0-83b2-19e97ba944a8",
+   "sourceElementId": "21477264-4816-5c99-b902-82d3149501ec",
+   "targetElementId": "b316da83-c03e-52d6-9372-6440fbdb2b14",
+   "relationshipType": "Assignment",
+   "name": "führt aus",
+   "description": ""
+  },
+  {
+   "id": "ef43e93d-cd68-597d-81fb-a50ce35f7b3e",
+   "sourceElementId": "b27f01ed-3cce-55c9-8bd1-ec1f686e0ef9",
+   "targetElementId": "811b1efe-5507-5e6f-9ef5-4520a4da7a5e",
+   "relationshipType": "Assignment",
+   "name": "gibt frei (4-Augen)",
+   "description": ""
+  },
+  {
+   "id": "3c027265-4bc4-57be-ac2f-8fd1ea22f5fb",
+   "sourceElementId": "9811decc-a798-5827-9661-2f2589700619",
+   "targetElementId": "7d62b954-ec22-56cc-83d2-1785575667e2",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "26649dec-eb5d-513f-9b7c-6aad8e3025ad",
+   "sourceElementId": "b316da83-c03e-52d6-9372-6440fbdb2b14",
+   "targetElementId": "7d62b954-ec22-56cc-83d2-1785575667e2",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "ca7021a9-b5e7-5459-a882-5d6def803dc2",
+   "sourceElementId": "811b1efe-5507-5e6f-9ef5-4520a4da7a5e",
+   "targetElementId": "7d62b954-ec22-56cc-83d2-1785575667e2",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "0b308874-ba5d-5022-bebb-37eca0cc24ad",
+   "sourceElementId": "9811decc-a798-5827-9661-2f2589700619",
+   "targetElementId": "b64f5a49-6c66-5d9a-a1f4-513156f85010",
+   "relationshipType": "Access",
+   "name": "erstellt/verändert Position",
+   "description": "",
+   "accessType": "Write"
+  },
+  {
+   "id": "33758abc-255d-577d-a9a0-b2eda1cf5941",
+   "sourceElementId": "b316da83-c03e-52d6-9372-6440fbdb2b14",
+   "targetElementId": "b64f5a49-6c66-5d9a-a1f4-513156f85010",
+   "relationshipType": "Access",
+   "name": "schreibt Gutschrift",
+   "description": "",
+   "accessType": "Write"
+  },
+  {
+   "id": "b1842361-6419-5eb0-99ea-2d40ffb2febc",
+   "sourceElementId": "4c53adb7-d925-55d4-ab6e-b6f54e176e2d",
+   "targetElementId": "b64f5a49-6c66-5d9a-a1f4-513156f85010",
+   "relationshipType": "Realization",
+   "name": "bildet ab",
+   "description": ""
+  },
+  {
+   "id": "d1ce77c9-013e-565f-be5c-c86e694466d1",
+   "sourceElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "targetElementId": "4c53adb7-d925-55d4-ab6e-b6f54e176e2d",
+   "relationshipType": "Access",
+   "name": "liest & schreibt",
+   "description": "",
+   "accessType": "ReadWrite"
+  },
+  {
+   "id": "9b615e2f-1bb5-5d61-ae70-93fdbce5cb55",
+   "sourceElementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+   "targetElementId": "4c53adb7-d925-55d4-ab6e-b6f54e176e2d",
+   "relationshipType": "Access",
+   "name": "liest Adressen & Transaktionen",
+   "description": "",
+   "accessType": "Read"
+  },
+  {
+   "id": "c54f4ff3-ca28-5b69-bedb-05f87c184155",
+   "sourceElementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+   "targetElementId": "4c53adb7-d925-55d4-ab6e-b6f54e176e2d",
+   "relationshipType": "Access",
+   "name": "schreibt Travel-Rule-Nachrichten",
+   "description": "",
+   "accessType": "Write"
+  },
+  {
+   "id": "90122c27-1a54-5901-bfee-9461809a0734",
+   "sourceElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "targetElementId": "34b9c81f-a49a-544d-a8db-a4861f99937d",
+   "relationshipType": "Composition",
+   "name": "stellt Connector bereit",
+   "description": ""
+  },
+  {
+   "id": "d8e012ea-cdd8-5125-bef3-96e2aaa05467",
+   "sourceElementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+   "targetElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "relationshipType": "Flow",
+   "name": "Settlement-Instruktionen",
+   "description": ""
+  },
+  {
+   "id": "cfb03d33-423a-5c6e-8e7a-1a563e71cbc6",
+   "sourceElementId": "8b45ab0b-070f-5981-92a5-4665ca4a1d2b",
+   "targetElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "relationshipType": "Serving",
+   "name": "signiert Transaktionen",
+   "description": ""
+  },
+  {
+   "id": "ca7ed7b9-06e5-52c8-85c7-66b73e08f9e2",
+   "sourceElementId": "4788f6c2-396e-53b0-85f2-87d563f8bf8c",
+   "targetElementId": "8b45ab0b-070f-5981-92a5-4665ca4a1d2b",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "728d70af-c5cf-57f3-a98e-58c6d8516dc6",
+   "sourceElementId": "4788f6c2-396e-53b0-85f2-87d563f8bf8c",
+   "targetElementId": "95d2a7dc-3566-529a-84aa-bdeff1352917",
+   "relationshipType": "Composition",
+   "name": "nutzt HSM-Cluster",
+   "description": ""
+  },
+  {
+   "id": "eb52a80e-e193-5541-a7a9-c121ab36edf5",
+   "sourceElementId": "4788f6c2-396e-53b0-85f2-87d563f8bf8c",
+   "targetElementId": "01dff2b5-7e84-5179-bd85-b992223386d8",
+   "relationshipType": "Association",
+   "name": "broadcastet & liest Blöcke",
+   "description": ""
+  },
+  {
+   "id": "59b246e3-d0fc-528f-9f0f-780148d54b85",
+   "sourceElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "targetElementId": "c90c4c81-0c8d-5b13-b0e1-6278af7d006b",
+   "relationshipType": "Realization",
+   "name": "trägt",
+   "description": ""
+  },
+  {
+   "id": "5701d2b2-9531-56bb-ad40-17e746393713",
+   "sourceElementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+   "targetElementId": "45345d2c-46b0-538a-afb9-369d886d7637",
+   "relationshipType": "Realization",
+   "name": "trägt",
+   "description": ""
+  },
+  {
+   "id": "16f848e7-4758-5254-8424-1b47cae5be5d",
+   "sourceElementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+   "targetElementId": "eaa04f88-4b21-5043-beb7-d30e5a0d8b4b",
+   "relationshipType": "Realization",
+   "name": "trägt",
+   "description": ""
+  },
+  {
+   "id": "5a1d4217-0d4e-5b7e-b153-e683755bb062",
+   "sourceElementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+   "targetElementId": "eaa04f88-4b21-5043-beb7-d30e5a0d8b4b",
+   "relationshipType": "Realization",
+   "name": "trägt",
+   "description": ""
+  },
+  {
+   "id": "447ce44f-7239-541c-9287-4623f5b990cc",
+   "sourceElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+   "targetElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+   "relationshipType": "Triggering",
+   "name": "Öffnung für Kunden",
+   "description": ""
+  },
+  {
+   "id": "7060d02e-ef30-5a9a-bbcc-cfb2a47639df",
+   "sourceElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+   "targetElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "relationshipType": "Aggregation",
+   "name": "produktiv (Pilot)",
+   "description": ""
+  },
+  {
+   "id": "75827b88-4513-573b-bbbe-bc233c10e9ed",
+   "sourceElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+   "targetElementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+   "relationshipType": "Aggregation",
+   "name": "produktiv (Pilot)",
+   "description": ""
+  },
+  {
+   "id": "78967fd1-d67b-575f-8ca2-5c6cb7a2e7a4",
+   "sourceElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+   "targetElementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+   "relationshipType": "Aggregation",
+   "name": "produktiv",
+   "description": ""
+  },
+  {
+   "id": "bcb98141-29a0-53b9-9ced-b4a81cbbee30",
+   "sourceElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+   "targetElementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+   "relationshipType": "Aggregation",
+   "name": "produktiv",
+   "description": ""
+  },
+  {
+   "id": "a2acc98b-a525-5006-82a2-f0177ca91f59",
+   "sourceElementId": "f2b7da9d-6a27-59a5-bd8b-d9de1e312ac9",
+   "targetElementId": "e968e8e6-61da-5383-8814-5f6b28587049",
+   "relationshipType": "Realization",
+   "name": "liefert",
+   "description": ""
+  },
+  {
+   "id": "67358b79-cd7d-5b2d-b45e-11a7e04556d2",
+   "sourceElementId": "fa0801c6-295b-52f5-8047-1755a9162333",
+   "targetElementId": "b7f43968-64ea-5ab8-bc9b-1ce3af54fd09",
+   "relationshipType": "Realization",
+   "name": "liefert",
+   "description": ""
+  },
+  {
+   "id": "c352433e-48b3-56f4-8626-c59434958f14",
+   "sourceElementId": "f2b7da9d-6a27-59a5-bd8b-d9de1e312ac9",
+   "targetElementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+   "relationshipType": "Realization",
+   "name": "baut auf",
+   "description": ""
+  },
+  {
+   "id": "49a13f18-c7bb-5d62-b13f-daf882222930",
+   "sourceElementId": "22df4290-31dc-564e-bdcd-e1fc637b1b7e",
+   "targetElementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+   "relationshipType": "Realization",
+   "name": "baut auf",
+   "description": ""
+  },
+  {
+   "id": "cafc55ee-4e34-5050-920b-fc0524d3b85a",
+   "sourceElementId": "fa0801c6-295b-52f5-8047-1755a9162333",
+   "targetElementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+   "relationshipType": "Realization",
+   "name": "führt ein",
+   "description": ""
+  },
+  {
+   "id": "44cc1ac8-77f2-5249-9eef-a23e5ada8b9e",
+   "sourceElementId": "fa0801c6-295b-52f5-8047-1755a9162333",
+   "targetElementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+   "relationshipType": "Realization",
+   "name": "führt ein",
+   "description": ""
+  },
+  {
+   "id": "bdbcdca2-965d-5588-96a3-31e8c812244d",
+   "sourceElementId": "f2b7da9d-6a27-59a5-bd8b-d9de1e312ac9",
+   "targetElementId": "47431b68-9275-5b04-b3b6-ec46845bd536",
+   "relationshipType": "Triggering",
+   "name": "Voraussetzung",
+   "description": ""
+  },
+  {
+   "id": "717f7442-b3f2-5e50-92bb-87403d0cc570",
+   "sourceElementId": "fa0801c6-295b-52f5-8047-1755a9162333",
+   "targetElementId": "47431b68-9275-5b04-b3b6-ec46845bd536",
+   "relationshipType": "Triggering",
+   "name": "Voraussetzung",
+   "description": ""
+  },
+  {
+   "id": "5ecb997d-a2c5-5b10-83b6-9262f9b64895",
+   "sourceElementId": "47431b68-9275-5b04-b3b6-ec46845bd536",
+   "targetElementId": "22df4290-31dc-564e-bdcd-e1fc637b1b7e",
+   "relationshipType": "Triggering",
+   "name": "gibt Rollout frei",
+   "description": ""
+  },
+  {
+   "id": "5f08b0f9-392c-5b31-8fb3-bc1a6755d9c2",
+   "sourceElementId": "b7f43968-64ea-5ab8-bc9b-1ce3af54fd09",
+   "targetElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+   "relationshipType": "Realization",
+   "name": "ermöglicht",
+   "description": ""
+  }
+ ],
+ "views": [
+  {
+   "id": "f3201340-88a5-58b3-b4c5-28208a2e5b92",
+   "packageId": "81478e31-c911-529c-917d-e4638cd6beac",
+   "name": "CV01 Krypto-Lösungsarchitektur (Business → Application → Technology)",
+   "viewType": "ArchiMateLayered",
+   "description": "Gesamtsicht der Zielarchitektur Crypto-4-All. Unterste Zeile: Katalogreferenzen aus dem Kern-Repository (Avaloq, SailPoint-IAM, Swiss Cloud).",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "7c82f637-aa56-573e-9401-39facbd0e251",
+     "elementId": "7d62b954-ec22-56cc-83d2-1785575667e2",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "477c8f5f-34dd-5ed1-97fa-9ca8925e42f7",
+     "elementId": "21477264-4816-5c99-b902-82d3149501ec",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "7792770f-2d3e-5af6-9c02-1f6244ccc103",
+     "elementId": "9811decc-a798-5827-9661-2f2589700619",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "e9d7d612-e6e1-52de-95e6-b2740761fdc5",
+     "elementId": "b316da83-c03e-52d6-9372-6440fbdb2b14",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "0eec9dad-f7b6-50a9-b48d-9667b7c9ade6",
+     "elementId": "811b1efe-5507-5e6f-9ef5-4520a4da7a5e",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "08884d6a-2450-57c3-af42-61dc874dafee",
+     "elementId": "b27f01ed-3cce-55c9-8bd1-ec1f686e0ef9",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "888673d9-22bd-5c70-9143-709bc44db6f3",
+     "elementId": "b64f5a49-6c66-5d9a-a1f4-513156f85010",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "97afdb78-3625-533a-b026-49e2700aeed6",
+     "elementId": "6e971797-d42d-52d9-bc2b-1fbd2e25b96c",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "70dbe032-507d-5f18-91c8-2fa5a5eaf14f",
+     "elementId": "2160b042-a001-58a8-a92f-788cd4318601",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "89b7528d-cb79-5539-a23d-6057c319e707",
+     "elementId": "adc6e331-c9b9-5dc8-b3c6-299f7d3b0f0a",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c21cd881-8836-5c41-9cc5-7bb5ababed5f",
+     "elementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "7e2cbc31-8058-5422-bcff-44e411760cfe",
+     "elementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "28c78e0f-d8e9-590f-87e2-afe1707c5c77",
+     "elementId": "34b9c81f-a49a-544d-a8db-a4861f99937d",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "f873966f-460e-57da-b9b4-b0d66614802c",
+     "elementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "54194868-62cf-5dfc-95a7-29541663bf02",
+     "elementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+     "parentNodeId": null,
+     "x": 1096,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a8444bb6-e45a-5b2d-b525-f4f534c91c2e",
+     "elementId": "4c53adb7-d925-55d4-ab6e-b6f54e176e2d",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c7796c6b-92d2-5387-b1ef-117ecb18a8dd",
+     "elementId": "8b45ab0b-070f-5981-92a5-4665ca4a1d2b",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 952,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "9dff9b26-b88e-5da4-9ff8-80d09cd44fbc",
+     "elementId": "4788f6c2-396e-53b0-85f2-87d563f8bf8c",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 952,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "cc02321d-3e7d-5fb2-adc5-c350800d5107",
+     "elementId": "95d2a7dc-3566-529a-84aa-bdeff1352917",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 952,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c2df55bc-2743-5111-910a-5587299f78d6",
+     "elementId": "01dff2b5-7e84-5179-bd85-b992223386d8",
+     "parentNodeId": null,
+     "x": 964,
+     "y": 952,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "fd4a0a3d-a400-54da-9ee6-30742fd0da7b",
+     "relationshipId": "4086f570-e3a8-530f-bc84-5cfe0e61aa44",
+     "sourceNodeId": "7e2cbc31-8058-5422-bcff-44e411760cfe",
+     "targetNodeId": "70dbe032-507d-5f18-91c8-2fa5a5eaf14f"
+    },
+    {
+     "id": "ac88e193-2faa-5630-9a06-ac4a3f52e698",
+     "relationshipId": "4cbbdb4a-6f4f-530d-95db-10b30a0246f4",
+     "sourceNodeId": "c21cd881-8836-5c41-9cc5-7bb5ababed5f",
+     "targetNodeId": "97afdb78-3625-533a-b026-49e2700aeed6"
+    },
+    {
+     "id": "fecc8eb7-fe57-5e09-b055-96fc9e3d4240",
+     "relationshipId": "783d5dc2-9938-56d4-85b8-360874e4388a",
+     "sourceNodeId": "f873966f-460e-57da-b9b4-b0d66614802c",
+     "targetNodeId": "89b7528d-cb79-5539-a23d-6057c319e707"
+    },
+    {
+     "id": "f1db77b0-a88b-5f7b-bc6b-3f9925612eb6",
+     "relationshipId": "0e50b76e-03ef-5c2d-96e0-7b051d60d912",
+     "sourceNodeId": "54194868-62cf-5dfc-95a7-29541663bf02",
+     "targetNodeId": "89b7528d-cb79-5539-a23d-6057c319e707"
+    },
+    {
+     "id": "c211e887-91c2-5fcd-8c7f-82112bdcf540",
+     "relationshipId": "6f1d49ed-5fd6-5cb5-af54-c6f6ff5d8352",
+     "sourceNodeId": "70dbe032-507d-5f18-91c8-2fa5a5eaf14f",
+     "targetNodeId": "e9d7d612-e6e1-52de-95e6-b2740761fdc5"
+    },
+    {
+     "id": "3a9f46eb-0114-530d-b1e2-6f1778483072",
+     "relationshipId": "5f69a690-5755-5992-9435-b969c8df23b3",
+     "sourceNodeId": "70dbe032-507d-5f18-91c8-2fa5a5eaf14f",
+     "targetNodeId": "0eec9dad-f7b6-50a9-b48d-9667b7c9ade6"
+    },
+    {
+     "id": "b9770a83-8ebd-5907-a018-352e91813de6",
+     "relationshipId": "f9a7723a-e809-5471-b17b-80d71e14d544",
+     "sourceNodeId": "97afdb78-3625-533a-b026-49e2700aeed6",
+     "targetNodeId": "7792770f-2d3e-5af6-9c02-1f6244ccc103"
+    },
+    {
+     "id": "1b12894a-a682-5e16-bed1-546c7609b22a",
+     "relationshipId": "2448341c-7480-55e0-a6c9-18d447e2a12a",
+     "sourceNodeId": "89b7528d-cb79-5539-a23d-6057c319e707",
+     "targetNodeId": "e9d7d612-e6e1-52de-95e6-b2740761fdc5"
+    },
+    {
+     "id": "f8453821-0891-53d9-b004-a38843bc3813",
+     "relationshipId": "3dafe656-5af4-58e1-9065-643e92f741a8",
+     "sourceNodeId": "89b7528d-cb79-5539-a23d-6057c319e707",
+     "targetNodeId": "0eec9dad-f7b6-50a9-b48d-9667b7c9ade6"
+    },
+    {
+     "id": "813d1bb6-e41a-5131-8855-b7e947ca3faa",
+     "relationshipId": "ee4b64e3-6b94-5c2c-80fd-f40aed544e5e",
+     "sourceNodeId": "477c8f5f-34dd-5ed1-97fa-9ca8925e42f7",
+     "targetNodeId": "7792770f-2d3e-5af6-9c02-1f6244ccc103"
+    },
+    {
+     "id": "cebf07ae-69de-5790-a969-6c88d013143d",
+     "relationshipId": "37806e9c-098b-5ad0-83b2-19e97ba944a8",
+     "sourceNodeId": "477c8f5f-34dd-5ed1-97fa-9ca8925e42f7",
+     "targetNodeId": "e9d7d612-e6e1-52de-95e6-b2740761fdc5"
+    },
+    {
+     "id": "3622b99c-b13b-559d-90b4-65ddb89fdf45",
+     "relationshipId": "ef43e93d-cd68-597d-81fb-a50ce35f7b3e",
+     "sourceNodeId": "08884d6a-2450-57c3-af42-61dc874dafee",
+     "targetNodeId": "0eec9dad-f7b6-50a9-b48d-9667b7c9ade6"
+    },
+    {
+     "id": "38ac4449-943a-57ed-8232-906a03417247",
+     "relationshipId": "3c027265-4bc4-57be-ac2f-8fd1ea22f5fb",
+     "sourceNodeId": "7792770f-2d3e-5af6-9c02-1f6244ccc103",
+     "targetNodeId": "7c82f637-aa56-573e-9401-39facbd0e251"
+    },
+    {
+     "id": "3056c846-ac41-54df-b585-5c07120daa90",
+     "relationshipId": "26649dec-eb5d-513f-9b7c-6aad8e3025ad",
+     "sourceNodeId": "e9d7d612-e6e1-52de-95e6-b2740761fdc5",
+     "targetNodeId": "7c82f637-aa56-573e-9401-39facbd0e251"
+    },
+    {
+     "id": "59374fe3-70d3-54b6-8c27-c9d1cc1c964b",
+     "relationshipId": "ca7021a9-b5e7-5459-a882-5d6def803dc2",
+     "sourceNodeId": "0eec9dad-f7b6-50a9-b48d-9667b7c9ade6",
+     "targetNodeId": "7c82f637-aa56-573e-9401-39facbd0e251"
+    },
+    {
+     "id": "57fc3562-3b10-5af9-885b-c16bf7f366f4",
+     "relationshipId": "0b308874-ba5d-5022-bebb-37eca0cc24ad",
+     "sourceNodeId": "7792770f-2d3e-5af6-9c02-1f6244ccc103",
+     "targetNodeId": "888673d9-22bd-5c70-9143-709bc44db6f3"
+    },
+    {
+     "id": "8f7bca51-340e-5de7-a951-283fdae607da",
+     "relationshipId": "33758abc-255d-577d-a9a0-b2eda1cf5941",
+     "sourceNodeId": "e9d7d612-e6e1-52de-95e6-b2740761fdc5",
+     "targetNodeId": "888673d9-22bd-5c70-9143-709bc44db6f3"
+    },
+    {
+     "id": "cda8d4eb-7f6b-54f1-a79e-d9470ab61a98",
+     "relationshipId": "b1842361-6419-5eb0-99ea-2d40ffb2febc",
+     "sourceNodeId": "a8444bb6-e45a-5b2d-b525-f4f534c91c2e",
+     "targetNodeId": "888673d9-22bd-5c70-9143-709bc44db6f3"
+    },
+    {
+     "id": "2a712240-87e8-515a-bf7f-bfd9141482ad",
+     "relationshipId": "d1ce77c9-013e-565f-be5c-c86e694466d1",
+     "sourceNodeId": "7e2cbc31-8058-5422-bcff-44e411760cfe",
+     "targetNodeId": "a8444bb6-e45a-5b2d-b525-f4f534c91c2e"
+    },
+    {
+     "id": "233c75da-fbd5-54e5-ba36-98685ca0adb1",
+     "relationshipId": "9b615e2f-1bb5-5d61-ae70-93fdbce5cb55",
+     "sourceNodeId": "f873966f-460e-57da-b9b4-b0d66614802c",
+     "targetNodeId": "a8444bb6-e45a-5b2d-b525-f4f534c91c2e"
+    },
+    {
+     "id": "a72df91e-1b68-50ed-b2b5-752977056acc",
+     "relationshipId": "c54f4ff3-ca28-5b69-bedb-05f87c184155",
+     "sourceNodeId": "54194868-62cf-5dfc-95a7-29541663bf02",
+     "targetNodeId": "a8444bb6-e45a-5b2d-b525-f4f534c91c2e"
+    },
+    {
+     "id": "00cc98ac-663a-5dce-b04f-9168d789984f",
+     "relationshipId": "90122c27-1a54-5901-bfee-9461809a0734",
+     "sourceNodeId": "7e2cbc31-8058-5422-bcff-44e411760cfe",
+     "targetNodeId": "28c78e0f-d8e9-590f-87e2-afe1707c5c77"
+    },
+    {
+     "id": "bccf9a43-a21d-5100-8da8-50fad7fb87a9",
+     "relationshipId": "d8e012ea-cdd8-5125-bef3-96e2aaa05467",
+     "sourceNodeId": "c21cd881-8836-5c41-9cc5-7bb5ababed5f",
+     "targetNodeId": "7e2cbc31-8058-5422-bcff-44e411760cfe"
+    },
+    {
+     "id": "160f6a17-f65b-5d95-8f6b-86a0875a9de6",
+     "relationshipId": "cfb03d33-423a-5c6e-8e7a-1a563e71cbc6",
+     "sourceNodeId": "c7796c6b-92d2-5387-b1ef-117ecb18a8dd",
+     "targetNodeId": "7e2cbc31-8058-5422-bcff-44e411760cfe"
+    },
+    {
+     "id": "e9182713-70a0-5ae7-bfd6-73530ef123ff",
+     "relationshipId": "ca7ed7b9-06e5-52c8-85c7-66b73e08f9e2",
+     "sourceNodeId": "9dff9b26-b88e-5da4-9ff8-80d09cd44fbc",
+     "targetNodeId": "c7796c6b-92d2-5387-b1ef-117ecb18a8dd"
+    },
+    {
+     "id": "4e10fc1b-31af-5be6-a66a-f07f1f78d41f",
+     "relationshipId": "728d70af-c5cf-57f3-a98e-58c6d8516dc6",
+     "sourceNodeId": "9dff9b26-b88e-5da4-9ff8-80d09cd44fbc",
+     "targetNodeId": "cc02321d-3e7d-5fb2-adc5-c350800d5107"
+    },
+    {
+     "id": "2fbe7152-fb2d-5f52-8fb2-f0481a927527",
+     "relationshipId": "eb52a80e-e193-5541-a7a9-c121ab36edf5",
+     "sourceNodeId": "9dff9b26-b88e-5da4-9ff8-80d09cd44fbc",
+     "targetNodeId": "c2df55bc-2743-5111-910a-5587299f78d6"
+    }
+   ]
+  },
+  {
+   "id": "4390136c-3226-5345-87a3-e002fa020692",
+   "packageId": "81478e31-c911-529c-917d-e4638cd6beac",
+   "name": "CV02 Motivation, Regulatorik & Capabilities",
+   "viewType": "ArchiMateMotivation",
+   "description": "Warum und unter welchen Auflagen: Kundentreiber, FINMA-/FATF-Anforderungen, KYT-Lücke und die drei Sub-Capabilities von S-07 (Katalogreferenz).",
+   "status": "InReview",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "21c90650-2c08-542e-85ca-c2d152fa4410",
+     "elementId": "020165c6-6f17-592c-847d-22f9e451b5cb",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c812b313-1d9a-5bda-8bdc-a8b3b71080e2",
+     "elementId": "4ab372a4-7bc2-598c-b909-c5657ddacfc0",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "d8a3a606-b095-5920-ae4c-85b3fb047fab",
+     "elementId": "01709512-2a53-5bea-9dbf-0fe84fd11176",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a53cf1af-460e-537c-b3fa-07242e442db5",
+     "elementId": "80366c03-dffd-5356-a874-610728660ef8",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "f7ad48aa-372b-57d3-bbb6-969a78562cc9",
+     "elementId": "bdd38cc2-867d-5659-a2ab-ecd9afec53d3",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "29f73d54-a74f-5842-8774-fa69874047d8",
+     "elementId": "ea0e1c3c-6ad1-55fc-8198-c8422dccc189",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a4afe90d-f1d2-5f00-970e-c0b73ff708f6",
+     "elementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8bbae657-f995-5527-888b-554036b09fb9",
+     "elementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8852b10d-82c7-5cd5-837c-7b04ba62c072",
+     "elementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1db1e290-6f7b-5187-aa8c-556e2a3f4629",
+     "elementId": "c90c4c81-0c8d-5b13-b0e1-6278af7d006b",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "505d7e4e-3d4a-5780-a810-0d1dbfddd4f2",
+     "elementId": "45345d2c-46b0-538a-afb9-369d886d7637",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c1f8a2d9-d82e-54ef-b2c6-ed0366c99aa9",
+     "elementId": "eaa04f88-4b21-5043-beb7-d30e5a0d8b4b",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "513b9031-55b1-51ff-a991-46f841b9fda2",
+     "relationshipId": "41dd51d3-6cda-5b01-a2df-f6c96057e813",
+     "sourceNodeId": "21c90650-2c08-542e-85ca-c2d152fa4410",
+     "targetNodeId": "d8a3a606-b095-5920-ae4c-85b3fb047fab"
+    },
+    {
+     "id": "edc85a70-5675-55d0-95c0-4adc4dfc6b19",
+     "relationshipId": "d7590384-6867-5114-9fa9-64e32d5a3f8e",
+     "sourceNodeId": "c812b313-1d9a-5bda-8bdc-a8b3b71080e2",
+     "targetNodeId": "d8a3a606-b095-5920-ae4c-85b3fb047fab"
+    },
+    {
+     "id": "59c18f87-9c8c-5b10-85e9-e8dd563bcb18",
+     "relationshipId": "91fc3179-2570-5796-8fec-cce70922390f",
+     "sourceNodeId": "a53cf1af-460e-537c-b3fa-07242e442db5",
+     "targetNodeId": "d8a3a606-b095-5920-ae4c-85b3fb047fab"
+    },
+    {
+     "id": "3d68ab40-a93a-5583-95d8-766cd46cfdc6",
+     "relationshipId": "61898363-8c57-5d9d-8ef3-b8567bb486c1",
+     "sourceNodeId": "f7ad48aa-372b-57d3-bbb6-969a78562cc9",
+     "targetNodeId": "d8a3a606-b095-5920-ae4c-85b3fb047fab"
+    },
+    {
+     "id": "736c8244-6471-5b9d-a448-531da7b05594",
+     "relationshipId": "514f2c35-5c01-598f-89ea-ee52a96053a8",
+     "sourceNodeId": "29f73d54-a74f-5842-8774-fa69874047d8",
+     "targetNodeId": "a53cf1af-460e-537c-b3fa-07242e442db5"
+    },
+    {
+     "id": "d9333d6d-648a-55cc-b5e5-1795058ab72d",
+     "relationshipId": "b2edd6ea-4acb-5f5e-808b-9696f120c2d9",
+     "sourceNodeId": "c812b313-1d9a-5bda-8bdc-a8b3b71080e2",
+     "targetNodeId": "f7ad48aa-372b-57d3-bbb6-969a78562cc9"
+    },
+    {
+     "id": "62f01dc9-f954-52e4-a2da-da5d4ec98e94",
+     "relationshipId": "5520292e-0485-52b6-bfc3-b094f6f4daca",
+     "sourceNodeId": "a4afe90d-f1d2-5f00-970e-c0b73ff708f6",
+     "targetNodeId": "a53cf1af-460e-537c-b3fa-07242e442db5"
+    },
+    {
+     "id": "2b779f9b-fe56-5d9f-942e-72c485e2f3c2",
+     "relationshipId": "79b0c55a-abfa-532f-9232-0c1511105045",
+     "sourceNodeId": "8bbae657-f995-5527-888b-554036b09fb9",
+     "targetNodeId": "f7ad48aa-372b-57d3-bbb6-969a78562cc9"
+    },
+    {
+     "id": "8f872c95-5ee8-5516-b17d-e85665801546",
+     "relationshipId": "7f3f9a87-d234-5ad6-8fe6-b92600e973c5",
+     "sourceNodeId": "8852b10d-82c7-5cd5-837c-7b04ba62c072",
+     "targetNodeId": "f7ad48aa-372b-57d3-bbb6-969a78562cc9"
+    },
+    {
+     "id": "c1e0768c-273d-5d45-9405-e3ab4d03ca4d",
+     "relationshipId": "59b246e3-d0fc-528f-9f0f-780148d54b85",
+     "sourceNodeId": "a4afe90d-f1d2-5f00-970e-c0b73ff708f6",
+     "targetNodeId": "1db1e290-6f7b-5187-aa8c-556e2a3f4629"
+    },
+    {
+     "id": "7659abe6-78ac-5fa6-89bb-d950b1f4f0f2",
+     "relationshipId": "16f848e7-4758-5254-8424-1b47cae5be5d",
+     "sourceNodeId": "8bbae657-f995-5527-888b-554036b09fb9",
+     "targetNodeId": "c1f8a2d9-d82e-54ef-b2c6-ed0366c99aa9"
+    },
+    {
+     "id": "a03367ff-58f0-55e3-94c8-a2b4ccaa1358",
+     "relationshipId": "5a1d4217-0d4e-5b7e-b153-e683755bb062",
+     "sourceNodeId": "8852b10d-82c7-5cd5-837c-7b04ba62c072",
+     "targetNodeId": "c1f8a2d9-d82e-54ef-b2c6-ed0366c99aa9"
+    }
+   ]
+  },
+  {
+   "id": "56b938b2-c6d1-5733-85a7-9fa7e4f92f64",
+   "packageId": "81478e31-c911-529c-917d-e4638cd6beac",
+   "name": "CV03 Roadmap & Synchronisationspunkt Go-Live",
+   "viewType": "ArchiMateImplementationMigration",
+   "description": "Arbeitspakete, Deliverables und der Synchronisationspunkt «Go-Live Krypto-Verwahrung» zwischen Pilot und Kunden-Live.",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "ae0333dd-bcc7-57a7-af1a-2c47572f886f",
+     "elementId": "f2b7da9d-6a27-59a5-bd8b-d9de1e312ac9",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a02a7a44-8ba3-5ce6-8b6b-8de9b522e835",
+     "elementId": "fa0801c6-295b-52f5-8047-1755a9162333",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8ad8cad9-b66d-58be-a0f8-db3b4e4fae1e",
+     "elementId": "22df4290-31dc-564e-bdcd-e1fc637b1b7e",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "be77a642-cc30-5514-ad7c-5f6e1d67dd9e",
+     "elementId": "e968e8e6-61da-5383-8814-5f6b28587049",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1fc11305-ded0-52af-87c2-f2a8ec848bcb",
+     "elementId": "b7f43968-64ea-5ab8-bc9b-1ce3af54fd09",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "311c471f-8b10-5f27-89a4-545445d29024",
+     "elementId": "47431b68-9275-5b04-b3b6-ec46845bd536",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "9a50e012-8daf-516a-8681-b7aaa77c2366",
+     "elementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "e9ca23f3-e44a-5668-998c-4e9f683afd62",
+     "elementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "33f8b402-584b-552a-93e3-12319daebda5",
+     "elementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "4b879320-9b1f-53b6-b43a-f8ebdf635f8b",
+     "elementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "cf9d6e11-c9db-5342-aacc-d87f0e5f2c01",
+     "elementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1294321b-712d-52e9-ab7c-4e22ca3ca9a8",
+     "elementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "d86d1e1b-692e-5a11-bb99-e6f14dea7155",
+     "relationshipId": "d8e012ea-cdd8-5125-bef3-96e2aaa05467",
+     "sourceNodeId": "cf9d6e11-c9db-5342-aacc-d87f0e5f2c01",
+     "targetNodeId": "33f8b402-584b-552a-93e3-12319daebda5"
+    },
+    {
+     "id": "61a8fdbb-3e27-5fbe-89d3-192b76a721e1",
+     "relationshipId": "447ce44f-7239-541c-9287-4623f5b990cc",
+     "sourceNodeId": "9a50e012-8daf-516a-8681-b7aaa77c2366",
+     "targetNodeId": "e9ca23f3-e44a-5668-998c-4e9f683afd62"
+    },
+    {
+     "id": "a57ef27c-3caf-5a04-958c-6d26da667013",
+     "relationshipId": "7060d02e-ef30-5a9a-bbcc-cfb2a47639df",
+     "sourceNodeId": "9a50e012-8daf-516a-8681-b7aaa77c2366",
+     "targetNodeId": "33f8b402-584b-552a-93e3-12319daebda5"
+    },
+    {
+     "id": "d2f1fcef-33e3-519a-98dc-c4965ffd7e65",
+     "relationshipId": "75827b88-4513-573b-bbbe-bc233c10e9ed",
+     "sourceNodeId": "9a50e012-8daf-516a-8681-b7aaa77c2366",
+     "targetNodeId": "4b879320-9b1f-53b6-b43a-f8ebdf635f8b"
+    },
+    {
+     "id": "0d37c23b-1b52-52cb-95c2-d6434a7d7623",
+     "relationshipId": "78967fd1-d67b-575f-8ca2-5c6cb7a2e7a4",
+     "sourceNodeId": "e9ca23f3-e44a-5668-998c-4e9f683afd62",
+     "targetNodeId": "cf9d6e11-c9db-5342-aacc-d87f0e5f2c01"
+    },
+    {
+     "id": "a11b1c38-4359-504d-8124-c4f44a5c8a90",
+     "relationshipId": "bcb98141-29a0-53b9-9ced-b4a81cbbee30",
+     "sourceNodeId": "e9ca23f3-e44a-5668-998c-4e9f683afd62",
+     "targetNodeId": "1294321b-712d-52e9-ab7c-4e22ca3ca9a8"
+    },
+    {
+     "id": "2c20ab80-e8a4-576a-88b9-a0b45fae0ccd",
+     "relationshipId": "a2acc98b-a525-5006-82a2-f0177ca91f59",
+     "sourceNodeId": "ae0333dd-bcc7-57a7-af1a-2c47572f886f",
+     "targetNodeId": "be77a642-cc30-5514-ad7c-5f6e1d67dd9e"
+    },
+    {
+     "id": "50843968-45cb-5e8b-805d-beb078f43e63",
+     "relationshipId": "67358b79-cd7d-5b2d-b45e-11a7e04556d2",
+     "sourceNodeId": "a02a7a44-8ba3-5ce6-8b6b-8de9b522e835",
+     "targetNodeId": "1fc11305-ded0-52af-87c2-f2a8ec848bcb"
+    },
+    {
+     "id": "a0036b6e-e9e0-5fc1-bf5b-49301c346e96",
+     "relationshipId": "c352433e-48b3-56f4-8626-c59434958f14",
+     "sourceNodeId": "ae0333dd-bcc7-57a7-af1a-2c47572f886f",
+     "targetNodeId": "33f8b402-584b-552a-93e3-12319daebda5"
+    },
+    {
+     "id": "f25da914-d1d8-5ee0-908c-39f1b508c7f9",
+     "relationshipId": "49a13f18-c7bb-5d62-b13f-daf882222930",
+     "sourceNodeId": "8ad8cad9-b66d-58be-a0f8-db3b4e4fae1e",
+     "targetNodeId": "cf9d6e11-c9db-5342-aacc-d87f0e5f2c01"
+    },
+    {
+     "id": "076fed16-e976-5cfe-9c66-a40cc1f54690",
+     "relationshipId": "cafc55ee-4e34-5050-920b-fc0524d3b85a",
+     "sourceNodeId": "a02a7a44-8ba3-5ce6-8b6b-8de9b522e835",
+     "targetNodeId": "4b879320-9b1f-53b6-b43a-f8ebdf635f8b"
+    },
+    {
+     "id": "630c08b5-5746-543b-ba20-0e20ba1bf689",
+     "relationshipId": "44cc1ac8-77f2-5249-9eef-a23e5ada8b9e",
+     "sourceNodeId": "a02a7a44-8ba3-5ce6-8b6b-8de9b522e835",
+     "targetNodeId": "1294321b-712d-52e9-ab7c-4e22ca3ca9a8"
+    },
+    {
+     "id": "9d42c409-b9ac-5d53-bcf2-0e66dc64c018",
+     "relationshipId": "bdbcdca2-965d-5588-96a3-31e8c812244d",
+     "sourceNodeId": "ae0333dd-bcc7-57a7-af1a-2c47572f886f",
+     "targetNodeId": "311c471f-8b10-5f27-89a4-545445d29024"
+    },
+    {
+     "id": "23968ecc-b14e-526d-b1dc-ef7dd39f84e7",
+     "relationshipId": "717f7442-b3f2-5e50-92bb-87403d0cc570",
+     "sourceNodeId": "a02a7a44-8ba3-5ce6-8b6b-8de9b522e835",
+     "targetNodeId": "311c471f-8b10-5f27-89a4-545445d29024"
+    },
+    {
+     "id": "55ee69f2-8943-5fc2-90b9-6935b58bc65d",
+     "relationshipId": "5ecb997d-a2c5-5b10-83b6-9262f9b64895",
+     "sourceNodeId": "311c471f-8b10-5f27-89a4-545445d29024",
+     "targetNodeId": "8ad8cad9-b66d-58be-a0f8-db3b4e4fae1e"
+    },
+    {
+     "id": "434abad5-5b4d-59f2-847e-0ec6c47a7df5",
+     "relationshipId": "5f08b0f9-392c-5b31-8fb3-bc1a6755d9c2",
+     "sourceNodeId": "1fc11305-ded0-52af-87c2-f2a8ec848bcb",
+     "targetNodeId": "e9ca23f3-e44a-5668-998c-4e9f683afd62"
+    }
+   ]
+  }
+ ],
+ "applicationPortfolio": {
+  "config": {
+   "businessThreshold": 3.0,
+   "technicalThreshold": 3.0,
+   "criteria": [
+    {
+     "id": "18d35bd8-5420-59ce-b1a3-4d1e98424960",
+     "dimension": "Business",
+     "name": "Abdeckung fachlicher Anforderungen",
+     "description": "In welchem Umfang deckt die Applikation die fachlichen Anforderungen ab?",
+     "weight": 1.0,
+     "sortOrder": 0
+    },
+    {
+     "id": "2466b67d-2d83-5678-8675-3adef84a3da9",
+     "dimension": "Business",
+     "name": "Unterstützung der Geschäftsprozesse",
+     "description": "Wie wirksam unterstützt die Applikation die zugrunde liegenden Geschäftsprozesse?",
+     "weight": 1.0,
+     "sortOrder": 1
+    },
+    {
+     "id": "a261181b-b74e-573c-bc19-ad774061c8b5",
+     "dimension": "Business",
+     "name": "Geschäftlicher Nutzen",
+     "description": "Welchen Beitrag leistet die Applikation zur Wertschöpfung der Organisation?",
+     "weight": 1.0,
+     "sortOrder": 2
+    },
+    {
+     "id": "14180c9f-c9ad-595d-b7bb-84b83e7b09fb",
+     "dimension": "Business",
+     "name": "Benutzerfreundlichkeit",
+     "description": "Wie intuitiv, ergonomisch und effizient ist die Bedienung der Applikation?",
+     "weight": 1.0,
+     "sortOrder": 3
+    },
+    {
+     "id": "d7d3f8fd-765f-5288-a390-090ae0e5e8e4",
+     "dimension": "Business",
+     "name": "Zufriedenheit der Anwenderinnen und Anwender",
+     "description": "Wie zufrieden sind die Nutzerinnen und Nutzer im täglichen Einsatz?",
+     "weight": 1.0,
+     "sortOrder": 4
+    },
+    {
+     "id": "41cdf82d-78c7-5bde-92bb-1ae2e3abe312",
+     "dimension": "Business",
+     "name": "Übereinstimmung mit der Unternehmensstrategie",
+     "description": "Wie gut passt die Applikation zur langfristigen strategischen Ausrichtung?",
+     "weight": 1.0,
+     "sortOrder": 5
+    },
+    {
+     "id": "d551821e-5d50-59a2-a8d9-b43497500c01",
+     "dimension": "Business",
+     "name": "Zukunftsfähigkeit aus fachlicher Sicht",
+     "description": "Wie gut kann die Applikation zukünftige fachliche Entwicklungen abbilden?",
+     "weight": 1.0,
+     "sortOrder": 6
+    },
+    {
+     "id": "9b4ec5e8-7033-5e5b-bf5a-29a119be10c9",
+     "dimension": "Technical",
+     "name": "Technologische Aktualität",
+     "description": "Wie modern und zukunftssicher ist der eingesetzte Technologie-Stack?",
+     "weight": 1.0,
+     "sortOrder": 0
+    },
+    {
+     "id": "6832d7ba-766b-5c7d-9cac-afabb034f7c5",
+     "dimension": "Technical",
+     "name": "Wartbarkeit",
+     "description": "Wie einfach und risikoarm lässt sich die Applikation warten und anpassen?",
+     "weight": 1.0,
+     "sortOrder": 1
+    },
+    {
+     "id": "3c781b68-2436-5cbe-a403-da7918ee3a27",
+     "dimension": "Technical",
+     "name": "Informationssicherheit",
+     "description": "Wie gut erfüllt die Applikation Anforderungen an Sicherheit und Datenschutz?",
+     "weight": 1.0,
+     "sortOrder": 2
+    },
+    {
+     "id": "e45c2558-5126-5d0c-b32c-7670a2cfa19b",
+     "dimension": "Technical",
+     "name": "Stabilität und Verfügbarkeit",
+     "description": "Wie zuverlässig und ausfallsicher läuft die Applikation im Betrieb?",
+     "weight": 1.0,
+     "sortOrder": 3
+    },
+    {
+     "id": "c1b99389-a3d9-5a14-b5b4-d031bc3aac19",
+     "dimension": "Technical",
+     "name": "Integrationsfähigkeit",
+     "description": "Wie gut lässt sich die Applikation über Standardschnittstellen anbinden?",
+     "weight": 1.0,
+     "sortOrder": 4
+    },
+    {
+     "id": "24f23b2d-5009-50a3-8fbe-246ca4a19cae",
+     "dimension": "Technical",
+     "name": "Skalierbarkeit",
+     "description": "Wie gut skaliert die Applikation bei steigender Last und Datenvolumen?",
+     "weight": 1.0,
+     "sortOrder": 5
+    },
+    {
+     "id": "73425830-1830-50db-9c6b-a6307eeeb113",
+     "dimension": "Technical",
+     "name": "Unterstützung durch Hersteller oder Entwicklergemeinschaft",
+     "description": "Wie verlässlich sind Support, Updates und Ökosystem?",
+     "weight": 1.0,
+     "sortOrder": 6
+    },
+    {
+     "id": "caf844f7-5e17-573f-ae0d-d17251a2fb18",
+     "dimension": "Technical",
+     "name": "Technische Schulden",
+     "description": "Geringere technische Schulden entsprechen einer höheren Eignung (5 = sehr geringe technische Schulden).",
+     "weight": 1.0,
+     "sortOrder": 7
+    },
+    {
+     "id": "bb11cff4-02ef-5bc9-b2d6-b5ff4d6b5e9b",
+     "dimension": "Technical",
+     "name": "Einhaltung technischer Standards",
+     "description": "In welchem Umfang entspricht die Applikation den technischen Architekturstandards?",
+     "weight": 1.0,
+     "sortOrder": 8
+    }
+   ],
+   "invest": {
+    "label": "Investieren",
+    "bgColor": "#e4f2e9",
+    "pointColor": "#26764d"
+   },
+   "migrate": {
+    "label": "Migrieren",
+    "bgColor": "#fff1d9",
+    "pointColor": "#a66b1e"
+   },
+   "sustain": {
+    "label": "Weiterbetreiben",
+    "bgColor": "#e5eef9",
+    "pointColor": "#386da1"
+   },
+   "retire": {
+    "label": "Ausser Betrieb nehmen",
+    "bgColor": "#fae7e6",
+    "pointColor": "#ae4444"
+   },
+   "defaultSizeProperty": "AnnualOperatingCost",
+   "defaultColorProperty": "EffectiveRecommendation",
+   "visibleProperties": [
+    "AnnualOperatingCost",
+    "BusinessCriticality",
+    "LifecycleStatus",
+    "OrganizationalUnit",
+    "ApplicationCategory",
+    "Owner"
+   ],
+   "currencyCode": "CHF",
+   "reviewIntervalMonths": 12,
+   "activePlateauElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085"
+  },
+  "assessments": [
+   {
+    "elementId": "fa484272-0eff-5467-ab8e-85703df5a623",
+    "scores": [],
+    "manualRecommendation": "Invest",
+    "manualJustification": "Strategische Custody-Plattform für S-07; Bewertung nach 6 Monaten Pilotbetrieb.",
+    "annualOperatingCost": 850000,
+    "businessCriticality": "VeryHigh",
+    "lifecycleStatus": "Planned",
+    "organizationalUnit": "Digital Assets",
+    "applicationCategory": "Krypto-Custody",
+    "owner": "Elena Moser",
+    "plannedIntroductionStartDate": "2027-01-15",
+    "plannedGoLiveDate": "2027-09-30",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+      "targetStatus": "InTarget"
+     },
+     {
+      "plateauElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+      "targetStatus": "InTarget"
+     }
+    ]
+   },
+   {
+    "elementId": "fa746bba-d822-5745-80a2-b1340ea9447e",
+    "scores": [],
+    "manualRecommendation": "Invest",
+    "manualJustification": "Voraussetzung für Kundenhandel; Anbieterauswahl abgeschlossen.",
+    "annualOperatingCost": 420000,
+    "businessCriticality": "High",
+    "lifecycleStatus": "Planned",
+    "organizationalUnit": "Digital Assets",
+    "applicationCategory": "Krypto-Handel",
+    "owner": "Thomas Lim",
+    "plannedIntroductionStartDate": "2027-04-01",
+    "plannedGoLiveDate": "2027-11-15",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+      "targetStatus": "OutOfTarget"
+     },
+     {
+      "plateauElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+      "targetStatus": "InTarget"
+     }
+    ]
+   },
+   {
+    "elementId": "db88da6d-4ff4-51b5-9c9e-0a169c004467",
+    "scores": [
+     {
+      "criterionId": "18d35bd8-5420-59ce-b1a3-4d1e98424960",
+      "score": 5
+     },
+     {
+      "criterionId": "2466b67d-2d83-5678-8675-3adef84a3da9",
+      "score": 3
+     },
+     {
+      "criterionId": "a261181b-b74e-573c-bc19-ad774061c8b5",
+      "score": 4
+     },
+     {
+      "criterionId": "14180c9f-c9ad-595d-b7bb-84b83e7b09fb",
+      "score": 3
+     },
+     {
+      "criterionId": "d7d3f8fd-765f-5288-a390-090ae0e5e8e4",
+      "score": 4
+     },
+     {
+      "criterionId": "41cdf82d-78c7-5bde-92bb-1ae2e3abe312",
+      "score": 5
+     },
+     {
+      "criterionId": "d551821e-5d50-59a2-a8d9-b43497500c01",
+      "score": 4
+     },
+     {
+      "criterionId": "9b4ec5e8-7033-5e5b-bf5a-29a119be10c9",
+      "score": 4
+     },
+     {
+      "criterionId": "6832d7ba-766b-5c7d-9cac-afabb034f7c5",
+      "score": 4
+     },
+     {
+      "criterionId": "3c781b68-2436-5cbe-a403-da7918ee3a27",
+      "score": 4
+     },
+     {
+      "criterionId": "e45c2558-5126-5d0c-b32c-7670a2cfa19b",
+      "score": 3
+     },
+     {
+      "criterionId": "c1b99389-a3d9-5a14-b5b4-d031bc3aac19",
+      "score": 3
+     },
+     {
+      "criterionId": "24f23b2d-5009-50a3-8fbe-246ca4a19cae",
+      "score": 3
+     },
+     {
+      "criterionId": "73425830-1830-50db-9c6b-a6307eeeb113",
+      "score": 4
+     },
+     {
+      "criterionId": "caf844f7-5e17-573f-ae0d-d17251a2fb18",
+      "score": 4
+     },
+     {
+      "criterionId": "bb11cff4-02ef-5bc9-b2d6-b5ff4d6b5e9b",
+      "score": 3
+     }
+    ],
+    "lastAssessedAt": "2026-11-20T09:00:00Z",
+    "annualOperatingCost": 180000,
+    "businessCriticality": "VeryHigh",
+    "lifecycleStatus": "Introduction",
+    "organizationalUnit": "Compliance",
+    "applicationCategory": "AML / Blockchain-Analyse",
+    "owner": "Daniel Wong",
+    "actualIntroductionDate": "2026-10-01",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+      "targetStatus": "InTarget"
+     },
+     {
+      "plateauElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+      "targetStatus": "InTarget"
+     }
+    ]
+   },
+   {
+    "elementId": "bf50cf79-de0c-55f8-8f6e-cfa441b9a142",
+    "scores": [],
+    "manualRecommendation": "Invest",
+    "manualJustification": "Regulatorisch zwingend (FATF R.16) vor Öffnung externer Transfers.",
+    "annualOperatingCost": 90000,
+    "businessCriticality": "High",
+    "lifecycleStatus": "Planned",
+    "organizationalUnit": "Compliance",
+    "applicationCategory": "AML / Travel Rule",
+    "owner": "Daniel Wong",
+    "plannedIntroductionStartDate": "2027-03-01",
+    "plannedGoLiveDate": "2027-08-31",
+    "plateauStatuses": [
+     {
+      "plateauElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+      "targetStatus": "OutOfTarget"
+     },
+     {
+      "plateauElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+      "targetStatus": "InTarget"
+     }
+    ]
+   }
+  ]
+ },
+ "synchronizationPoints": [
+  {
+   "id": "21ed87bf-9fb2-5c0e-86d3-72b45cb44e1d",
+   "elementId": "47431b68-9275-5b04-b3b6-ec46845bd536",
+   "sourcePlateauElementId": "e32e3ec5-7e75-58e0-be71-1af233dad3a3",
+   "targetPlateauElementId": "e9fb8a36-f5b5-5358-a8dc-450a0d466085",
+   "targetDate": "2027-09-30",
+   "approver": "Thomas Lim",
+   "criteria": [
+    {
+     "condition": "HSM-Cluster Zürich und Singapur abgenommen (FIPS 140-2 L3, Key Ceremony protokolliert).",
+     "responsible": "IT-Infrastruktur & Cloud",
+     "isFulfilled": true,
+     "confirmedAt": "2026-11-12T15:00:00Z",
+     "confirmedByDisplayName": "Marc Gerber",
+     "acceptanceNote": "Key Ceremony am 12.11.2026 mit externem Auditor."
+    },
+    {
+     "condition": "Externer Penetrationstest ohne offene kritische/hohe Findings.",
+     "responsible": "Priya Nair",
+     "deliverableElementId": "e968e8e6-61da-5383-8814-5f6b28587049",
+     "isFulfilled": false
+    },
+    {
+     "condition": "FINMA-Dossier inkl. Segregationsnachweis eingereicht und ohne Auflagen bestätigt.",
+     "responsible": "Compliance, Risk & Security (GRC)",
+     "deliverableElementId": "b7f43968-64ea-5ab8-bc9b-1ce3af54fd09",
+     "isFulfilled": false
+    },
+    {
+     "condition": "Positionsabgleich Taurus ↔ Avaloq 20 Arbeitstage ohne Differenz.",
+     "responsible": "Elena Moser",
+     "isFulfilled": false
+    },
+    {
+     "condition": "KYT-Alert-Handling: 100 % der Testalerts innert 4 h bearbeitet.",
+     "responsible": "Daniel Wong",
+     "isFulfilled": false
+    }
+   ]
+  }
+ ]
+}

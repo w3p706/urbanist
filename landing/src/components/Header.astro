@@ -1,0 +1,29 @@
+---
+import { nav, links } from '@/data/content';
+---
+<header id="top">
+  <nav class="wrap" aria-label="Hauptnavigation">
+    <a href="#top" class="brand" aria-label="Urbanist – Startseite">
+      <img src="/logo.svg" alt="" width="34" height="34" />
+      <span>Urbanist</span>
+    </a>
+    <div class="links">
+      {nav.map((n) => <a class="kicker navlink" href={n.href}>{n.label}</a>)}
+      <a class="btn btn-dark nav-cta" href={links.github} target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </nav>
+</header>
+
+<style>
+  header { border-bottom: 1px solid var(--border); background: var(--bg-app); }
+  nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; padding-block: 18px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; letter-spacing: -0.03em; }
+  .links { display: flex; align-items: center; gap: 8px 28px; }
+  .navlink { padding-block: 8px; transition: color .15s ease; }
+  .navlink:hover { color: var(--text-primary); }
+  .nav-cta { min-height: 40px; padding: 0 18px; font-size: 12px; }
+  @media (max-width: 560px) {
+    .links { gap: 8px 16px; }
+    .nav-cta { min-height: 36px; padding: 0 14px; }
+  }
+</style>

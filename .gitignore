@@ -1,0 +1,40 @@
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/test-results/
+dist/
+*.local
+
+# .NET / Backend
+bin/
+obj/
+*.user
+*.suo
+*.cache
+TestResults/
+coverage/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# IDE / OS / Local tooling artifacts
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+.local/
+Library/
+
+# Local external model exports
+*.archimate
+
+# Local ArchiMate/UML/BPMN specifications & downloaded schemas
+docs/specs/
+.mcp.json
+
+# Local-only notes (e.g. demo credentials) – never commit
+*.local.md

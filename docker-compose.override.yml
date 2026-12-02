@@ -1,0 +1,12 @@
+# Automatisch bei lokalem `docker compose up` geladen (Entwicklung / lokaler Start).
+# In Produktion werden explizit `-f docker-compose.yml -f docker-compose.prod.yml` genutzt.
+services:
+  backend:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+    ports:
+      - "5080:8080"
+
+  frontend:
+    ports:
+      - "8080:80"

@@ -1,0 +1,20 @@
+---
+import Base from '@/layouts/Base.astro';
+import Header from '@/components/Header.astro';
+import Hero from '@/components/Hero.astro';
+import FactsStrip from '@/components/FactsStrip.astro';
+import Showcase from '@/components/Showcase.astro';
+import GetStarted from '@/components/GetStarted.astro';
+import Footer from '@/components/Footer.astro';
+import { meta } from '@/data/content';
+---
+<Base title={meta.title} description={meta.description}>
+  <Header />
+  <main>
+    <Hero />
+    <FactsStrip />
+    <Showcase />
+    <GetStarted />
+  </main>
+  <Footer />
+</Base>

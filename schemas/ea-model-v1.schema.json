@@ -1,0 +1,1564 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ea-tool.local/schemas/ea-model-v1.schema.json",
+  "title": "Urbanist Import Model (v1.0)",
+  "description": "Versioned JSON interchange format for importing Enterprise Architecture models (ArchiMate, UML & BPMN) into an empty project.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "modelRoots",
+    "packages",
+    "elements",
+    "relationships",
+    "views"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0",
+      "description": "Schema version identifier. Must be '1.0'."
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sourceSystem": {
+          "type": "string"
+        },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "modelRoots": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/modelRoot"
+      }
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/package"
+      }
+    },
+    "elements": {
+      "description": "Catalog references are exported as independent local elements containing the published fields. Import does not establish a live catalog binding.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/element"
+      }
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relationship"
+      }
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/view"
+      }
+    },
+    "applicationPortfolio": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/applicationPortfolio"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "synchronizationPoints": {
+      "description": "Optional synchronization points documented on ArchiMate_ImplementationEvent elements (plateau transition, target date, approver and acceptance criteria). Omitted on export when empty.",
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/synchronizationPoint"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "nullableUuid": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "isoDate": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "nullableIsoDate": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/isoDate"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "technologyStandardStatus": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "Approved",
+            "Trial",
+            "Restricted",
+            "Retired"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "portfolioTargetStatus": {
+      "type": "string",
+      "enum": [
+        "InTarget",
+        "Transition",
+        "OutOfTarget"
+      ]
+    },
+    "modelNotation": {
+      "type": "string",
+      "enum": [
+        "ArchiMate",
+        "UML",
+        "BPMN",
+        "Mixed"
+      ]
+    },
+    "elementType": {
+      "type": "string",
+      "enum": [
+        "ArchiMate_Resource",
+        "ArchiMate_Capability",
+        "ArchiMate_ValueStream",
+        "ArchiMate_CourseOfAction",
+        "ArchiMate_BusinessActor",
+        "ArchiMate_BusinessRole",
+        "ArchiMate_BusinessCollaboration",
+        "ArchiMate_BusinessInterface",
+        "ArchiMate_BusinessProcess",
+        "ArchiMate_BusinessFunction",
+        "ArchiMate_BusinessInteraction",
+        "ArchiMate_BusinessEvent",
+        "ArchiMate_BusinessService",
+        "ArchiMate_BusinessObject",
+        "ArchiMate_Contract",
+        "ArchiMate_Representation",
+        "ArchiMate_Product",
+        "ArchiMate_ApplicationComponent",
+        "ArchiMate_ApplicationCollaboration",
+        "ArchiMate_ApplicationInterface",
+        "ArchiMate_ApplicationFunction",
+        "ArchiMate_ApplicationInteraction",
+        "ArchiMate_ApplicationProcess",
+        "ArchiMate_ApplicationEvent",
+        "ArchiMate_ApplicationService",
+        "ArchiMate_DataObject",
+        "ArchiMate_Node",
+        "ArchiMate_Device",
+        "ArchiMate_SystemSoftware",
+        "ArchiMate_TechnologyCollaboration",
+        "ArchiMate_TechnologyInterface",
+        "ArchiMate_Path",
+        "ArchiMate_CommunicationNetwork",
+        "ArchiMate_TechnologyFunction",
+        "ArchiMate_TechnologyProcess",
+        "ArchiMate_TechnologyInteraction",
+        "ArchiMate_TechnologyEvent",
+        "ArchiMate_TechnologyService",
+        "ArchiMate_Artifact",
+        "ArchiMate_Equipment",
+        "ArchiMate_Facility",
+        "ArchiMate_DistributionNetwork",
+        "ArchiMate_Material",
+        "ArchiMate_Stakeholder",
+        "ArchiMate_Driver",
+        "ArchiMate_Assessment",
+        "ArchiMate_Goal",
+        "ArchiMate_Outcome",
+        "ArchiMate_Principle",
+        "ArchiMate_Requirement",
+        "ArchiMate_Constraint",
+        "ArchiMate_Meaning",
+        "ArchiMate_Value",
+        "ArchiMate_WorkPackage",
+        "ArchiMate_Deliverable",
+        "ArchiMate_ImplementationEvent",
+        "ArchiMate_Plateau",
+        "ArchiMate_Gap",
+        "ArchiMate_Grouping",
+        "ArchiMate_Location",
+        "UML_Class",
+        "UML_AbstractClass",
+        "UML_Interface",
+        "UML_Enumeration",
+        "UML_DataType",
+        "UML_PrimitiveType",
+        "UML_Signal",
+        "UML_AssociationClass",
+        "UML_Object",
+        "UML_Collaboration",
+        "UML_Component",
+        "UML_Port",
+        "UML_Part",
+        "UML_Subsystem",
+        "UML_InformationItem",
+        "UML_Node",
+        "UML_Device",
+        "UML_ExecutionEnvironment",
+        "UML_Artifact",
+        "UML_DeploymentSpecification",
+        "UML_Package",
+        "UML_Model",
+        "UML_Profile",
+        "UML_Stereotype",
+        "UML_Metaclass",
+        "UML_Actor",
+        "UML_UseCase",
+        "UML_SystemBoundary",
+        "UML_Activity",
+        "UML_Action",
+        "UML_InitialNode",
+        "UML_ActivityFinalNode",
+        "UML_FlowFinalNode",
+        "UML_DecisionMergeNode",
+        "UML_ForkJoinNode",
+        "UML_ObjectNode",
+        "UML_ActivityPartition",
+        "UML_StateMachine",
+        "UML_State",
+        "UML_InitialPseudostate",
+        "UML_FinalState",
+        "UML_ChoicePseudostate",
+        "UML_HistoryPseudostate",
+        "UML_Interaction",
+        "UML_Lifeline",
+        "UML_ExecutionSpecification",
+        "UML_CombinedFragment",
+        "UML_InteractionUse",
+        "UML_StateInvariant",
+        "UML_DurationConstraint",
+        "UML_Note",
+        "UML_Constraint",
+        "BPMN_StartEvent",
+        "BPMN_IntermediateCatchEvent",
+        "BPMN_IntermediateThrowEvent",
+        "BPMN_BoundaryEvent",
+        "BPMN_EndEvent",
+        "BPMN_Task",
+        "BPMN_UserTask",
+        "BPMN_ServiceTask",
+        "BPMN_ScriptTask",
+        "BPMN_SendTask",
+        "BPMN_ReceiveTask",
+        "BPMN_ManualTask",
+        "BPMN_BusinessRuleTask",
+        "BPMN_SubProcess",
+        "BPMN_EventSubProcess",
+        "BPMN_Transaction",
+        "BPMN_CallActivity",
+        "BPMN_ExclusiveGateway",
+        "BPMN_ParallelGateway",
+        "BPMN_InclusiveGateway",
+        "BPMN_EventBasedGateway",
+        "BPMN_ComplexGateway",
+        "BPMN_Pool",
+        "BPMN_Lane",
+        "BPMN_DataObject",
+        "BPMN_DataInput",
+        "BPMN_DataOutput",
+        "BPMN_DataStore",
+        "BPMN_TextAnnotation",
+        "BPMN_Group"
+      ]
+    },
+    "relationshipType": {
+      "type": "string",
+      "enum": [
+        "Composition",
+        "Aggregation",
+        "Assignment",
+        "Realization",
+        "Serving",
+        "Access",
+        "Influence",
+        "Association",
+        "Triggering",
+        "Flow",
+        "Specialization",
+        "Dependency",
+        "Trace",
+        "Generalization",
+        "InterfaceRealization",
+        "Usage",
+        "Abstraction",
+        "Substitution",
+        "Connector",
+        "CommunicationPath",
+        "Deployment",
+        "Manifestation",
+        "PackageImport",
+        "PackageMerge",
+        "ProfileApplication",
+        "Extension",
+        "Include",
+        "Extend",
+        "ControlFlow",
+        "ObjectFlow",
+        "Transition",
+        "SyncMessage",
+        "AsyncMessage",
+        "ReplyMessage",
+        "CreateMessage",
+        "DestroyMessage",
+        "Anchor",
+        "SequenceFlow",
+        "MessageFlow",
+        "DataAssociation"
+      ]
+    },
+    "accessType": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "Access",
+            "Read",
+            "Write",
+            "ReadWrite"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "viewType": {
+      "type": "string",
+      "enum": [
+        "ArchiMateLayered",
+        "ArchiMateApplication",
+        "ArchiMateBusiness",
+        "ArchiMateTechnology",
+        "ArchiMateStrategy",
+        "ArchiMateMotivation",
+        "ArchiMateImplementationMigration",
+        "UmlClass",
+        "UmlObject",
+        "UmlComponent",
+        "UmlCompositeStructure",
+        "UmlDeployment",
+        "UmlPackage",
+        "UmlProfile",
+        "UmlUseCase",
+        "UmlActivity",
+        "UmlStateMachine",
+        "UmlSequence",
+        "UmlCommunication",
+        "UmlInteractionOverview",
+        "UmlTiming",
+        "BpmnProcess",
+        "BpmnCollaboration"
+      ]
+    },
+    "bpmnEventDefinition": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "None",
+            "Message",
+            "Timer",
+            "Error",
+            "Escalation",
+            "Cancel",
+            "Compensation",
+            "Conditional",
+            "Link",
+            "Signal",
+            "Terminate",
+            "Multiple",
+            "ParallelMultiple"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "bpmnLoopCharacteristic": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "None",
+            "StandardLoop",
+            "MultiInstanceParallel",
+            "MultiInstanceSequential"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "elementTag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "modelRoot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "notation"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notation": {
+          "$ref": "#/$defs/modelNotation"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "default": 0
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "modelRootId",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "modelRootId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "parentPackageId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "sortOrder": {
+          "type": "integer",
+          "default": 0
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "packageId",
+        "elementType",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "packageId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "elementType": {
+          "$ref": "#/$defs/elementType"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alias": {
+          "type": "string",
+          "default": ""
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "notes": {
+          "type": "string",
+          "default": ""
+        },
+        "tags": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/elementTag"
+          }
+        },
+        "stereotype": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attributes": {
+          "oneOf": [
+            {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "operations": {
+          "oneOf": [
+            {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnEventDefinition": {
+          "$ref": "#/$defs/bpmnEventDefinition",
+          "default": null
+        },
+        "bpmnIsInterrupting": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnLoopCharacteristic": {
+          "$ref": "#/$defs/bpmnLoopCharacteristic",
+          "default": null
+        },
+        "bpmnIsForCompensation": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnIsAdHoc": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnIsExpanded": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnIsCollection": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnDataState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vendorSupportEndDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "technologyStandardStatus": {
+          "$ref": "#/$defs/technologyStandardStatus",
+          "default": null
+        },
+        "lastReviewedAt": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "sourceElementId",
+        "targetElementId",
+        "relationshipType"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "targetElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "relationshipType": {
+          "$ref": "#/$defs/relationshipType"
+        },
+        "name": {
+          "type": "string",
+          "default": ""
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "accessType": {
+          "$ref": "#/$defs/accessType",
+          "default": null
+        },
+        "influenceModifier": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 20
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isDirected": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sourceMultiplicity": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targetMultiplicity": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sourceRole": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targetRole": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stereotype": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isDefaultFlow": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conditionExpression": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    "viewNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "elementId",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "elementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "parentNodeId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "edgeHandle": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "edgeWaypoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "viewEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "relationshipId",
+        "sourceNodeId",
+        "targetNodeId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "relationshipId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceNodeId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "targetNodeId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceHandle": {
+          "$ref": "#/$defs/edgeHandle",
+          "default": null
+        },
+        "targetHandle": {
+          "$ref": "#/$defs/edgeHandle",
+          "default": null
+        },
+        "waypoints": {
+          "type": "array",
+          "maxItems": 50,
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/edgeWaypoint"
+          }
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "packageId",
+        "name",
+        "viewType",
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "packageId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "viewType": {
+          "$ref": "#/$defs/viewType"
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Draft",
+            "InReview",
+            "Approved",
+            "Deprecated"
+          ],
+          "default": "Draft"
+        },
+        "isLocked": {
+          "type": "boolean",
+          "default": false
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/viewNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/viewEdge"
+          }
+        }
+      }
+    },
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "portfolioCategoryStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "bgColor",
+        "pointColor"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "bgColor": {
+          "$ref": "#/$defs/hexColor"
+        },
+        "pointColor": {
+          "$ref": "#/$defs/hexColor"
+        }
+      }
+    },
+    "portfolioCriterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "dimension",
+        "name",
+        "weight"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "dimension": {
+          "type": "string",
+          "enum": [
+            "Business",
+            "Technical"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000,
+          "default": ""
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sortOrder": {
+          "type": "integer",
+          "default": 0
+        }
+      }
+    },
+    "portfolioConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "businessThreshold",
+        "technicalThreshold",
+        "criteria"
+      ],
+      "properties": {
+        "businessThreshold": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "technicalThreshold": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "invest": {
+          "$ref": "#/$defs/portfolioCategoryStyle"
+        },
+        "migrate": {
+          "$ref": "#/$defs/portfolioCategoryStyle"
+        },
+        "sustain": {
+          "$ref": "#/$defs/portfolioCategoryStyle"
+        },
+        "retire": {
+          "$ref": "#/$defs/portfolioCategoryStyle"
+        },
+        "defaultSizeProperty": {
+          "type": "string",
+          "enum": [
+            "None",
+            "AnnualOperatingCost",
+            "BusinessCriticality"
+          ]
+        },
+        "defaultColorProperty": {
+          "type": "string",
+          "enum": [
+            "AutoRecommendation",
+            "EffectiveRecommendation",
+            "BusinessCriticality",
+            "LifecycleStatus",
+            "OrganizationalUnit",
+            "ApplicationCategory",
+            "Owner"
+          ]
+        },
+        "visibleProperties": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "AnnualOperatingCost",
+              "BusinessCriticality",
+              "LifecycleStatus",
+              "OrganizationalUnit",
+              "ApplicationCategory",
+              "Owner"
+            ]
+          }
+        },
+        "currencyCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "reviewIntervalMonths": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "activePlateauElementId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "criteria": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/portfolioCriterion"
+          }
+        }
+      }
+    },
+    "portfolioCriterionScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "criterionId",
+        "score"
+      ],
+      "properties": {
+        "criterionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      }
+    },
+    "portfolioPlateauStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plateauElementId",
+        "targetStatus"
+      ],
+      "properties": {
+        "plateauElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "targetStatus": {
+          "$ref": "#/$defs/portfolioTargetStatus"
+        }
+      }
+    },
+    "portfolioException": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "rationale"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "linkedElementId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "closedAt": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        }
+      }
+    },
+    "portfolioSuccession": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "successorElementId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "successorElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "scope": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": ""
+        }
+      }
+    },
+    "portfolioAssessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "elementId"
+      ],
+      "properties": {
+        "elementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "scores": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/portfolioCriterionScore"
+          }
+        },
+        "manualRecommendation": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Invest",
+                "Migrate",
+                "Sustain",
+                "Retire"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manualJustification": {
+          "type": "string",
+          "maxLength": 2000,
+          "default": ""
+        },
+        "annualOperatingCost": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "businessCriticality": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "VeryLow",
+                "Low",
+                "Medium",
+                "High",
+                "VeryHigh"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lifecycleStatus": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Planned",
+                "Introduction",
+                "Active",
+                "PhaseOut",
+                "Retired"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "organizationalUnit": {
+          "type": "string",
+          "maxLength": 200,
+          "default": ""
+        },
+        "applicationCategory": {
+          "type": "string",
+          "maxLength": 200,
+          "default": ""
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 200,
+          "default": ""
+        },
+        "endOfLifeDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "actualIntroductionDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "actualRetirementDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "plannedIntroductionStartDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "plannedGoLiveDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "plannedPhaseOutStartDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "plannedRetirementDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "retiredWithoutSuccessor": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false
+        },
+        "lastAssessedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plateauStatuses": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/portfolioPlateauStatus"
+          }
+        },
+        "exceptions": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/portfolioException"
+          }
+        },
+        "successors": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/portfolioSuccession"
+          }
+        }
+      }
+    },
+    "applicationPortfolio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "config",
+        "assessments"
+      ],
+      "properties": {
+        "config": {
+          "$ref": "#/$defs/portfolioConfig"
+        },
+        "assessments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/portfolioAssessment"
+          }
+        }
+      }
+    },
+    "synchronizationPointCriterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "condition"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "condition": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Testable acceptance condition."
+        },
+        "responsible": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Responsible team or person. Exported as resolved team/member name or free text; on import matched against participating teams, then active project members, otherwise stored as free text."
+        },
+        "deliverableElementId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null,
+          "description": "Optional reference to an ArchiMate_Deliverable in elements[]."
+        },
+        "acceptanceNote": {
+          "type": "string",
+          "maxLength": 2000,
+          "default": ""
+        },
+        "isFulfilled": {
+          "type": "boolean",
+          "default": false
+        },
+        "confirmedAt": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "confirmedByDisplayName": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    "synchronizationPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "elementId",
+        "sourcePlateauElementId",
+        "targetPlateauElementId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "elementId": {
+          "$ref": "#/$defs/uuid",
+          "description": "ArchiMate_ImplementationEvent in elements[] (at most one synchronization point per event)."
+        },
+        "sourcePlateauElementId": {
+          "$ref": "#/$defs/uuid",
+          "description": "ArchiMate_Plateau in elements[] (Ausgangsplateau)."
+        },
+        "targetPlateauElementId": {
+          "$ref": "#/$defs/uuid",
+          "description": "ArchiMate_Plateau in elements[] (Zielplateau), different from sourcePlateauElementId."
+        },
+        "targetDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "approver": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Approver. Exported as resolved member display name or free text; on import matched against active project members, otherwise stored as free text."
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/synchronizationPointCriterion"
+          },
+          "default": []
+        }
+      }
+    }
+  }
+}

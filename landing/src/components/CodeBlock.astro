@@ -1,0 +1,30 @@
+---
+interface Props { code: string; label: string }
+const { code, label } = Astro.props;
+---
+<div class="code">
+  <button type="button" class="copy" data-copy={code} aria-label={`${label}: Befehl kopieren`}>Kopieren</button>
+  <pre><code>{code}</code></pre>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('button.copy').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy ?? '');
+        btn.textContent = 'Kopiert';
+        setTimeout(() => (btn.textContent = 'Kopieren'), 1800);
+      } catch {
+        btn.textContent = 'Nicht möglich';
+      }
+    });
+  });
+</script>
+
+<style>
+  .code { display: flex; flex-direction: column; background: var(--bg-inverse); color: var(--text-inverse); border-radius: var(--radius); }
+  pre { margin: 0; padding: 16px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .copy { align-self: flex-end; margin: 8px 8px 0 0; min-height: 32px; padding: 0 10px; background: transparent; color: var(--text-inverse-muted); border: 1px solid #2c333a; border-radius: var(--radius); font: inherit; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: color .15s ease, border-color .15s ease; }
+  .copy:hover, .copy:focus-visible { color: var(--text-inverse); border-color: var(--text-inverse-muted); }
+</style>

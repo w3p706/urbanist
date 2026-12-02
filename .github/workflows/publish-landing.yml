@@ -1,0 +1,94 @@
+name: Publish Landing Page
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'landing/**'
+      - '.github/workflows/publish-landing.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-landing
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'w3p706/urbanist'
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: landing/package-lock.json
+
+      - name: Install dependencies
+        working-directory: landing
+        run: npm ci
+
+      - name: Build landing page
+        working-directory: landing
+        env:
+          TZ: 'Europe/Zurich'
+          ASTRO_TELEMETRY_DISABLED: '1'
+        run: npm run build
+
+      - name: 📂 Sync files
+        id: ftp_deploy_1
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./landing/dist/
+          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}
+          dry-run: false
+          protocol: ftps
+          port: 21
+          timeout: 60000
+
+      - name: Wait before first FTP retry
+        if: steps.ftp_deploy_1.outcome == 'failure'
+        run: sleep 15
+
+      - name: 📂 Retry sync files
+        id: ftp_deploy_2
+        if: steps.ftp_deploy_1.outcome == 'failure'
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./landing/dist/
+          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}
+          dry-run: false
+          protocol: ftps
+          port: 21
+          timeout: 60000
+
+      - name: Wait before final FTP retry
+        if: steps.ftp_deploy_2.outcome == 'failure'
+        run: sleep 30
+
+      - name: 📂 Final sync attempt
+        if: steps.ftp_deploy_2.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./landing/dist/
+          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}
+          dry-run: false
+          protocol: ftps
+          port: 21
+          timeout: 60000

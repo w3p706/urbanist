@@ -1,0 +1,4563 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "sourceSystem": "Urbanist Multi-Notation Demo Generator",
+    "exportedAt": "2026-11-25T20:35:00Z",
+    "description": "Umfassendes Demoprojekt 'NovaGrid – Smart Charging & Kundenportal' mit den 14 wichtigsten Diagrammtypen aus ArchiMate 3.2, BPMN 2.0.2 und UML 2.5.1 inkl. modell- und notationsübergreifender Verknüpfungen."
+  },
+  "modelRoots": [
+    {
+      "id": "d1000000-0000-4000-8000-000000000001",
+      "name": "ArchiMate 3.2 – Unternehmensarchitektur",
+      "notation": "ArchiMate",
+      "sortOrder": 0
+    },
+    {
+      "id": "d1000000-0000-4000-8000-000000000002",
+      "name": "BPMN 2.0.2 – Geschäftsprozesse",
+      "notation": "BPMN",
+      "sortOrder": 1
+    },
+    {
+      "id": "d1000000-0000-4000-8000-000000000003",
+      "name": "UML 2.5.1 – System- & Softwarearchitektur",
+      "notation": "UML",
+      "sortOrder": 2
+    }
+  ],
+  "packages": [
+    {
+      "id": "d2000000-0000-4000-8000-000000000001",
+      "modelRootId": "d1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "01 Motivation & Strategie",
+      "description": "Stakeholder, Treiber, strategische Ziele, Architekturprinzipien und Anforderungen",
+      "sortOrder": 0
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000002",
+      "modelRootId": "d1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "02 Geschäftsarchitektur",
+      "description": "Akteure, Produkte, Geschäftsservices und Geschäftsprozesse der E-Mobilität",
+      "sortOrder": 1
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000003",
+      "modelRootId": "d1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "03 Anwendungsarchitektur",
+      "description": "Fachanwendungen, Schnittstellen, Integrationsbus und Datenobjekte",
+      "sortOrder": 2
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000004",
+      "modelRootId": "d1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "04 Technologie & Infrastruktur",
+      "description": "Cloud-Plattform, Datenbanken, Netzwerke, Gateways und Edge-Geräte",
+      "sortOrder": 3
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000005",
+      "modelRootId": "d1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "05 Implementierung & Migration",
+      "description": "Architektur-Plateaus, Gaps, Arbeitspakete und Liefergegenstände",
+      "sortOrder": 4
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000010",
+      "modelRootId": "d1000000-0000-4000-8000-000000000002",
+      "parentPackageId": null,
+      "name": "Vertragsabschluss (Kollaboration)",
+      "description": "End-to-End Kollaboration zwischen Kunde und NovaGrid mit Pools, Lanes und Nachrichtenflüssen",
+      "sortOrder": 0
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000011",
+      "modelRootId": "d1000000-0000-4000-8000-000000000002",
+      "parentPackageId": null,
+      "name": "Ladeabrechnung (Prozess)",
+      "description": "Automatisierte Prozess-Orchestrierung zur Abrechnung abgeschlossener Ladevorgänge",
+      "sortOrder": 1
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000020",
+      "modelRootId": "d1000000-0000-4000-8000-000000000003",
+      "parentPackageId": null,
+      "name": "01 Anforderungen (Use Cases)",
+      "description": "Akteure und fachliche Anwendungsfälle des Smart-Charging-Portals",
+      "sortOrder": 0
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000021",
+      "modelRootId": "d1000000-0000-4000-8000-000000000003",
+      "parentPackageId": null,
+      "name": "02 Domänenmodell (Klassen)",
+      "description": "Kern-Entitäten, Schnittstellen, Enumerationen und Domänenlogik",
+      "sortOrder": 1
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000022",
+      "modelRootId": "d1000000-0000-4000-8000-000000000003",
+      "parentPackageId": null,
+      "name": "03 Komponentenarchitektur",
+      "description": "Technische Softwarekomponenten, Schnittstellen und ArchiMate-Zuordnung",
+      "sortOrder": 2
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000023",
+      "modelRootId": "d1000000-0000-4000-8000-000000000003",
+      "parentPackageId": null,
+      "name": "04 Verhalten (Sequenz, Zustand, Aktivität)",
+      "description": "Laufzeit-Interaktionen, Zustandsautomat und Laststeuerungs-Ablauf",
+      "sortOrder": 3
+    },
+    {
+      "id": "d2000000-0000-4000-8000-000000000024",
+      "modelRootId": "d1000000-0000-4000-8000-000000000003",
+      "parentPackageId": null,
+      "name": "05 Betrieb & Deployment",
+      "description": "Cloud-Laufzeitknoten, Container-Artefakte und Kommunikationspfade",
+      "sortOrder": 4
+    }
+  ],
+  "elements": [
+    {
+      "id": "d3000000-0000-4000-8000-000000000001",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Stakeholder",
+      "title": "Vorstand NovaGrid",
+      "alias": "EXEC",
+      "description": "Strategische Steuerung des Wachstumsfelds E-Mobilität.",
+      "tags": [
+        {
+          "key": "org",
+          "value": "Geschäftsleitung"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000002",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Stakeholder",
+      "title": "E-Auto-Kunden",
+      "alias": "CUST",
+      "description": "Privat- und Flottenkunden mit eigener Wallbox.",
+      "tags": [
+        {
+          "key": "segment",
+          "value": "B2C & B2B"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000003",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Driver",
+      "title": "Wachstum E-Mobilität",
+      "description": "Stark steigende Anzahl privater und gewerblicher Ladepunkte."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000004",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Driver",
+      "title": "Regulatorik §14a EnWG",
+      "description": "Gesetzliche Vorgabe zur netzdienlichen Steuerbarkeit von Wallboxen.",
+      "tags": [
+        {
+          "key": "compliance",
+          "value": "§14a EnWG"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000005",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Goal",
+      "title": "Marktführerschaft Smart Charging",
+      "alias": "GOAL-01",
+      "description": "Führende digitale Plattform für dynamisches, netzdienliches Laden."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000006",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Outcome",
+      "title": "+40% digitale Abschlüsse",
+      "alias": "KPI-01",
+      "description": "Steigerung der Online-Abschlussquote innerhalb von 12 Monaten.",
+      "notes": "### Messkriterium\n- Baseline 2025: 18 % digital\n- Ziel 2026: > 58 % digital ohne Medienbruch"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000007",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Principle",
+      "title": "API-First & Cloud-Native",
+      "alias": "PRIN-01",
+      "description": "Alle Fachdomänen stellen standardisierte REST/Event-APIs bereit."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000008",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Requirement",
+      "title": "Echtzeit-Verbrauchstransparenz",
+      "alias": "REQ-01",
+      "description": "Ladevorgänge, kWh und dynamische Kosten in Echtzeit im Portal sichtbar."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000009",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_Requirement",
+      "title": "OCPP 2.0.1 & §14a-Steuerung",
+      "alias": "REQ-02",
+      "description": "Sichere Fernsteuerung von Wallboxen über OCPP 2.0.1 (TLS)."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000010",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_BusinessActor",
+      "title": "E-Mobilitäts-Kunde",
+      "alias": "KUNDE",
+      "description": "Endkunde, der Smart-Charging-Tarife bucht und nutzt."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000011",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_BusinessRole",
+      "title": "Vertrags- & Kundenservice",
+      "alias": "CS",
+      "description": "Verantwortlich für Tarifberatung, Bonitätsprüfung und Kundenbetreuung."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000012",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_Product",
+      "title": "Smart-Charging-Tarif",
+      "alias": "PROD-EV",
+      "description": "Dynamischer Börsenstromtarif inkl. Wallbox-Steuerung und App.",
+      "tags": [
+        {
+          "key": "category",
+          "value": "E-Mobility"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000013",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_BusinessService",
+      "title": "Digitaler Vertrags- & Ladeservice",
+      "alias": "BS-01",
+      "description": "Kundenorientierter Self-Service für Vertrag, Laden und Rechnungen."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000014",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_BusinessProcess",
+      "title": "Ladevertrag abschließen",
+      "alias": "BP-01",
+      "description": "Geschäftsprozess von der Tarifauswahl bis zur Wallbox-Aktivierung."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000015",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_BusinessProcess",
+      "title": "Ladevorgang abrechnen",
+      "alias": "BP-02",
+      "description": "Bewertung von Zählerdaten mit dynamischen Preisen und Fakturierung."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000016",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_BusinessObject",
+      "title": "Ladevertrag",
+      "alias": "BO-01",
+      "description": "Rechtlich verbindlicher Energieliefer- und Steuerungsvertrag."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000017",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "NovaGrid Kundenportal",
+      "alias": "PORTAL",
+      "description": "Web- und Mobile-Self-Service für Verträge, Live-Ladedaten und Rechnungen.",
+      "notes": "### Architektur-Notiz\n- Frontend: Vue 3 / TypeScript\n- Auth: OIDC (Keycloak)\n- SLA: 99,9 %",
+      "tags": [
+        {
+          "key": "domain",
+          "value": "Customer"
+        },
+        {
+          "key": "criticality",
+          "value": "Hoch"
+        },
+        {
+          "key": "lifecycle",
+          "value": "Aktiv"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000018",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "ChargePoint Management (CPMS)",
+      "alias": "CPMS",
+      "description": "Steuerung, Autorisierung und Telemetrie aller angeschlossenen Wallboxen.",
+      "tags": [
+        {
+          "key": "domain",
+          "value": "E-Mobility"
+        },
+        {
+          "key": "criticality",
+          "value": "Sehr hoch"
+        },
+        {
+          "key": "protocol",
+          "value": "OCPP 2.0.1"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000019",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "Billing & Vertragssystem",
+      "alias": "BILLING",
+      "description": "Vertragsverwaltung, dynamische Tarifierung und monatliche Fakturierung.",
+      "tags": [
+        {
+          "key": "domain",
+          "value": "Finance"
+        },
+        {
+          "key": "criticality",
+          "value": "Hoch"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000020",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "CRM-System",
+      "alias": "CRM",
+      "description": "Zentrale Stammdatenhaltung für Privat- und Flottenkunden.",
+      "tags": [
+        {
+          "key": "domain",
+          "value": "Sales"
+        },
+        {
+          "key": "vendor",
+          "value": "Salesforce"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000021",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "Zahlungsdienstleister (PSP)",
+      "alias": "PSP",
+      "description": "Externer Payment-Provider für SEPA-Lastschrift und Kreditkarten.",
+      "tags": [
+        {
+          "key": "external",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000022",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_ApplicationInterface",
+      "title": "Kunden- & Lade-API",
+      "alias": "API-GW",
+      "description": "Öffentliche REST/GraphQL-Schnittstelle (OpenAPI 3.1) für Portal und App.",
+      "tags": [
+        {
+          "key": "protocol",
+          "value": "REST/JSON"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000023",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_ApplicationService",
+      "title": "Event-Streaming Service",
+      "alias": "EVT-SVC",
+      "description": "Asynchrone Verteilung von Lade-, Zähler- und Vertragsevents."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000024",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_DataObject",
+      "title": "Vertrags- & Tarifdaten",
+      "alias": "DO-VTR",
+      "description": "Stammdaten zu aktiven Ladeverträgen, Zählpunkten und Konditionen.",
+      "tags": [
+        {
+          "key": "classification",
+          "value": "Vertraulich"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000025",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "elementType": "ArchiMate_DataObject",
+      "title": "Ladevorgang- & Zählerdaten",
+      "alias": "DO-CHG",
+      "description": "Signierte Eichrechts-Zählerwerte (kWh, Zeitstempel, Tarifslot).",
+      "tags": [
+        {
+          "key": "classification",
+          "value": "Eichrecht-relevant"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000026",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_Node",
+      "title": "Kubernetes Cloud-Cluster",
+      "alias": "EKS-PROD",
+      "description": "Managed Kubernetes-Cluster (eu-central-1) für alle Plattform-Services.",
+      "tags": [
+        {
+          "key": "cloud",
+          "value": "AWS"
+        },
+        {
+          "key": "region",
+          "value": "eu-central-1"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000027",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_SystemSoftware",
+      "title": "PostgreSQL 16 Cluster",
+      "alias": "PG16",
+      "description": "Hochverfügbarer relationaler Datenbankcluster (Multi-AZ).",
+      "tags": [
+        {
+          "key": "ha",
+          "value": "Multi-AZ"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000028",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_SystemSoftware",
+      "title": "Apache Kafka Broker",
+      "alias": "KAFKA",
+      "description": "Fehlertoleranter Event-Broker für Telemetrie- und Abrechnungsereignisse."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000029",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_Device",
+      "title": "API-Gateway & WAF",
+      "alias": "WAF",
+      "description": "Zentrale TLS-Terminierung, Rate-Limiting und DDoS-Schutz."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000030",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_TechnologyInterface",
+      "title": "OCPP 2.0.1 WebSocket Gateway",
+      "alias": "OCPP-GW",
+      "description": "Bidirektionale WSS/mTLS-Schnittstelle für Wallbox-Kommunikation."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000031",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_TechnologyService",
+      "title": "Container & API Hosting Service",
+      "alias": "HOST-SVC",
+      "description": "Bereitstellung skalierbarer Container-Workloads inkl. Observability."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000032",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_CommunicationNetwork",
+      "title": "TLS 1.3 / VPN Backbone",
+      "alias": "NET-TLS",
+      "description": "Verschlüsseltes Transportnetz zwischen Cloud, Edge und Partnern."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000033",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_Equipment",
+      "title": "Smart Wallbox (22 kW)",
+      "alias": "WB-22",
+      "description": "Physische Ladeeinrichtung beim Kunden mit integriertem Smart-Meter."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000034",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "elementType": "ArchiMate_Artifact",
+      "title": "charging-core:3.2.0 (OCI)",
+      "alias": "IMG-CORE",
+      "description": "Signiertes Container-Image des Charging Core Service."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000035",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "elementType": "ArchiMate_Plateau",
+      "title": "Plateau 2025: Legacy-Portal",
+      "alias": "IST-2025",
+      "description": "Statische Tarifanzeige, manuelle Vertragsanlage, keine Wallbox-Steuerung."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000036",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "elementType": "ArchiMate_Gap",
+      "title": "Gap: Echtzeit-OCPP & Self-Service",
+      "alias": "GAP-01",
+      "description": "Fehlende OCPP-2.0.1-Integration und fehlende digitale Vertragsstrecke."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000037",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "elementType": "ArchiMate_Plateau",
+      "title": "Plateau 2026: Smart-Charging-Plattform",
+      "alias": "ZIEL-2026",
+      "description": "Vollständig digitale Vertragsstrecke inkl. dynamischer §14a-Steuerung."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000038",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "elementType": "ArchiMate_WorkPackage",
+      "title": "WP1: CPMS & OCPP-Gateway",
+      "alias": "WP-01",
+      "description": "Aufbau Cloud-Plattform, Kafka Event-Bus und OCPP-2.0.1-Anbindung.",
+      "tags": [
+        {
+          "key": "timeline",
+          "value": "Q1–Q2 2026"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000039",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "elementType": "ArchiMate_WorkPackage",
+      "title": "WP2: Kundenportal & Billing-Launch",
+      "alias": "WP-02",
+      "description": "Go-Live Self-Service-Portal, dynamische Tarifierung und PSP-Integration.",
+      "tags": [
+        {
+          "key": "timeline",
+          "value": "Q3–Q4 2026"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000040",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "elementType": "ArchiMate_Deliverable",
+      "title": "OCPP-Gateway & API v2",
+      "alias": "DEL-01",
+      "description": "Abgenommene Schnittstellenspezifikation und produktives OCPP-Gateway."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000041",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "elementType": "ArchiMate_Deliverable",
+      "title": "Smart-Charging Go-Live",
+      "alias": "DEL-02",
+      "description": "Produktive Plattform inkl. §14a-Nachweis und Betriebshandbuch."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000042",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_Pool",
+      "title": "Kunde",
+      "description": "Externer Antragsteller (Black-Box Pool).",
+      "bpmnIsExpanded": false
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000043",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_Pool",
+      "title": "NovaGrid Energie",
+      "description": "Interner White-Box Pool für Vertragsabschluss und Aktivierung.",
+      "bpmnIsExpanded": true
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000044",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_Lane",
+      "title": "Kundenservice & Vertrieb",
+      "description": "Vertragsprüfung, Bonität und Rückmeldung an den Kunden."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000045",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_Lane",
+      "title": "Plattform & Abrechnung",
+      "description": "Automatisierte Anlage im Billing-System und Wallbox-Freischaltung."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000046",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_StartEvent",
+      "title": "Antrag eingegangen",
+      "bpmnEventDefinition": "Message"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000047",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_UserTask",
+      "title": "Bonität & Tarif prüfen",
+      "description": "Prüfung der Kundendaten, Zählernummer und Bonität."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000048",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_BoundaryEvent",
+      "title": "SLA 4h",
+      "bpmnEventDefinition": "Timer",
+      "bpmnIsInterrupting": false
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000049",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_ExclusiveGateway",
+      "title": "Freigegeben?"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000050",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_EndEvent",
+      "title": "Ablehnung gesendet",
+      "bpmnEventDefinition": "Message"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000051",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_ServiceTask",
+      "title": "Vertrag & Wallbox aktivieren",
+      "description": "Legt Vertrag im Billing-System an und schaltet die Wallbox im CPMS frei.",
+      "bpmnLoopCharacteristic": "None"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000052",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_SendTask",
+      "title": "Bestätigung senden",
+      "description": "Versendet Vertragsunterlagen und Portal-Zugangsdaten."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000053",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_EndEvent",
+      "title": "Vertrag aktiv",
+      "bpmnEventDefinition": "None"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000054",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "elementType": "BPMN_DataObject",
+      "title": "Ladevertrag",
+      "bpmnDataState": "aktiviert",
+      "bpmnIsCollection": false
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000055",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_StartEvent",
+      "title": "Ladevorgang beendet",
+      "bpmnEventDefinition": "Signal"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000056",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_ServiceTask",
+      "title": "Zählerdaten validieren",
+      "description": "Prüft Eichrechts-Signatur und Plausibilität der kWh-Werte."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000057",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_ParallelGateway",
+      "title": "Parallel"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000058",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_BusinessRuleTask",
+      "title": "Dynamischen Tarif berechnen",
+      "description": "Ordnet 15-Minuten-Lastgänge den aktuellen Börsenstrompreisen zu."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000059",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_ServiceTask",
+      "title": "CO2-Ersparnis ermitteln",
+      "description": "Berechnet Grünstromanteil und eingesparte CO2-Emissionen für das Portal."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000060",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_ParallelGateway",
+      "title": "Zusammenführen"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000061",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_ServiceTask",
+      "title": "Rechnung erzeugen & buchen",
+      "description": "Erstellt Abrechnungsposition und verbucht sie im Billing-System."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000062",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_DataStore",
+      "title": "Abrechnungs-DB",
+      "bpmnDataState": "verbucht"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000063",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_EndEvent",
+      "title": "Abgerechnet",
+      "bpmnEventDefinition": "None"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000064",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "elementType": "BPMN_TextAnnotation",
+      "title": "Monatliche Sammelrechnung gem. §40 EnWG"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000065",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_Actor",
+      "title": "E-Auto-Fahrer",
+      "description": "Privatkunde mit eigenem Elektrofahrzeug und Wallbox."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000066",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_Actor",
+      "title": "Flottenmanager",
+      "description": "Gewerbekunde zur Verwaltung mehrerer Fahrzeuge und Ladepunkte."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000067",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_Actor",
+      "title": "Zahlungsdienstleister",
+      "description": "Externes System zur Autorisierung von Zahlungsmitteln."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000068",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_UseCase",
+      "title": "Ladevertrag abschließen",
+      "alias": "UC-01",
+      "description": "Tarif konfigurieren, Zählernummer angeben und verbindlich bestellen."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000069",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_UseCase",
+      "title": "Zahlungsmittel verifizieren",
+      "alias": "UC-02",
+      "description": "SEPA-Mandat oder Kreditkarte über PSP validieren."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000070",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_UseCase",
+      "title": "Ladevorgang starten & überwachen",
+      "alias": "UC-03",
+      "description": "Ladevorgang per App starten und Live-Leistung (kW) einsehen.",
+      "attributes": [
+        "ep: Zeitplan-Optimierung"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000071",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_UseCase",
+      "title": "Ladezeitplan optimieren",
+      "alias": "UC-04",
+      "description": "Optionales automatisches Laden in den günstigsten Börsenstrom-Stunden."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000072",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "elementType": "UML_UseCase",
+      "title": "Rechnungen herunterladen",
+      "alias": "UC-05",
+      "description": "Monatliche PDF-Rechnungen und Einzelverbindungsnachweise abrufen."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000073",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_AbstractClass",
+      "title": "AbstractEntity",
+      "stereotype": "«abstract»",
+      "description": "Abstrakte Basisklasse mit technischer UUID und Audit-Zeitstempel.",
+      "attributes": [
+        "# id: UUID",
+        "# createdAt: Instant"
+      ],
+      "operations": [
+        "+ getId(): UUID"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000074",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_Class",
+      "title": "ChargingContract",
+      "alias": "CONTRACT",
+      "stereotype": "«aggregateRoot»",
+      "description": "Ladevertrag eines Kunden mit Tarifbindung.",
+      "attributes": [
+        "- contractNumber: String",
+        "- customerId: UUID",
+        "- validFrom: LocalDate",
+        "- active: Boolean"
+      ],
+      "operations": [
+        "+ activate(): void",
+        "+ addWallbox(wb: Wallbox): void",
+        "+ terminate(date: LocalDate): void"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000075",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_Class",
+      "title": "Wallbox",
+      "alias": "WB",
+      "stereotype": "«entity»",
+      "description": "Registrierte Ladeeinrichtung mit OCPP-Kennung.",
+      "attributes": [
+        "- ocppIdentity: String",
+        "- maxPowerKw: Decimal",
+        "- online: Boolean"
+      ],
+      "operations": [
+        "+ startSession(token: String): ChargingSession",
+        "+ setPowerLimit(kw: Decimal): void"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000076",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_Class",
+      "title": "ChargingSession",
+      "alias": "SESS",
+      "stereotype": "«entity»",
+      "description": "Einzelner Ladevorgang inkl. bezogener Energie und Kosten.",
+      "attributes": [
+        "- startedAt: Instant",
+        "- energyKwh: Decimal",
+        "- status: SessionStatus",
+        "- totalCost: Money"
+      ],
+      "operations": [
+        "+ complete(meterStop: Decimal): void",
+        "+ abort(reason: String): void"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000077",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_Enumeration",
+      "title": "SessionStatus",
+      "stereotype": "«enumeration»",
+      "description": "Zustands-Enumeration eines Ladevorgangs.",
+      "attributes": [
+        "AUTHORIZING",
+        "CHARGING",
+        "COMPLETED",
+        "ABORTED"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000078",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_Interface",
+      "title": "ITariffCalculator",
+      "stereotype": "«interface»",
+      "description": "Strategie-Schnittstelle zur Berechnung von Ladekosten.",
+      "operations": [
+        "+ calculateCost(session: ChargingSession): Money"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000079",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_Class",
+      "title": "DynamicTariffCalculator",
+      "stereotype": "«service»",
+      "description": "Berechnet Ladekosten auf Basis von EPEX-Spot-Viertelstundenpreisen.",
+      "attributes": [
+        "- gridFeeCents: Decimal",
+        "- vatRate: Decimal"
+      ],
+      "operations": [
+        "+ calculateCost(session: ChargingSession): Money"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000080",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "elementType": "UML_Note",
+      "title": "Geschäftsregel: §14a EnWG",
+      "stereotype": "«note»",
+      "description": "Jeder aktive Vertrag besitzt mindestens eine Wallbox (1..*). Maximalleistung darf bei Netzengpass auf 4,2 kW gedrosselt werden."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000081",
+      "packageId": "d2000000-0000-4000-8000-000000000022",
+      "elementType": "UML_Component",
+      "title": "Web-Portal (Vue 3)",
+      "alias": "WEB",
+      "stereotype": "«component»",
+      "description": "SPA-Frontend für Endkunden und Flottenmanager.",
+      "tags": [
+        {
+          "key": "stack",
+          "value": "Vue 3 + TypeScript"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000082",
+      "packageId": "d2000000-0000-4000-8000-000000000022",
+      "elementType": "UML_Component",
+      "title": "Charging Core Service",
+      "alias": "CORE",
+      "stereotype": "«component»",
+      "description": "Zentraler Backend-Microservice für Verträge, Ladevorgänge und Tarife.",
+      "tags": [
+        {
+          "key": "runtime",
+          "value": ".NET 10"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000083",
+      "packageId": "d2000000-0000-4000-8000-000000000022",
+      "elementType": "UML_Component",
+      "title": "OCPP Telemetry Service",
+      "alias": "OCPP-SVC",
+      "stereotype": "«component»",
+      "description": "Verwaltet persistente OCPP-2.0.1-WebSockets und Steuerbefehle."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000084",
+      "packageId": "d2000000-0000-4000-8000-000000000022",
+      "elementType": "UML_Component",
+      "title": "Billing Adapter",
+      "alias": "BILL-ADP",
+      "stereotype": "«component»",
+      "description": "Synchronisiert Abrechnungsdaten mit dem Billing- & ERP-System."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000085",
+      "packageId": "d2000000-0000-4000-8000-000000000022",
+      "elementType": "UML_Interface",
+      "title": "IChargingApi",
+      "stereotype": "«interface»",
+      "description": "Öffentliche REST-API für Ladevorgänge und Verträge.",
+      "operations": [
+        "+ POST /sessions/start",
+        "+ GET /sessions/{id}"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000086",
+      "packageId": "d2000000-0000-4000-8000-000000000022",
+      "elementType": "UML_Interface",
+      "title": "IBillingGateway",
+      "stereotype": "«interface»",
+      "description": "Interne Schnittstelle zur Buchung abgerechneter Ladevorgänge.",
+      "operations": [
+        "+ postInvoiceItem(dto): Ack"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000087",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Lifeline",
+      "title": "app: MobileApp",
+      "description": "Kunden-App auf dem Smartphone."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000088",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Lifeline",
+      "title": "core: ChargingCore",
+      "description": "Charging Core Microservice."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000089",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Lifeline",
+      "title": "gw: OcppGateway",
+      "description": "OCPP 2.0.1 WebSocket Gateway."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000090",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Lifeline",
+      "title": "wb: Wallbox",
+      "description": "Physische Wallbox beim Kunden."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000091",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_CombinedFragment",
+      "title": "Autorisierungsprüfung",
+      "stereotype": "alt",
+      "description": "Verzweigung nach Vertrags- und Kontoprüfung.",
+      "attributes": [
+        "[Vertrag aktiv] -> RemoteStart senden",
+        "[Gesperrt] -> 403 Forbidden zurückgeben"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000092",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_InitialPseudostate",
+      "title": "Start"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000093",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_State",
+      "title": "Autorisierung",
+      "description": "Vertrag, RFID/App-Token und Wallbox-Status werden geprüft.",
+      "operations": [
+        "entry / tokenPrüfen()",
+        "do / vertragValidieren()"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000094",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_ChoicePseudostate",
+      "title": "Gültig?"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000095",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_State",
+      "title": "Lädt",
+      "description": "Aktiver Energiefluss zur Batterie mit laufender Telemetrie.",
+      "operations": [
+        "entry / schützSchließen()",
+        "do / kWhErfassen()",
+        "exit / schützÖffnen()"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000096",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_State",
+      "title": "Abgeschlossen",
+      "description": "Ladevorgang regulär beendet; Zählerstand signiert.",
+      "operations": [
+        "entry / abrechnungAuslösen()"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000097",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_State",
+      "title": "Abgebrochen",
+      "description": "Autorisierung fehlgeschlagen oder technischer Abbruch.",
+      "operations": [
+        "entry / fehlerProtokollieren()"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000098",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_FinalState",
+      "title": "Ende"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000099",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_InitialNode",
+      "title": "Start"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000100",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Action",
+      "title": "Netzauslastung & Strompreis abrufen",
+      "description": "Liest §14a-Netzsignal und EPEX-Spot-Preise ein."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000101",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_ObjectNode",
+      "title": "Ladeprofil [JSON]",
+      "description": "Berechneter Ziel-Leistungsverlauf in 15-Minuten-Intervallen."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000102",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_ForkJoinNode",
+      "title": "Parallel ausführen"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000103",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Action",
+      "title": "Ladeleistung steuern (§14a)",
+      "description": "Sendet SetChargingProfile über OCPP 2.0.1 an die Wallbox."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000104",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Action",
+      "title": "Kunden-App benachrichtigen",
+      "description": "Push-Mitteilung über aktives Smart-Charging-Profil."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000105",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_ForkJoinNode",
+      "title": "Synchronisieren"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000106",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_DecisionMergeNode",
+      "title": "Engpass behoben?"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000107",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_Action",
+      "title": "Volllast freigeben",
+      "description": "Hebt Leistungsbegrenzung auf (max. 22 kW)."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000108",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "elementType": "UML_ActivityFinalNode",
+      "title": "Ende"
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000109",
+      "packageId": "d2000000-0000-4000-8000-000000000024",
+      "elementType": "UML_Node",
+      "title": "AWS EKS Cluster (eu-central-1)",
+      "alias": "EKS",
+      "description": "Produktiver Kubernetes-Cluster (3 Availability Zones).",
+      "tags": [
+        {
+          "key": "env",
+          "value": "Production"
+        }
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000110",
+      "packageId": "d2000000-0000-4000-8000-000000000024",
+      "elementType": "UML_ExecutionEnvironment",
+      "title": "Managed PostgreSQL 16",
+      "alias": "RDS-PG",
+      "description": "Verschlüsselte Multi-AZ Datenbankinstanz."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000111",
+      "packageId": "d2000000-0000-4000-8000-000000000024",
+      "elementType": "UML_Device",
+      "title": "Wallbox Edge Controller",
+      "alias": "EDGE",
+      "description": "Eingebettete Linux-Steuerung in der Kunden-Wallbox."
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000112",
+      "packageId": "d2000000-0000-4000-8000-000000000024",
+      "elementType": "UML_Artifact",
+      "title": "charging-core:3.2.0",
+      "description": "OCI Container-Image des Charging Core Service.",
+      "attributes": [
+        "runtime = .NET 10",
+        "replicas = 4",
+        "port = 8080"
+      ]
+    },
+    {
+      "id": "d3000000-0000-4000-8000-000000000113",
+      "packageId": "d2000000-0000-4000-8000-000000000024",
+      "elementType": "UML_Artifact",
+      "title": "ocpp-gateway:1.8.0",
+      "description": "OCI Container-Image des OCPP-2.0.1-Gateways.",
+      "attributes": [
+        "protocol = WSS/mTLS",
+        "replicas = 3",
+        "port = 8443"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "d4000000-0000-4000-8000-000000000001",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000001",
+      "targetElementId": "d3000000-0000-4000-8000-000000000003",
+      "relationshipType": "Association",
+      "name": "treibt voran"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000002",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000001",
+      "targetElementId": "d3000000-0000-4000-8000-000000000004",
+      "relationshipType": "Association",
+      "name": "verantwortet"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000003",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000002",
+      "targetElementId": "d3000000-0000-4000-8000-000000000003",
+      "relationshipType": "Association",
+      "name": "erwartet"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000004",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000003",
+      "targetElementId": "d3000000-0000-4000-8000-000000000005",
+      "relationshipType": "Influence",
+      "name": "fördert",
+      "influenceModifier": "++"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000005",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000004",
+      "targetElementId": "d3000000-0000-4000-8000-000000000005",
+      "relationshipType": "Influence",
+      "name": "beeinflusst",
+      "influenceModifier": "+"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000006",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000006",
+      "targetElementId": "d3000000-0000-4000-8000-000000000005",
+      "relationshipType": "Realization",
+      "name": "konkretisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000007",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000007",
+      "targetElementId": "d3000000-0000-4000-8000-000000000005",
+      "relationshipType": "Influence",
+      "name": "unterstützt",
+      "influenceModifier": "+"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000008",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000008",
+      "targetElementId": "d3000000-0000-4000-8000-000000000006",
+      "relationshipType": "Realization",
+      "name": "ermöglicht"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000009",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000009",
+      "targetElementId": "d3000000-0000-4000-8000-000000000005",
+      "relationshipType": "Realization",
+      "name": "erfüllt"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000010",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000017",
+      "targetElementId": "d3000000-0000-4000-8000-000000000008",
+      "relationshipType": "Realization",
+      "name": "realisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000011",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000018",
+      "targetElementId": "d3000000-0000-4000-8000-000000000009",
+      "relationshipType": "Realization",
+      "name": "realisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000012",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000010",
+      "targetElementId": "d3000000-0000-4000-8000-000000000012",
+      "relationshipType": "Association",
+      "name": "bucht"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000013",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000012",
+      "targetElementId": "d3000000-0000-4000-8000-000000000013",
+      "relationshipType": "Aggregation",
+      "name": "umfasst"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000014",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000013",
+      "targetElementId": "d3000000-0000-4000-8000-000000000010",
+      "relationshipType": "Serving",
+      "name": "bedient"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000015",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000011",
+      "targetElementId": "d3000000-0000-4000-8000-000000000014",
+      "relationshipType": "Assignment",
+      "name": "führt durch"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000016",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000014",
+      "targetElementId": "d3000000-0000-4000-8000-000000000013",
+      "relationshipType": "Realization",
+      "name": "realisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000017",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000015",
+      "targetElementId": "d3000000-0000-4000-8000-000000000013",
+      "relationshipType": "Realization",
+      "name": "realisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000018",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000014",
+      "targetElementId": "d3000000-0000-4000-8000-000000000015",
+      "relationshipType": "Triggering",
+      "name": "ermöglicht"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000019",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000014",
+      "targetElementId": "d3000000-0000-4000-8000-000000000016",
+      "relationshipType": "Access",
+      "name": "erstellt",
+      "accessType": "Write"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000020",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000017",
+      "targetElementId": "d3000000-0000-4000-8000-000000000014",
+      "relationshipType": "Serving",
+      "name": "unterstützt"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000021",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000019",
+      "targetElementId": "d3000000-0000-4000-8000-000000000015",
+      "relationshipType": "Serving",
+      "name": "automatisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000022",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000022",
+      "targetElementId": "d3000000-0000-4000-8000-000000000017",
+      "relationshipType": "Serving",
+      "name": "API-Zugriff"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000023",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000018",
+      "targetElementId": "d3000000-0000-4000-8000-000000000022",
+      "relationshipType": "Composition",
+      "name": "stellt bereit"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000024",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000017",
+      "targetElementId": "d3000000-0000-4000-8000-000000000019",
+      "relationshipType": "Flow",
+      "name": "Vertragsantrag"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000025",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000018",
+      "targetElementId": "d3000000-0000-4000-8000-000000000019",
+      "relationshipType": "Flow",
+      "name": "Ladevorgänge (kWh)"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000026",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000019",
+      "targetElementId": "d3000000-0000-4000-8000-000000000024",
+      "relationshipType": "Access",
+      "name": "verwaltet",
+      "accessType": "ReadWrite"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000027",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000018",
+      "targetElementId": "d3000000-0000-4000-8000-000000000025",
+      "relationshipType": "Access",
+      "name": "speichert",
+      "accessType": "Write"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000028",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000019",
+      "targetElementId": "d3000000-0000-4000-8000-000000000025",
+      "relationshipType": "Access",
+      "name": "liest",
+      "accessType": "Read"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000029",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000020",
+      "targetElementId": "d3000000-0000-4000-8000-000000000019",
+      "relationshipType": "Flow",
+      "name": "Kundenstammdaten"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000030",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000021",
+      "targetElementId": "d3000000-0000-4000-8000-000000000019",
+      "relationshipType": "Serving",
+      "name": "Zahlungsabwicklung"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000031",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000023",
+      "targetElementId": "d3000000-0000-4000-8000-000000000017",
+      "relationshipType": "Serving",
+      "name": "Live-Updates"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000032",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000023",
+      "targetElementId": "d3000000-0000-4000-8000-000000000019",
+      "relationshipType": "Serving",
+      "name": "Event-Zustellung"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000033",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000018",
+      "targetElementId": "d3000000-0000-4000-8000-000000000023",
+      "relationshipType": "Realization",
+      "name": "publiziert Events"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000034",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000024",
+      "targetElementId": "d3000000-0000-4000-8000-000000000016",
+      "relationshipType": "Realization",
+      "name": "realisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000035",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000026",
+      "targetElementId": "d3000000-0000-4000-8000-000000000031",
+      "relationshipType": "Realization",
+      "name": "stellt bereit"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000036",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000031",
+      "targetElementId": "d3000000-0000-4000-8000-000000000017",
+      "relationshipType": "Serving",
+      "name": "betreibt"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000037",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000031",
+      "targetElementId": "d3000000-0000-4000-8000-000000000018",
+      "relationshipType": "Serving",
+      "name": "betreibt"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000038",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000031",
+      "targetElementId": "d3000000-0000-4000-8000-000000000019",
+      "relationshipType": "Serving",
+      "name": "betreibt"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000039",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000026",
+      "targetElementId": "d3000000-0000-4000-8000-000000000027",
+      "relationshipType": "Composition",
+      "name": "enthält"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000040",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000026",
+      "targetElementId": "d3000000-0000-4000-8000-000000000028",
+      "relationshipType": "Composition",
+      "name": "enthält"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000041",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000027",
+      "targetElementId": "d3000000-0000-4000-8000-000000000024",
+      "relationshipType": "Access",
+      "name": "persistiert",
+      "accessType": "ReadWrite"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000042",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000028",
+      "targetElementId": "d3000000-0000-4000-8000-000000000023",
+      "relationshipType": "Realization",
+      "name": "realisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000043",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000029",
+      "targetElementId": "d3000000-0000-4000-8000-000000000026",
+      "relationshipType": "Serving",
+      "name": "schützt & routet"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000044",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000030",
+      "targetElementId": "d3000000-0000-4000-8000-000000000018",
+      "relationshipType": "Serving",
+      "name": "Telemetrie & Steuerung"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000045",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000026",
+      "targetElementId": "d3000000-0000-4000-8000-000000000030",
+      "relationshipType": "Composition",
+      "name": "exponiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000046",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000033",
+      "targetElementId": "d3000000-0000-4000-8000-000000000030",
+      "relationshipType": "Flow",
+      "name": "OCPP 2.0.1"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000047",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000032",
+      "targetElementId": "d3000000-0000-4000-8000-000000000029",
+      "relationshipType": "Serving",
+      "name": "TLS-Verbindung"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000048",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000032",
+      "targetElementId": "d3000000-0000-4000-8000-000000000033",
+      "relationshipType": "Serving",
+      "name": "Mobilfunk / VPN"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000049",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000026",
+      "targetElementId": "d3000000-0000-4000-8000-000000000034",
+      "relationshipType": "Assignment",
+      "name": "führt aus"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000050",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000035",
+      "targetElementId": "d3000000-0000-4000-8000-000000000037",
+      "relationshipType": "Triggering",
+      "name": "Transformation"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000051",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000035",
+      "targetElementId": "d3000000-0000-4000-8000-000000000036",
+      "relationshipType": "Association",
+      "name": "weist auf"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000052",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000037",
+      "targetElementId": "d3000000-0000-4000-8000-000000000036",
+      "relationshipType": "Association",
+      "name": "schließt"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000053",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000038",
+      "targetElementId": "d3000000-0000-4000-8000-000000000039",
+      "relationshipType": "Triggering",
+      "name": "Voraussetzung"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000054",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000038",
+      "targetElementId": "d3000000-0000-4000-8000-000000000040",
+      "relationshipType": "Realization",
+      "name": "liefert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000055",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000039",
+      "targetElementId": "d3000000-0000-4000-8000-000000000041",
+      "relationshipType": "Realization",
+      "name": "liefert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000056",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000040",
+      "targetElementId": "d3000000-0000-4000-8000-000000000037",
+      "relationshipType": "Realization",
+      "name": "ermöglicht"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000057",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000041",
+      "targetElementId": "d3000000-0000-4000-8000-000000000037",
+      "relationshipType": "Realization",
+      "name": "realisiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000058",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000037",
+      "targetElementId": "d3000000-0000-4000-8000-000000000017",
+      "relationshipType": "Aggregation",
+      "name": "umfasst"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000059",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000037",
+      "targetElementId": "d3000000-0000-4000-8000-000000000018",
+      "relationshipType": "Aggregation",
+      "name": "umfasst"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000060",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000082",
+      "targetElementId": "d3000000-0000-4000-8000-000000000018",
+      "relationshipType": "Realization",
+      "name": "realisiert (UML -> ArchiMate)"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000061",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000081",
+      "targetElementId": "d3000000-0000-4000-8000-000000000017",
+      "relationshipType": "Realization",
+      "name": "realisiert (UML -> ArchiMate)"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000062",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000019",
+      "targetElementId": "d3000000-0000-4000-8000-000000000051",
+      "relationshipType": "Serving",
+      "name": "führt aus (ArchiMate -> BPMN)"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000063",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000043",
+      "targetElementId": "d3000000-0000-4000-8000-000000000014",
+      "relationshipType": "Realization",
+      "name": "detailliert (BPMN -> ArchiMate)"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000064",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000042",
+      "targetElementId": "d3000000-0000-4000-8000-000000000046",
+      "relationshipType": "MessageFlow",
+      "name": "Vertragsantrag"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000065",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000046",
+      "targetElementId": "d3000000-0000-4000-8000-000000000047",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000066",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000047",
+      "targetElementId": "d3000000-0000-4000-8000-000000000049",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000067",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000049",
+      "targetElementId": "d3000000-0000-4000-8000-000000000051",
+      "relationshipType": "SequenceFlow",
+      "name": "Ja",
+      "conditionExpression": "bonitaet == 'OK'"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000068",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000049",
+      "targetElementId": "d3000000-0000-4000-8000-000000000050",
+      "relationshipType": "SequenceFlow",
+      "name": "Nein",
+      "isDefaultFlow": true
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000069",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000050",
+      "targetElementId": "d3000000-0000-4000-8000-000000000042",
+      "relationshipType": "MessageFlow",
+      "name": "Absage"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000070",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000051",
+      "targetElementId": "d3000000-0000-4000-8000-000000000052",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000071",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000052",
+      "targetElementId": "d3000000-0000-4000-8000-000000000053",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000072",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000052",
+      "targetElementId": "d3000000-0000-4000-8000-000000000042",
+      "relationshipType": "MessageFlow",
+      "name": "Bestätigung & Zugangsdaten"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000073",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000051",
+      "targetElementId": "d3000000-0000-4000-8000-000000000054",
+      "relationshipType": "DataAssociation",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000074",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000055",
+      "targetElementId": "d3000000-0000-4000-8000-000000000056",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000075",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000056",
+      "targetElementId": "d3000000-0000-4000-8000-000000000057",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000076",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000057",
+      "targetElementId": "d3000000-0000-4000-8000-000000000058",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000077",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000057",
+      "targetElementId": "d3000000-0000-4000-8000-000000000059",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000078",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000058",
+      "targetElementId": "d3000000-0000-4000-8000-000000000060",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000079",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000059",
+      "targetElementId": "d3000000-0000-4000-8000-000000000060",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000080",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000060",
+      "targetElementId": "d3000000-0000-4000-8000-000000000061",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000081",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000061",
+      "targetElementId": "d3000000-0000-4000-8000-000000000063",
+      "relationshipType": "SequenceFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000082",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000061",
+      "targetElementId": "d3000000-0000-4000-8000-000000000062",
+      "relationshipType": "DataAssociation",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000083",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000064",
+      "targetElementId": "d3000000-0000-4000-8000-000000000061",
+      "relationshipType": "Association",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000084",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000066",
+      "targetElementId": "d3000000-0000-4000-8000-000000000065",
+      "relationshipType": "Generalization",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000085",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000065",
+      "targetElementId": "d3000000-0000-4000-8000-000000000068",
+      "relationshipType": "Association",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000086",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000065",
+      "targetElementId": "d3000000-0000-4000-8000-000000000070",
+      "relationshipType": "Association",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000087",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000065",
+      "targetElementId": "d3000000-0000-4000-8000-000000000072",
+      "relationshipType": "Association",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000088",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000068",
+      "targetElementId": "d3000000-0000-4000-8000-000000000069",
+      "relationshipType": "Include",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000089",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000071",
+      "targetElementId": "d3000000-0000-4000-8000-000000000070",
+      "relationshipType": "Extend",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000090",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000069",
+      "targetElementId": "d3000000-0000-4000-8000-000000000067",
+      "relationshipType": "Association",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000091",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000074",
+      "targetElementId": "d3000000-0000-4000-8000-000000000073",
+      "relationshipType": "Generalization",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000092",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000076",
+      "targetElementId": "d3000000-0000-4000-8000-000000000073",
+      "relationshipType": "Generalization",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000093",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000074",
+      "targetElementId": "d3000000-0000-4000-8000-000000000075",
+      "relationshipType": "Composition",
+      "name": "owns",
+      "sourceMultiplicity": "1",
+      "targetMultiplicity": "1..*",
+      "sourceRole": "contract",
+      "targetRole": "wallboxes"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000094",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000075",
+      "targetElementId": "d3000000-0000-4000-8000-000000000076",
+      "relationshipType": "Association",
+      "name": "records",
+      "isDirected": true,
+      "sourceMultiplicity": "1",
+      "targetMultiplicity": "0..*",
+      "targetRole": "sessions"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000095",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000076",
+      "targetElementId": "d3000000-0000-4000-8000-000000000077",
+      "relationshipType": "Association",
+      "name": "status",
+      "isDirected": true,
+      "sourceMultiplicity": "0..*",
+      "targetMultiplicity": "1"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000096",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000079",
+      "targetElementId": "d3000000-0000-4000-8000-000000000078",
+      "relationshipType": "InterfaceRealization",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000097",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000076",
+      "targetElementId": "d3000000-0000-4000-8000-000000000078",
+      "relationshipType": "Usage",
+      "name": "prices via"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000098",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000080",
+      "targetElementId": "d3000000-0000-4000-8000-000000000074",
+      "relationshipType": "Anchor",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000099",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000082",
+      "targetElementId": "d3000000-0000-4000-8000-000000000085",
+      "relationshipType": "InterfaceRealization",
+      "name": "stellt bereit"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000100",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000081",
+      "targetElementId": "d3000000-0000-4000-8000-000000000085",
+      "relationshipType": "Usage",
+      "name": "ruft auf"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000101",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000082",
+      "targetElementId": "d3000000-0000-4000-8000-000000000083",
+      "relationshipType": "Dependency",
+      "name": "steuert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000102",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000084",
+      "targetElementId": "d3000000-0000-4000-8000-000000000086",
+      "relationshipType": "InterfaceRealization",
+      "name": "implementiert"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000103",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000082",
+      "targetElementId": "d3000000-0000-4000-8000-000000000086",
+      "relationshipType": "Usage",
+      "name": "übergibt Abrechnung"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000104",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000087",
+      "targetElementId": "d3000000-0000-4000-8000-000000000088",
+      "relationshipType": "SyncMessage",
+      "name": "1: startSession(wallboxId, token)"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000105",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000088",
+      "targetElementId": "d3000000-0000-4000-8000-000000000089",
+      "relationshipType": "SyncMessage",
+      "name": "2: remoteStartTransaction()"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000106",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000089",
+      "targetElementId": "d3000000-0000-4000-8000-000000000090",
+      "relationshipType": "AsyncMessage",
+      "name": "3: RemoteStartReq [OCPP]"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000107",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000090",
+      "targetElementId": "d3000000-0000-4000-8000-000000000089",
+      "relationshipType": "ReplyMessage",
+      "name": "4: Status = Accepted"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000108",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000088",
+      "targetElementId": "d3000000-0000-4000-8000-000000000087",
+      "relationshipType": "ReplyMessage",
+      "name": "5: sessionStarted(sessionId)"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000109",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000092",
+      "targetElementId": "d3000000-0000-4000-8000-000000000093",
+      "relationshipType": "Transition",
+      "name": "startRequested"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000110",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000093",
+      "targetElementId": "d3000000-0000-4000-8000-000000000094",
+      "relationshipType": "Transition",
+      "name": "geprüft"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000111",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000094",
+      "targetElementId": "d3000000-0000-4000-8000-000000000095",
+      "relationshipType": "Transition",
+      "name": "[autorisiert]"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000112",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000094",
+      "targetElementId": "d3000000-0000-4000-8000-000000000097",
+      "relationshipType": "Transition",
+      "name": "[abgelehnt]"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000113",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000095",
+      "targetElementId": "d3000000-0000-4000-8000-000000000096",
+      "relationshipType": "Transition",
+      "name": "stopRequested / voll"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000114",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000095",
+      "targetElementId": "d3000000-0000-4000-8000-000000000097",
+      "relationshipType": "Transition",
+      "name": "fehler / timeout"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000115",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000096",
+      "targetElementId": "d3000000-0000-4000-8000-000000000098",
+      "relationshipType": "Transition",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000116",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000097",
+      "targetElementId": "d3000000-0000-4000-8000-000000000098",
+      "relationshipType": "Transition",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000117",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000099",
+      "targetElementId": "d3000000-0000-4000-8000-000000000100",
+      "relationshipType": "ControlFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000118",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000100",
+      "targetElementId": "d3000000-0000-4000-8000-000000000101",
+      "relationshipType": "ObjectFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000119",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000101",
+      "targetElementId": "d3000000-0000-4000-8000-000000000102",
+      "relationshipType": "ObjectFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000120",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000102",
+      "targetElementId": "d3000000-0000-4000-8000-000000000103",
+      "relationshipType": "ControlFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000121",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000102",
+      "targetElementId": "d3000000-0000-4000-8000-000000000104",
+      "relationshipType": "ControlFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000122",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000103",
+      "targetElementId": "d3000000-0000-4000-8000-000000000105",
+      "relationshipType": "ControlFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000123",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000104",
+      "targetElementId": "d3000000-0000-4000-8000-000000000105",
+      "relationshipType": "ControlFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000124",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000105",
+      "targetElementId": "d3000000-0000-4000-8000-000000000106",
+      "relationshipType": "ControlFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000125",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000106",
+      "targetElementId": "d3000000-0000-4000-8000-000000000107",
+      "relationshipType": "ControlFlow",
+      "name": "[ja]"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000126",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000107",
+      "targetElementId": "d3000000-0000-4000-8000-000000000108",
+      "relationshipType": "ControlFlow",
+      "name": ""
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000127",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000112",
+      "targetElementId": "d3000000-0000-4000-8000-000000000109",
+      "relationshipType": "Deployment",
+      "name": "«deploy»"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000128",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000113",
+      "targetElementId": "d3000000-0000-4000-8000-000000000109",
+      "relationshipType": "Deployment",
+      "name": "«deploy»"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000129",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000109",
+      "targetElementId": "d3000000-0000-4000-8000-000000000110",
+      "relationshipType": "CommunicationPath",
+      "name": "TLS / SQL",
+      "sourceMultiplicity": "1..*",
+      "targetMultiplicity": "1"
+    },
+    {
+      "id": "d4000000-0000-4000-8000-000000000130",
+      "sourceElementId": "d3000000-0000-4000-8000-000000000111",
+      "targetElementId": "d3000000-0000-4000-8000-000000000109",
+      "relationshipType": "CommunicationPath",
+      "name": "WSS / OCPP 2.0.1",
+      "sourceMultiplicity": "0..*",
+      "targetMultiplicity": "1"
+    }
+  ],
+  "views": [
+    {
+      "id": "d5000000-0000-4000-8000-000000000001",
+      "packageId": "d2000000-0000-4000-8000-000000000001",
+      "name": "01 Motivationssicht: Strategie & Ziele",
+      "viewType": "ArchiMateMotivation",
+      "description": "Stakeholder, Treiber, strategische Ziele, Prinzipien und Anforderungen inkl. Realisierung durch Anwendungen.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000001",
+          "elementId": "d3000000-0000-4000-8000-000000000001",
+          "x": 160,
+          "y": 40,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000002",
+          "elementId": "d3000000-0000-4000-8000-000000000002",
+          "x": 680,
+          "y": 40,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000003",
+          "elementId": "d3000000-0000-4000-8000-000000000004",
+          "x": 60,
+          "y": 210,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000004",
+          "elementId": "d3000000-0000-4000-8000-000000000003",
+          "x": 460,
+          "y": 210,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000005",
+          "elementId": "d3000000-0000-4000-8000-000000000007",
+          "x": 60,
+          "y": 390,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000006",
+          "elementId": "d3000000-0000-4000-8000-000000000005",
+          "x": 460,
+          "y": 390,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000007",
+          "elementId": "d3000000-0000-4000-8000-000000000006",
+          "x": 860,
+          "y": 390,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000008",
+          "elementId": "d3000000-0000-4000-8000-000000000009",
+          "x": 460,
+          "y": 570,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000009",
+          "elementId": "d3000000-0000-4000-8000-000000000008",
+          "x": 860,
+          "y": 570,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000010",
+          "elementId": "d3000000-0000-4000-8000-000000000018",
+          "x": 460,
+          "y": 750,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000011",
+          "elementId": "d3000000-0000-4000-8000-000000000017",
+          "x": 860,
+          "y": 750,
+          "width": 240,
+          "height": 96
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000001",
+          "relationshipId": "d4000000-0000-4000-8000-000000000002",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000001",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000003",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000002",
+          "relationshipId": "d4000000-0000-4000-8000-000000000001",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000001",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000004",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000003",
+          "relationshipId": "d4000000-0000-4000-8000-000000000003",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000002",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000004",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000004",
+          "relationshipId": "d4000000-0000-4000-8000-000000000005",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000003",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000006",
+          "sourceHandle": "right",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000005",
+          "relationshipId": "d4000000-0000-4000-8000-000000000004",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000004",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000006",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000006",
+          "relationshipId": "d4000000-0000-4000-8000-000000000007",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000005",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000006",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000007",
+          "relationshipId": "d4000000-0000-4000-8000-000000000006",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000007",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000006",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000008",
+          "relationshipId": "d4000000-0000-4000-8000-000000000009",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000008",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000006",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000009",
+          "relationshipId": "d4000000-0000-4000-8000-000000000008",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000009",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000007",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000010",
+          "relationshipId": "d4000000-0000-4000-8000-000000000011",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000010",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000008",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000011",
+          "relationshipId": "d4000000-0000-4000-8000-000000000010",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000011",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000009",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000002",
+      "packageId": "d2000000-0000-4000-8000-000000000002",
+      "name": "02 Gesamtarchitektur (Schichtensicht)",
+      "viewType": "ArchiMateLayered",
+      "description": "Durchgängige Sicht über Business-, Application- und Technology-Layer der Smart-Charging-Plattform.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000012",
+          "elementId": "d3000000-0000-4000-8000-000000000010",
+          "x": 60,
+          "y": 40,
+          "width": 220,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000013",
+          "elementId": "d3000000-0000-4000-8000-000000000012",
+          "x": 380,
+          "y": 40,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000014",
+          "elementId": "d3000000-0000-4000-8000-000000000013",
+          "x": 720,
+          "y": 40,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000015",
+          "elementId": "d3000000-0000-4000-8000-000000000011",
+          "x": 60,
+          "y": 210,
+          "width": 220,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000016",
+          "elementId": "d3000000-0000-4000-8000-000000000014",
+          "x": 380,
+          "y": 210,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000017",
+          "elementId": "d3000000-0000-4000-8000-000000000015",
+          "x": 720,
+          "y": 210,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000018",
+          "elementId": "d3000000-0000-4000-8000-000000000016",
+          "x": 1070,
+          "y": 210,
+          "width": 220,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000019",
+          "elementId": "d3000000-0000-4000-8000-000000000017",
+          "x": 60,
+          "y": 410,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000020",
+          "elementId": "d3000000-0000-4000-8000-000000000022",
+          "x": 380,
+          "y": 410,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000021",
+          "elementId": "d3000000-0000-4000-8000-000000000018",
+          "x": 720,
+          "y": 410,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000022",
+          "elementId": "d3000000-0000-4000-8000-000000000019",
+          "x": 1070,
+          "y": 410,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000023",
+          "elementId": "d3000000-0000-4000-8000-000000000031",
+          "x": 380,
+          "y": 610,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000024",
+          "elementId": "d3000000-0000-4000-8000-000000000030",
+          "x": 720,
+          "y": 610,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000025",
+          "elementId": "d3000000-0000-4000-8000-000000000027",
+          "x": 1070,
+          "y": 610,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000026",
+          "elementId": "d3000000-0000-4000-8000-000000000026",
+          "x": 550,
+          "y": 780,
+          "width": 280,
+          "height": 96
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000012",
+          "relationshipId": "d4000000-0000-4000-8000-000000000012",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000012",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000013",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000013",
+          "relationshipId": "d4000000-0000-4000-8000-000000000013",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000013",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000014",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000014",
+          "relationshipId": "d4000000-0000-4000-8000-000000000015",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000015",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000016",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000015",
+          "relationshipId": "d4000000-0000-4000-8000-000000000016",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000016",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000014",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000016",
+          "relationshipId": "d4000000-0000-4000-8000-000000000017",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000017",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000014",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000017",
+          "relationshipId": "d4000000-0000-4000-8000-000000000018",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000016",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000017",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000018",
+          "relationshipId": "d4000000-0000-4000-8000-000000000019",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000016",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000018",
+          "sourceHandle": "top",
+          "targetHandle": "top",
+          "waypoints": [
+            {
+              "x": 500,
+              "y": 175
+            },
+            {
+              "x": 1180,
+              "y": 175
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000019",
+          "relationshipId": "d4000000-0000-4000-8000-000000000020",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000019",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000016",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000020",
+          "relationshipId": "d4000000-0000-4000-8000-000000000021",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000022",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000017",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000021",
+          "relationshipId": "d4000000-0000-4000-8000-000000000022",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000020",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000019",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000022",
+          "relationshipId": "d4000000-0000-4000-8000-000000000023",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000021",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000020",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000023",
+          "relationshipId": "d4000000-0000-4000-8000-000000000025",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000021",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000022",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000024",
+          "relationshipId": "d4000000-0000-4000-8000-000000000036",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000023",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000019",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000025",
+          "relationshipId": "d4000000-0000-4000-8000-000000000037",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000023",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000021",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000026",
+          "relationshipId": "d4000000-0000-4000-8000-000000000038",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000023",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000022",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000027",
+          "relationshipId": "d4000000-0000-4000-8000-000000000044",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000024",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000021",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000028",
+          "relationshipId": "d4000000-0000-4000-8000-000000000035",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000026",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000023",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000029",
+          "relationshipId": "d4000000-0000-4000-8000-000000000045",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000026",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000024",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000030",
+          "relationshipId": "d4000000-0000-4000-8000-000000000039",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000026",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000025",
+          "sourceHandle": "right",
+          "targetHandle": "bottom"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000003",
+      "packageId": "d2000000-0000-4000-8000-000000000003",
+      "name": "03 Anwendungslandschaft & Datenflüsse",
+      "viewType": "ArchiMateApplication",
+      "description": "Fachanwendungen, Schnittstellen, Event-Streaming, Datenobjekte sowie modellübergreifende UML-Realisierung.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000027",
+          "elementId": "d3000000-0000-4000-8000-000000000017",
+          "x": 60,
+          "y": 60,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000028",
+          "elementId": "d3000000-0000-4000-8000-000000000022",
+          "x": 420,
+          "y": 60,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000029",
+          "elementId": "d3000000-0000-4000-8000-000000000023",
+          "x": 780,
+          "y": 60,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000030",
+          "elementId": "d3000000-0000-4000-8000-000000000020",
+          "x": 60,
+          "y": 270,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000031",
+          "elementId": "d3000000-0000-4000-8000-000000000019",
+          "x": 420,
+          "y": 270,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000032",
+          "elementId": "d3000000-0000-4000-8000-000000000018",
+          "x": 780,
+          "y": 270,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000033",
+          "elementId": "d3000000-0000-4000-8000-000000000021",
+          "x": 60,
+          "y": 480,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000034",
+          "elementId": "d3000000-0000-4000-8000-000000000024",
+          "x": 420,
+          "y": 480,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000035",
+          "elementId": "d3000000-0000-4000-8000-000000000025",
+          "x": 780,
+          "y": 480,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000036",
+          "elementId": "d3000000-0000-4000-8000-000000000082",
+          "x": 1140,
+          "y": 270,
+          "width": 240,
+          "height": 110
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000031",
+          "relationshipId": "d4000000-0000-4000-8000-000000000022",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000028",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000027",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000032",
+          "relationshipId": "d4000000-0000-4000-8000-000000000023",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000032",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000028",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000033",
+          "relationshipId": "d4000000-0000-4000-8000-000000000024",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000027",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000031",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000034",
+          "relationshipId": "d4000000-0000-4000-8000-000000000025",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000032",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000031",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000035",
+          "relationshipId": "d4000000-0000-4000-8000-000000000029",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000030",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000031",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000036",
+          "relationshipId": "d4000000-0000-4000-8000-000000000030",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000033",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000031",
+          "sourceHandle": "right",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000037",
+          "relationshipId": "d4000000-0000-4000-8000-000000000031",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000029",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000027",
+          "sourceHandle": "top",
+          "targetHandle": "top",
+          "waypoints": [
+            {
+              "x": 900,
+              "y": 24
+            },
+            {
+              "x": 180,
+              "y": 24
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000038",
+          "relationshipId": "d4000000-0000-4000-8000-000000000032",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000029",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000031",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000039",
+          "relationshipId": "d4000000-0000-4000-8000-000000000033",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000032",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000029",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000040",
+          "relationshipId": "d4000000-0000-4000-8000-000000000026",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000031",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000034",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000041",
+          "relationshipId": "d4000000-0000-4000-8000-000000000027",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000032",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000035",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000042",
+          "relationshipId": "d4000000-0000-4000-8000-000000000028",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000031",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000035",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000043",
+          "relationshipId": "d4000000-0000-4000-8000-000000000060",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000036",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000032",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000004",
+      "packageId": "d2000000-0000-4000-8000-000000000004",
+      "name": "04 Technologie- & Infrastrukturarchitektur",
+      "viewType": "ArchiMateTechnology",
+      "description": "Cloud-Cluster, Datenbank, Kafka, WAF, OCPP-Gateway, TLS-Netzwerk und physische Smart Wallbox.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000037",
+          "elementId": "d3000000-0000-4000-8000-000000000033",
+          "x": 60,
+          "y": 60,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000038",
+          "elementId": "d3000000-0000-4000-8000-000000000032",
+          "x": 410,
+          "y": 60,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000039",
+          "elementId": "d3000000-0000-4000-8000-000000000029",
+          "x": 770,
+          "y": 60,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000040",
+          "elementId": "d3000000-0000-4000-8000-000000000030",
+          "x": 60,
+          "y": 270,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000041",
+          "elementId": "d3000000-0000-4000-8000-000000000031",
+          "x": 410,
+          "y": 270,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000042",
+          "elementId": "d3000000-0000-4000-8000-000000000034",
+          "x": 770,
+          "y": 270,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000043",
+          "elementId": "d3000000-0000-4000-8000-000000000026",
+          "x": 410,
+          "y": 470,
+          "width": 260,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000044",
+          "elementId": "d3000000-0000-4000-8000-000000000027",
+          "x": 60,
+          "y": 470,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000045",
+          "elementId": "d3000000-0000-4000-8000-000000000028",
+          "x": 770,
+          "y": 470,
+          "width": 240,
+          "height": 96
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000044",
+          "relationshipId": "d4000000-0000-4000-8000-000000000048",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000038",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000037",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000045",
+          "relationshipId": "d4000000-0000-4000-8000-000000000047",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000038",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000039",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000046",
+          "relationshipId": "d4000000-0000-4000-8000-000000000046",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000037",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000040",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000047",
+          "relationshipId": "d4000000-0000-4000-8000-000000000043",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000039",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000043",
+          "sourceHandle": "bottom",
+          "targetHandle": "right",
+          "waypoints": [
+            {
+              "x": 885,
+              "y": 210
+            },
+            {
+              "x": 1060,
+              "y": 210
+            },
+            {
+              "x": 1060,
+              "y": 518
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000048",
+          "relationshipId": "d4000000-0000-4000-8000-000000000045",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000043",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000040",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000049",
+          "relationshipId": "d4000000-0000-4000-8000-000000000035",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000043",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000041",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000050",
+          "relationshipId": "d4000000-0000-4000-8000-000000000049",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000043",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000042",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000051",
+          "relationshipId": "d4000000-0000-4000-8000-000000000039",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000043",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000044",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000052",
+          "relationshipId": "d4000000-0000-4000-8000-000000000040",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000043",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000045",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000005",
+      "packageId": "d2000000-0000-4000-8000-000000000005",
+      "name": "05 Transformations-Roadmap (Migration)",
+      "viewType": "ArchiMateImplementationMigration",
+      "description": "Übergang vom Legacy-Portal (Plateau 2025) zur Smart-Charging-Plattform (Plateau 2026) inkl. Gap und Arbeitspaketen.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000046",
+          "elementId": "d3000000-0000-4000-8000-000000000035",
+          "x": 60,
+          "y": 60,
+          "width": 260,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000047",
+          "elementId": "d3000000-0000-4000-8000-000000000036",
+          "x": 460,
+          "y": 60,
+          "width": 260,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000048",
+          "elementId": "d3000000-0000-4000-8000-000000000037",
+          "x": 860,
+          "y": 60,
+          "width": 280,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000049",
+          "elementId": "d3000000-0000-4000-8000-000000000040",
+          "x": 260,
+          "y": 260,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000050",
+          "elementId": "d3000000-0000-4000-8000-000000000041",
+          "x": 640,
+          "y": 260,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000051",
+          "elementId": "d3000000-0000-4000-8000-000000000017",
+          "x": 1020,
+          "y": 260,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000052",
+          "elementId": "d3000000-0000-4000-8000-000000000018",
+          "x": 1020,
+          "y": 450,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000053",
+          "elementId": "d3000000-0000-4000-8000-000000000038",
+          "x": 260,
+          "y": 450,
+          "width": 250,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000054",
+          "elementId": "d3000000-0000-4000-8000-000000000039",
+          "x": 640,
+          "y": 450,
+          "width": 250,
+          "height": 96
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000053",
+          "relationshipId": "d4000000-0000-4000-8000-000000000051",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000046",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000047",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000054",
+          "relationshipId": "d4000000-0000-4000-8000-000000000052",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000048",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000047",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000055",
+          "relationshipId": "d4000000-0000-4000-8000-000000000050",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000046",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000048",
+          "sourceHandle": "top",
+          "targetHandle": "top",
+          "waypoints": [
+            {
+              "x": 190,
+              "y": 22
+            },
+            {
+              "x": 1000,
+              "y": 22
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000056",
+          "relationshipId": "d4000000-0000-4000-8000-000000000053",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000053",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000054",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000057",
+          "relationshipId": "d4000000-0000-4000-8000-000000000054",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000053",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000049",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000058",
+          "relationshipId": "d4000000-0000-4000-8000-000000000055",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000054",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000050",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000059",
+          "relationshipId": "d4000000-0000-4000-8000-000000000056",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000049",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000048",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000060",
+          "relationshipId": "d4000000-0000-4000-8000-000000000057",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000050",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000048",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000061",
+          "relationshipId": "d4000000-0000-4000-8000-000000000058",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000048",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000051",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000062",
+          "relationshipId": "d4000000-0000-4000-8000-000000000059",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000048",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000052",
+          "sourceHandle": "right",
+          "targetHandle": "right",
+          "waypoints": [
+            {
+              "x": 1300,
+              "y": 108
+            },
+            {
+              "x": 1300,
+              "y": 498
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000006",
+      "packageId": "d2000000-0000-4000-8000-000000000010",
+      "name": "06 BPMN Kollaboration: Ladevertrag abschließen",
+      "viewType": "BpmnCollaboration",
+      "description": "BPMN 2.0.2 Kollaborationsdiagramm mit Black-Box-Kundenpool, White-Box-Pool, 2 Lanes, Timer-Boundary-Event und Datenobjekt.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000055",
+          "elementId": "d3000000-0000-4000-8000-000000000042",
+          "x": 60,
+          "y": 40,
+          "width": 1120,
+          "height": 76
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000056",
+          "elementId": "d3000000-0000-4000-8000-000000000043",
+          "x": 60,
+          "y": 190,
+          "width": 1120,
+          "height": 400
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000057",
+          "elementId": "d3000000-0000-4000-8000-000000000044",
+          "x": 36,
+          "y": 0,
+          "width": 1084,
+          "height": 200,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000056"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000058",
+          "elementId": "d3000000-0000-4000-8000-000000000045",
+          "x": 36,
+          "y": 200,
+          "width": 1084,
+          "height": 200,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000056"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000059",
+          "elementId": "d3000000-0000-4000-8000-000000000046",
+          "x": 56,
+          "y": 78,
+          "width": 44,
+          "height": 44,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000057"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000060",
+          "elementId": "d3000000-0000-4000-8000-000000000047",
+          "x": 170,
+          "y": 60,
+          "width": 175,
+          "height": 80,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000057"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000061",
+          "elementId": "d3000000-0000-4000-8000-000000000048",
+          "x": 122,
+          "y": 60,
+          "width": 40,
+          "height": 40,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000060"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000062",
+          "elementId": "d3000000-0000-4000-8000-000000000049",
+          "x": 425,
+          "y": 73,
+          "width": 54,
+          "height": 54,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000057"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000063",
+          "elementId": "d3000000-0000-4000-8000-000000000050",
+          "x": 610,
+          "y": 78,
+          "width": 44,
+          "height": 44,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000057"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000064",
+          "elementId": "d3000000-0000-4000-8000-000000000054",
+          "x": 920,
+          "y": 64,
+          "width": 48,
+          "height": 60,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000057"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000065",
+          "elementId": "d3000000-0000-4000-8000-000000000051",
+          "x": 357,
+          "y": 60,
+          "width": 190,
+          "height": 80,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000058"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000066",
+          "elementId": "d3000000-0000-4000-8000-000000000052",
+          "x": 645,
+          "y": 60,
+          "width": 185,
+          "height": 80,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000058"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000067",
+          "elementId": "d3000000-0000-4000-8000-000000000053",
+          "x": 922,
+          "y": 78,
+          "width": 44,
+          "height": 44,
+          "parentNodeId": "d6000000-0000-4000-8000-000000000058"
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000068",
+          "elementId": "d3000000-0000-4000-8000-000000000019",
+          "x": 408,
+          "y": 660,
+          "width": 260,
+          "height": 96
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000063",
+          "relationshipId": "d4000000-0000-4000-8000-000000000064",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000055",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000059",
+          "sourceHandle": "bottom",
+          "targetHandle": "top",
+          "waypoints": [
+            {
+              "x": 620,
+              "y": 152
+            },
+            {
+              "x": 174,
+              "y": 152
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000064",
+          "relationshipId": "d4000000-0000-4000-8000-000000000065",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000059",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000060",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000065",
+          "relationshipId": "d4000000-0000-4000-8000-000000000066",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000060",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000062",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000066",
+          "relationshipId": "d4000000-0000-4000-8000-000000000067",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000062",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000065",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000067",
+          "relationshipId": "d4000000-0000-4000-8000-000000000068",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000062",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000063",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000068",
+          "relationshipId": "d4000000-0000-4000-8000-000000000069",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000063",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000055",
+          "sourceHandle": "top",
+          "targetHandle": "bottom",
+          "waypoints": [
+            {
+              "x": 728,
+              "y": 152
+            },
+            {
+              "x": 620,
+              "y": 152
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000069",
+          "relationshipId": "d4000000-0000-4000-8000-000000000070",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000065",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000066",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000070",
+          "relationshipId": "d4000000-0000-4000-8000-000000000071",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000066",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000067",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000071",
+          "relationshipId": "d4000000-0000-4000-8000-000000000072",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000066",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000055",
+          "sourceHandle": "top",
+          "targetHandle": "bottom",
+          "waypoints": [
+            {
+              "x": 834,
+              "y": 152
+            },
+            {
+              "x": 620,
+              "y": 152
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000072",
+          "relationshipId": "d4000000-0000-4000-8000-000000000073",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000065",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000064",
+          "sourceHandle": "top",
+          "targetHandle": "bottom",
+          "waypoints": [
+            {
+              "x": 548,
+              "y": 374
+            },
+            {
+              "x": 1040,
+              "y": 374
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000073",
+          "relationshipId": "d4000000-0000-4000-8000-000000000062",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000068",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000065",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000007",
+      "packageId": "d2000000-0000-4000-8000-000000000011",
+      "name": "07 BPMN Prozess: Ladevorgang abrechnen",
+      "viewType": "BpmnProcess",
+      "description": "BPMN 2.0.2 Prozess-Orchestrierung mit Signal-Start, Parallel-Gateway, Business-Rule-Task, Data Store und Annotation.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000069",
+          "elementId": "d3000000-0000-4000-8000-000000000055",
+          "x": 60,
+          "y": 178,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000070",
+          "elementId": "d3000000-0000-4000-8000-000000000056",
+          "x": 180,
+          "y": 160,
+          "width": 175,
+          "height": 80
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000071",
+          "elementId": "d3000000-0000-4000-8000-000000000057",
+          "x": 430,
+          "y": 173,
+          "width": 54,
+          "height": 54
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000072",
+          "elementId": "d3000000-0000-4000-8000-000000000058",
+          "x": 560,
+          "y": 70,
+          "width": 195,
+          "height": 80
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000073",
+          "elementId": "d3000000-0000-4000-8000-000000000059",
+          "x": 560,
+          "y": 250,
+          "width": 195,
+          "height": 80
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000074",
+          "elementId": "d3000000-0000-4000-8000-000000000060",
+          "x": 830,
+          "y": 173,
+          "width": 54,
+          "height": 54
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000075",
+          "elementId": "d3000000-0000-4000-8000-000000000061",
+          "x": 960,
+          "y": 160,
+          "width": 195,
+          "height": 80
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000076",
+          "elementId": "d3000000-0000-4000-8000-000000000063",
+          "x": 1235,
+          "y": 178,
+          "width": 44,
+          "height": 44
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000077",
+          "elementId": "d3000000-0000-4000-8000-000000000062",
+          "x": 1030,
+          "y": 325,
+          "width": 56,
+          "height": 56
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000078",
+          "elementId": "d3000000-0000-4000-8000-000000000064",
+          "x": 970,
+          "y": 36,
+          "width": 200,
+          "height": 68
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000074",
+          "relationshipId": "d4000000-0000-4000-8000-000000000074",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000069",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000070",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000075",
+          "relationshipId": "d4000000-0000-4000-8000-000000000075",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000070",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000071",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000076",
+          "relationshipId": "d4000000-0000-4000-8000-000000000076",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000071",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000072",
+          "sourceHandle": "top",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000077",
+          "relationshipId": "d4000000-0000-4000-8000-000000000077",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000071",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000073",
+          "sourceHandle": "bottom",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000078",
+          "relationshipId": "d4000000-0000-4000-8000-000000000078",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000072",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000074",
+          "sourceHandle": "right",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000079",
+          "relationshipId": "d4000000-0000-4000-8000-000000000079",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000073",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000074",
+          "sourceHandle": "right",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000080",
+          "relationshipId": "d4000000-0000-4000-8000-000000000080",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000074",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000075",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000081",
+          "relationshipId": "d4000000-0000-4000-8000-000000000081",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000075",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000076",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000082",
+          "relationshipId": "d4000000-0000-4000-8000-000000000082",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000075",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000077",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000083",
+          "relationshipId": "d4000000-0000-4000-8000-000000000083",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000078",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000075",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000008",
+      "packageId": "d2000000-0000-4000-8000-000000000020",
+      "name": "08 UML Use-Case-Diagramm: Smart-Charging-Portal",
+      "viewType": "UmlUseCase",
+      "description": "Akteure (inkl. Vererbung) und Anwendungsfälle mit Include- und Extend-Beziehungen.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000079",
+          "elementId": "d3000000-0000-4000-8000-000000000065",
+          "x": 60,
+          "y": 170,
+          "width": 150,
+          "height": 118
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000080",
+          "elementId": "d3000000-0000-4000-8000-000000000066",
+          "x": 60,
+          "y": 390,
+          "width": 150,
+          "height": 118
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000081",
+          "elementId": "d3000000-0000-4000-8000-000000000068",
+          "x": 350,
+          "y": 50,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000082",
+          "elementId": "d3000000-0000-4000-8000-000000000070",
+          "x": 350,
+          "y": 200,
+          "width": 240,
+          "height": 104
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000083",
+          "elementId": "d3000000-0000-4000-8000-000000000072",
+          "x": 350,
+          "y": 360,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000084",
+          "elementId": "d3000000-0000-4000-8000-000000000069",
+          "x": 740,
+          "y": 50,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000085",
+          "elementId": "d3000000-0000-4000-8000-000000000071",
+          "x": 740,
+          "y": 204,
+          "width": 230,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000086",
+          "elementId": "d3000000-0000-4000-8000-000000000067",
+          "x": 1090,
+          "y": 40,
+          "width": 165,
+          "height": 118
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000084",
+          "relationshipId": "d4000000-0000-4000-8000-000000000084",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000080",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000079",
+          "sourceHandle": "top",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000085",
+          "relationshipId": "d4000000-0000-4000-8000-000000000085",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000079",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000081",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000086",
+          "relationshipId": "d4000000-0000-4000-8000-000000000086",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000079",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000082",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000087",
+          "relationshipId": "d4000000-0000-4000-8000-000000000087",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000079",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000083",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000088",
+          "relationshipId": "d4000000-0000-4000-8000-000000000088",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000081",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000084",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000089",
+          "relationshipId": "d4000000-0000-4000-8000-000000000089",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000085",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000082",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000090",
+          "relationshipId": "d4000000-0000-4000-8000-000000000090",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000084",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000086",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000009",
+      "packageId": "d2000000-0000-4000-8000-000000000021",
+      "name": "09 UML Klassendiagramm: Lade- & Vertragsdomäne",
+      "viewType": "UmlClass",
+      "description": "Domänenklassen mit Attributen, Operationen, Vererbung, Komposition, Multiplizitäten, Interface-Realisierung und Notiz.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000087",
+          "elementId": "d3000000-0000-4000-8000-000000000080",
+          "x": 40,
+          "y": 40,
+          "width": 280,
+          "height": 130
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000088",
+          "elementId": "d3000000-0000-4000-8000-000000000073",
+          "x": 460,
+          "y": 40,
+          "width": 260,
+          "height": 150
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000089",
+          "elementId": "d3000000-0000-4000-8000-000000000074",
+          "x": 40,
+          "y": 270,
+          "width": 290,
+          "height": 235
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000090",
+          "elementId": "d3000000-0000-4000-8000-000000000075",
+          "x": 460,
+          "y": 285,
+          "width": 290,
+          "height": 200
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000091",
+          "elementId": "d3000000-0000-4000-8000-000000000076",
+          "x": 900,
+          "y": 270,
+          "width": 290,
+          "height": 225
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000092",
+          "elementId": "d3000000-0000-4000-8000-000000000077",
+          "x": 1320,
+          "y": 295,
+          "width": 225,
+          "height": 175
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000093",
+          "elementId": "d3000000-0000-4000-8000-000000000078",
+          "x": 900,
+          "y": 590,
+          "width": 290,
+          "height": 130
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000094",
+          "elementId": "d3000000-0000-4000-8000-000000000079",
+          "x": 460,
+          "y": 580,
+          "width": 290,
+          "height": 155
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000091",
+          "relationshipId": "d4000000-0000-4000-8000-000000000098",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000087",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000089",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000092",
+          "relationshipId": "d4000000-0000-4000-8000-000000000091",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000089",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000088",
+          "sourceHandle": "top",
+          "targetHandle": "left",
+          "waypoints": [
+            {
+              "x": 185,
+              "y": 225
+            },
+            {
+              "x": 395,
+              "y": 225
+            },
+            {
+              "x": 395,
+              "y": 115
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000093",
+          "relationshipId": "d4000000-0000-4000-8000-000000000092",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000091",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000088",
+          "sourceHandle": "top",
+          "targetHandle": "right",
+          "waypoints": [
+            {
+              "x": 1045,
+              "y": 115
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000094",
+          "relationshipId": "d4000000-0000-4000-8000-000000000093",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000089",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000090",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000095",
+          "relationshipId": "d4000000-0000-4000-8000-000000000094",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000090",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000091",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000096",
+          "relationshipId": "d4000000-0000-4000-8000-000000000095",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000091",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000092",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000097",
+          "relationshipId": "d4000000-0000-4000-8000-000000000097",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000091",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000093",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000098",
+          "relationshipId": "d4000000-0000-4000-8000-000000000096",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000094",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000093",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000010",
+      "packageId": "d2000000-0000-4000-8000-000000000022",
+      "name": "10 UML Komponentendiagramm: Charging-Plattform",
+      "viewType": "UmlComponent",
+      "description": "Softwarekomponenten, bereitgestellte/genutzte Schnittstellen und Verknüpfung zur ArchiMate-Anwendungslandschaft.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000095",
+          "elementId": "d3000000-0000-4000-8000-000000000081",
+          "x": 60,
+          "y": 80,
+          "width": 240,
+          "height": 110
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000096",
+          "elementId": "d3000000-0000-4000-8000-000000000085",
+          "x": 420,
+          "y": 80,
+          "width": 240,
+          "height": 115
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000097",
+          "elementId": "d3000000-0000-4000-8000-000000000082",
+          "x": 780,
+          "y": 80,
+          "width": 250,
+          "height": 110
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000098",
+          "elementId": "d3000000-0000-4000-8000-000000000083",
+          "x": 780,
+          "y": 310,
+          "width": 250,
+          "height": 110
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000099",
+          "elementId": "d3000000-0000-4000-8000-000000000086",
+          "x": 420,
+          "y": 310,
+          "width": 240,
+          "height": 115
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000100",
+          "elementId": "d3000000-0000-4000-8000-000000000084",
+          "x": 60,
+          "y": 310,
+          "width": 240,
+          "height": 110
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000101",
+          "elementId": "d3000000-0000-4000-8000-000000000017",
+          "x": 60,
+          "y": 520,
+          "width": 240,
+          "height": 96
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000102",
+          "elementId": "d3000000-0000-4000-8000-000000000018",
+          "x": 780,
+          "y": 520,
+          "width": 250,
+          "height": 96
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000099",
+          "relationshipId": "d4000000-0000-4000-8000-000000000100",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000095",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000096",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000100",
+          "relationshipId": "d4000000-0000-4000-8000-000000000099",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000097",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000096",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000101",
+          "relationshipId": "d4000000-0000-4000-8000-000000000101",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000097",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000098",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000102",
+          "relationshipId": "d4000000-0000-4000-8000-000000000103",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000097",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000099",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000103",
+          "relationshipId": "d4000000-0000-4000-8000-000000000102",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000100",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000099",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000104",
+          "relationshipId": "d4000000-0000-4000-8000-000000000061",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000095",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000101",
+          "sourceHandle": "left",
+          "targetHandle": "left",
+          "waypoints": [
+            {
+              "x": 20,
+              "y": 135
+            },
+            {
+              "x": 20,
+              "y": 568
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000105",
+          "relationshipId": "d4000000-0000-4000-8000-000000000060",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000097",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000102",
+          "sourceHandle": "right",
+          "targetHandle": "right",
+          "waypoints": [
+            {
+              "x": 1090,
+              "y": 135
+            },
+            {
+              "x": 1090,
+              "y": 568
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000011",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "name": "11 UML Sequenzdiagramm: Ladevorgang starten",
+      "viewType": "UmlSequence",
+      "description": "Interaktion zwischen Mobile-App, Charging Core, OCPP-Gateway und Wallbox inkl. Combined Fragment (alt).",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000103",
+          "elementId": "d3000000-0000-4000-8000-000000000087",
+          "x": 60,
+          "y": 60,
+          "width": 210,
+          "height": 180
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000104",
+          "elementId": "d3000000-0000-4000-8000-000000000088",
+          "x": 410,
+          "y": 60,
+          "width": 210,
+          "height": 180
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000105",
+          "elementId": "d3000000-0000-4000-8000-000000000089",
+          "x": 760,
+          "y": 60,
+          "width": 210,
+          "height": 180
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000106",
+          "elementId": "d3000000-0000-4000-8000-000000000090",
+          "x": 1110,
+          "y": 60,
+          "width": 210,
+          "height": 180
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000107",
+          "elementId": "d3000000-0000-4000-8000-000000000091",
+          "x": 360,
+          "y": 320,
+          "width": 340,
+          "height": 130
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000106",
+          "relationshipId": "d4000000-0000-4000-8000-000000000104",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000103",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000104",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000107",
+          "relationshipId": "d4000000-0000-4000-8000-000000000105",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000104",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000105",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000108",
+          "relationshipId": "d4000000-0000-4000-8000-000000000106",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000105",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000106",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000109",
+          "relationshipId": "d4000000-0000-4000-8000-000000000107",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000106",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000105",
+          "sourceHandle": "left",
+          "targetHandle": "right",
+          "waypoints": [
+            {
+              "x": 1075,
+              "y": 195
+            },
+            {
+              "x": 1005,
+              "y": 195
+            }
+          ]
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000110",
+          "relationshipId": "d4000000-0000-4000-8000-000000000108",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000104",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000103",
+          "sourceHandle": "left",
+          "targetHandle": "right",
+          "waypoints": [
+            {
+              "x": 375,
+              "y": 195
+            },
+            {
+              "x": 305,
+              "y": 195
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000012",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "name": "12 UML Zustandsdiagramm: Lebenszyklus Ladevorgang",
+      "viewType": "UmlStateMachine",
+      "description": "Zustandsautomat eines Ladevorgangs mit Initial-, Choice-, Endzustand und internen Aktivitäten (entry/do/exit).",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000108",
+          "elementId": "d3000000-0000-4000-8000-000000000092",
+          "x": 60,
+          "y": 165,
+          "width": 110,
+          "height": 74
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000109",
+          "elementId": "d3000000-0000-4000-8000-000000000093",
+          "x": 250,
+          "y": 145,
+          "width": 240,
+          "height": 115
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000110",
+          "elementId": "d3000000-0000-4000-8000-000000000094",
+          "x": 580,
+          "y": 155,
+          "width": 148,
+          "height": 92
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000111",
+          "elementId": "d3000000-0000-4000-8000-000000000095",
+          "x": 830,
+          "y": 50,
+          "width": 250,
+          "height": 130
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000112",
+          "elementId": "d3000000-0000-4000-8000-000000000096",
+          "x": 1180,
+          "y": 60,
+          "width": 240,
+          "height": 110
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000113",
+          "elementId": "d3000000-0000-4000-8000-000000000097",
+          "x": 830,
+          "y": 290,
+          "width": 250,
+          "height": 110
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000114",
+          "elementId": "d3000000-0000-4000-8000-000000000098",
+          "x": 1240,
+          "y": 308,
+          "width": 116,
+          "height": 74
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000111",
+          "relationshipId": "d4000000-0000-4000-8000-000000000109",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000108",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000109",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000112",
+          "relationshipId": "d4000000-0000-4000-8000-000000000110",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000109",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000110",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000113",
+          "relationshipId": "d4000000-0000-4000-8000-000000000111",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000110",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000111",
+          "sourceHandle": "top",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000114",
+          "relationshipId": "d4000000-0000-4000-8000-000000000112",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000110",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000113",
+          "sourceHandle": "bottom",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000115",
+          "relationshipId": "d4000000-0000-4000-8000-000000000113",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000111",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000112",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000116",
+          "relationshipId": "d4000000-0000-4000-8000-000000000114",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000111",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000113",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000117",
+          "relationshipId": "d4000000-0000-4000-8000-000000000115",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000112",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000114",
+          "sourceHandle": "bottom",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000118",
+          "relationshipId": "d4000000-0000-4000-8000-000000000116",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000113",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000114",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000013",
+      "packageId": "d2000000-0000-4000-8000-000000000023",
+      "name": "13 UML Aktivitätsdiagramm: §14a-Laststeuerung",
+      "viewType": "UmlActivity",
+      "description": "Kontroll- und Objektfluss mit Fork/Join-Parallelisierung, Objektknoten und Entscheidung.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000115",
+          "elementId": "d3000000-0000-4000-8000-000000000099",
+          "x": 60,
+          "y": 185,
+          "width": 110,
+          "height": 74
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000116",
+          "elementId": "d3000000-0000-4000-8000-000000000100",
+          "x": 230,
+          "y": 180,
+          "width": 250,
+          "height": 86
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000117",
+          "elementId": "d3000000-0000-4000-8000-000000000101",
+          "x": 545,
+          "y": 178,
+          "width": 210,
+          "height": 88
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000118",
+          "elementId": "d3000000-0000-4000-8000-000000000102",
+          "x": 820,
+          "y": 190,
+          "width": 170,
+          "height": 64
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000119",
+          "elementId": "d3000000-0000-4000-8000-000000000103",
+          "x": 1060,
+          "y": 70,
+          "width": 240,
+          "height": 86
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000120",
+          "elementId": "d3000000-0000-4000-8000-000000000104",
+          "x": 1060,
+          "y": 290,
+          "width": 240,
+          "height": 86
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000121",
+          "elementId": "d3000000-0000-4000-8000-000000000105",
+          "x": 1370,
+          "y": 190,
+          "width": 170,
+          "height": 64
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000122",
+          "elementId": "d3000000-0000-4000-8000-000000000106",
+          "x": 1610,
+          "y": 176,
+          "width": 155,
+          "height": 92
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000123",
+          "elementId": "d3000000-0000-4000-8000-000000000107",
+          "x": 1840,
+          "y": 180,
+          "width": 220,
+          "height": 86
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000124",
+          "elementId": "d3000000-0000-4000-8000-000000000108",
+          "x": 2130,
+          "y": 185,
+          "width": 116,
+          "height": 74
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000119",
+          "relationshipId": "d4000000-0000-4000-8000-000000000117",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000115",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000116",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000120",
+          "relationshipId": "d4000000-0000-4000-8000-000000000118",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000116",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000117",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000121",
+          "relationshipId": "d4000000-0000-4000-8000-000000000119",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000117",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000118",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000122",
+          "relationshipId": "d4000000-0000-4000-8000-000000000120",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000118",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000119",
+          "sourceHandle": "top",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000123",
+          "relationshipId": "d4000000-0000-4000-8000-000000000121",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000118",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000120",
+          "sourceHandle": "bottom",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000124",
+          "relationshipId": "d4000000-0000-4000-8000-000000000122",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000119",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000121",
+          "sourceHandle": "right",
+          "targetHandle": "top"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000125",
+          "relationshipId": "d4000000-0000-4000-8000-000000000123",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000120",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000121",
+          "sourceHandle": "right",
+          "targetHandle": "bottom"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000126",
+          "relationshipId": "d4000000-0000-4000-8000-000000000124",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000121",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000122",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000127",
+          "relationshipId": "d4000000-0000-4000-8000-000000000125",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000122",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000123",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000128",
+          "relationshipId": "d4000000-0000-4000-8000-000000000126",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000123",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000124",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        }
+      ]
+    },
+    {
+      "id": "d5000000-0000-4000-8000-000000000014",
+      "packageId": "d2000000-0000-4000-8000-000000000024",
+      "name": "14 UML Verteilungsdiagramm: Cloud-Betrieb",
+      "viewType": "UmlDeployment",
+      "description": "Container-Artefakte, Kubernetes-Knoten, Datenbank-Execution-Environment und Wallbox-Edge-Gerät.",
+      "nodes": [
+        {
+          "id": "d6000000-0000-4000-8000-000000000125",
+          "elementId": "d3000000-0000-4000-8000-000000000112",
+          "x": 60,
+          "y": 60,
+          "width": 250,
+          "height": 130
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000126",
+          "elementId": "d3000000-0000-4000-8000-000000000113",
+          "x": 60,
+          "y": 280,
+          "width": 250,
+          "height": 130
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000127",
+          "elementId": "d3000000-0000-4000-8000-000000000109",
+          "x": 470,
+          "y": 170,
+          "width": 270,
+          "height": 120
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000128",
+          "elementId": "d3000000-0000-4000-8000-000000000110",
+          "x": 920,
+          "y": 60,
+          "width": 260,
+          "height": 115
+        },
+        {
+          "id": "d6000000-0000-4000-8000-000000000129",
+          "elementId": "d3000000-0000-4000-8000-000000000111",
+          "x": 920,
+          "y": 290,
+          "width": 260,
+          "height": 115
+        }
+      ],
+      "edges": [
+        {
+          "id": "d7000000-0000-4000-8000-000000000129",
+          "relationshipId": "d4000000-0000-4000-8000-000000000127",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000125",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000127",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000130",
+          "relationshipId": "d4000000-0000-4000-8000-000000000128",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000126",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000127",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000131",
+          "relationshipId": "d4000000-0000-4000-8000-000000000129",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000127",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000128",
+          "sourceHandle": "right",
+          "targetHandle": "left"
+        },
+        {
+          "id": "d7000000-0000-4000-8000-000000000132",
+          "relationshipId": "d4000000-0000-4000-8000-000000000130",
+          "sourceNodeId": "d6000000-0000-4000-8000-000000000129",
+          "targetNodeId": "d6000000-0000-4000-8000-000000000127",
+          "sourceHandle": "left",
+          "targetHandle": "right"
+        }
+      ]
+    }
+  ]
+}

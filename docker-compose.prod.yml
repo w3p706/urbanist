@@ -1,0 +1,38 @@
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+
+  backend:
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=eatool;Username=eatool;Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      Jwt__Secret: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      Cors__AllowedOrigins__0: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN must be set in .env}
+      App__PublicBaseUrl: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN must be set in .env}
+      Admin__Email: ${ADMIN_EMAIL:?ADMIN_EMAIL must be set in .env}
+      Admin__DisplayName: ${ADMIN_DISPLAY_NAME:-System Admin}
+      Admin__Password: ${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set in .env}
+      Email__Transport: ${EMAIL_TRANSPORT:-Scaleway}
+      Email__FromEmail: ${EMAIL_FROM:-noreply@example.com}
+      Email__FromName: ${EMAIL_FROM_NAME:-Urbanist}
+      Email__Scaleway__Region: ${SCW_DEFAULT_REGION:-fr-par}
+      Email__Scaleway__ProjectId: ${SCW_DEFAULT_PROJECT_ID:-}
+      Email__Scaleway__SecretKey: ${SCW_SECRET_KEY:-}
+      Email__Smtp__Host: ${SMTP_HOST:-}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      Email__Smtp__Security: ${SMTP_SECURITY:-StartTls}
+
+  frontend:
+    container_name: ${FRONTEND_CONTAINER_NAME:-ea-tool-frontend}
+    networks:
+      default:
+      shared_network:
+        aliases:
+          - ${FRONTEND_CONTAINER_NAME:-ea-tool-frontend}
+
+networks:
+  shared_network:
+    external: true
+    name: ${PROXY_NETWORK:-shared_network}

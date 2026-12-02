@@ -1,0 +1,571 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "sourceSystem": "Urbanist UML 2.5.1 Showcase",
+    "exportedAt": "2026-11-24T20:00:00Z",
+    "description": "OMG UML 2.5.1 Beispielmodell mit Klassen-, Use-Case-, Aktivitäts-, Sequenz- und Verteilungsdiagramm"
+  },
+  "modelRoots": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "UML 2.5.1 E-Commerce Referenzmodell",
+      "notation": "UML",
+      "sortOrder": 0
+    }
+  ],
+  "packages": [
+    {
+      "id": "a2000000-0000-4000-8000-000000000001",
+      "modelRootId": "a1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "Domänenmodell (Klassen)",
+      "description": "Kern-Entitäten, Schnittstellen und Werteobjekte",
+      "sortOrder": 0
+    },
+    {
+      "id": "a2000000-0000-4000-8000-000000000002",
+      "modelRootId": "a1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "Verhalten (Use Case, Aktivität, Sequenz)",
+      "description": "Anwendungsfälle, Geschäftsprozesse und Interaktionen",
+      "sortOrder": 1
+    },
+    {
+      "id": "a2000000-0000-4000-8000-000000000003",
+      "modelRootId": "a1000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "Betrieb & Deployment",
+      "description": "Laufzeitknoten und Artefakte",
+      "sortOrder": 2
+    }
+  ],
+  "elements": [
+    {
+      "id": "a3000000-0000-4000-8000-000000000001",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "elementType": "UML_AbstractClass",
+      "title": "BaseEntity",
+      "alias": "BASE",
+      "description": "Abstrakte Basisklasse mit technischer Identität",
+      "stereotype": "«abstract»",
+      "attributes": [
+        "# id: UUID",
+        "# createdAt: Instant"
+      ],
+      "operations": [
+        "+ getId(): UUID"
+      ],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000002",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "elementType": "UML_Class",
+      "title": "Order",
+      "alias": "ORD",
+      "description": "Kundenbestellung inkl. Positionen und Status",
+      "stereotype": "«entity»",
+      "attributes": [
+        "- orderNumber: String",
+        "- status: OrderStatus",
+        "- totalAmount: Money"
+      ],
+      "operations": [
+        "+ addItem(sku: String, qty: Int): void",
+        "+ submit(): Boolean",
+        "+ cancel(reason: String): void"
+      ],
+      "tags": [
+        { "key": "boundedContext", "value": "OrderManagement" }
+      ]
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000003",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "elementType": "UML_Class",
+      "title": "OrderItem",
+      "alias": "ITEM",
+      "description": "Einzelposition einer Bestellung",
+      "stereotype": "«entity»",
+      "attributes": [
+        "- sku: String",
+        "- quantity: Int",
+        "- unitPrice: Money"
+      ],
+      "operations": [
+        "+ lineTotal(): Money"
+      ],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000004",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "elementType": "UML_Enumeration",
+      "title": "OrderStatus",
+      "alias": "",
+      "description": "Lebenszyklus-Status einer Bestellung",
+      "stereotype": "«enumeration»",
+      "attributes": [
+        "DRAFT",
+        "SUBMITTED",
+        "PAID",
+        "CANCELLED"
+      ],
+      "operations": [],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000005",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "elementType": "UML_Interface",
+      "title": "IPricingService",
+      "alias": "",
+      "description": "Schnittstelle zur Preis- und Rabattberechnung",
+      "stereotype": "«interface»",
+      "attributes": [],
+      "operations": [
+        "+ calculateTotal(order: Order): Money"
+      ],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000006",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "elementType": "UML_Class",
+      "title": "StandardPricingService",
+      "alias": "PRC",
+      "description": "Standardimplementierung der Preisberechnung",
+      "stereotype": "«service»",
+      "attributes": [
+        "- taxRate: Decimal"
+      ],
+      "operations": [
+        "+ calculateTotal(order: Order): Money"
+      ],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000007",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "elementType": "UML_Note",
+      "title": "Invariante: Mindestens 1 Position",
+      "alias": "",
+      "description": "Eine Bestellung darf nur im Status DRAFT bearbeitet werden und braucht beim Submit mindestens eine Position.",
+      "stereotype": "«note»",
+      "attributes": [],
+      "operations": [],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000011",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_Actor",
+      "title": "Online-Kunde",
+      "alias": "",
+      "description": "Endkunde im Webshop",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000012",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_UseCase",
+      "title": "Bestellung aufgeben",
+      "alias": "UC-01",
+      "description": "Warenkorb prüfen und verbindlich bestellen",
+      "attributes": [
+        "ep: Gutschein prüfen"
+      ],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000013",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_UseCase",
+      "title": "Zahlung autorisieren",
+      "alias": "UC-02",
+      "description": "Zahlungsmittel über Payment-Provider prüfen",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000014",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_UseCase",
+      "title": "Gutschein einlösen",
+      "alias": "UC-03",
+      "description": "Optionaler Rabattcode im Checkout",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000021",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_InitialNode",
+      "title": "Start",
+      "alias": "",
+      "description": "",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000022",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_Action",
+      "title": "Bestellung validieren",
+      "alias": "",
+      "description": "Prüft Artikelbestand und Adresse",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000023",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_DecisionMergeNode",
+      "title": "Gültig?",
+      "alias": "",
+      "description": "",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000024",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_Action",
+      "title": "Bestellung verbuchen",
+      "alias": "",
+      "description": "Persistiert Auftrag und sendet Bestätigung",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000025",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_ActivityFinalNode",
+      "title": "Ende",
+      "alias": "",
+      "description": "",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000031",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_Lifeline",
+      "title": "web: WebShop",
+      "alias": "",
+      "description": "Browser-Frontend",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000032",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_Lifeline",
+      "title": "api: OrderService",
+      "alias": "",
+      "description": "Order Backend Service",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000033",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_Lifeline",
+      "title": "psp: PaymentGateway",
+      "alias": "",
+      "description": "Externer Zahlungsdienstleister",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000034",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "elementType": "UML_CombinedFragment",
+      "title": "Zahlungsprüfung",
+      "alias": "",
+      "description": "Verzweigung nach Autorisierungsergebnis",
+      "stereotype": "alt",
+      "attributes": [
+        "[autorisiert] -> Auftrag bestätigen",
+        "[abgelehnt] -> Fehler zurückgeben"
+      ],
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000041",
+      "packageId": "a2000000-0000-4000-8000-000000000003",
+      "elementType": "UML_Node",
+      "title": "k8s-prod-eu",
+      "alias": "K8S",
+      "description": "Kubernetes Produktionscluster",
+      "tags": [
+        { "key": "region", "value": "eu-central-1" }
+      ]
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000042",
+      "packageId": "a2000000-0000-4000-8000-000000000003",
+      "elementType": "UML_ExecutionEnvironment",
+      "title": "PostgreSQL 16 Primary",
+      "alias": "PG16",
+      "description": "Relationale Datenbankinstanz",
+      "tags": []
+    },
+    {
+      "id": "a3000000-0000-4000-8000-000000000043",
+      "packageId": "a2000000-0000-4000-8000-000000000003",
+      "elementType": "UML_Artifact",
+      "title": "order-service:2.4.0",
+      "alias": "",
+      "description": "Container-Image des Order-Services",
+      "attributes": [
+        "runtime = .NET 10",
+        "port = 8080"
+      ],
+      "tags": []
+    }
+  ],
+  "relationships": [
+    {
+      "id": "a4000000-0000-4000-8000-000000000001",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000002",
+      "targetElementId": "a3000000-0000-4000-8000-000000000001",
+      "relationshipType": "Generalization",
+      "name": "",
+      "description": "Order erbt von BaseEntity"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000002",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000002",
+      "targetElementId": "a3000000-0000-4000-8000-000000000003",
+      "relationshipType": "Composition",
+      "name": "contains",
+      "description": "Eine Bestellung besteht aus mindestens einer Position",
+      "sourceMultiplicity": "1",
+      "targetMultiplicity": "1..*",
+      "sourceRole": "order",
+      "targetRole": "items"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000003",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000002",
+      "targetElementId": "a3000000-0000-4000-8000-000000000004",
+      "relationshipType": "Association",
+      "name": "hasStatus",
+      "description": "Statusreferenz",
+      "isDirected": true,
+      "sourceMultiplicity": "0..*",
+      "targetMultiplicity": "1"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000004",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000006",
+      "targetElementId": "a3000000-0000-4000-8000-000000000005",
+      "relationshipType": "InterfaceRealization",
+      "name": "",
+      "description": "Implementiert IPricingService"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000005",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000002",
+      "targetElementId": "a3000000-0000-4000-8000-000000000005",
+      "relationshipType": "Usage",
+      "name": "calculates via",
+      "description": "Nutzt IPricingService zur Summenbildung"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000006",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000007",
+      "targetElementId": "a3000000-0000-4000-8000-000000000002",
+      "relationshipType": "Anchor",
+      "name": "",
+      "description": "Notiz-Zuordnung"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000011",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000011",
+      "targetElementId": "a3000000-0000-4000-8000-000000000012",
+      "relationshipType": "Association",
+      "name": "",
+      "description": "Kunde löst Bestellung aus"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000012",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000012",
+      "targetElementId": "a3000000-0000-4000-8000-000000000013",
+      "relationshipType": "Include",
+      "name": "",
+      "description": "Zahlung ist Pflichtschritt"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000013",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000014",
+      "targetElementId": "a3000000-0000-4000-8000-000000000012",
+      "relationshipType": "Extend",
+      "name": "",
+      "description": "Optionale Erweiterung über Gutschein"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000021",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000021",
+      "targetElementId": "a3000000-0000-4000-8000-000000000022",
+      "relationshipType": "ControlFlow",
+      "name": "",
+      "description": ""
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000022",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000022",
+      "targetElementId": "a3000000-0000-4000-8000-000000000023",
+      "relationshipType": "ControlFlow",
+      "name": "",
+      "description": ""
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000023",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000023",
+      "targetElementId": "a3000000-0000-4000-8000-000000000024",
+      "relationshipType": "ControlFlow",
+      "name": "[ja]",
+      "description": "Bestellung valide"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000024",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000024",
+      "targetElementId": "a3000000-0000-4000-8000-000000000025",
+      "relationshipType": "ControlFlow",
+      "name": "",
+      "description": ""
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000031",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000031",
+      "targetElementId": "a3000000-0000-4000-8000-000000000032",
+      "relationshipType": "SyncMessage",
+      "name": "1: submitOrder(cart)",
+      "description": "Synchroner API-Aufruf"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000032",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000032",
+      "targetElementId": "a3000000-0000-4000-8000-000000000033",
+      "relationshipType": "AsyncMessage",
+      "name": "2: authorize(amount)",
+      "description": "Asynchrone Zahlungsanfrage"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000033",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000033",
+      "targetElementId": "a3000000-0000-4000-8000-000000000032",
+      "relationshipType": "ReplyMessage",
+      "name": "3: authToken",
+      "description": "Antwort mit Autorisierungs-Token"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000041",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000043",
+      "targetElementId": "a3000000-0000-4000-8000-000000000041",
+      "relationshipType": "Deployment",
+      "name": "",
+      "description": "Deployment des Container-Images auf K8s"
+    },
+    {
+      "id": "a4000000-0000-4000-8000-000000000042",
+      "sourceElementId": "a3000000-0000-4000-8000-000000000041",
+      "targetElementId": "a3000000-0000-4000-8000-000000000042",
+      "relationshipType": "CommunicationPath",
+      "name": "TLS / SQL",
+      "description": "Verschlüsselte Datenbankverbindung",
+      "sourceMultiplicity": "1..*",
+      "targetMultiplicity": "1"
+    }
+  ],
+  "views": [
+    {
+      "id": "a5000000-0000-4000-8000-000000000001",
+      "packageId": "a2000000-0000-4000-8000-000000000001",
+      "name": "Klassendiagramm Order-Domäne",
+      "viewType": "UmlClass",
+      "description": "Klassen, Vererbung, Komposition mit Multiplizitäten und Schnittstellen",
+      "nodes": [
+        { "id": "a6000000-0000-4000-8000-000000000001", "elementId": "a3000000-0000-4000-8000-000000000001", "x": 480, "y": 40, "width": 260, "height": 150 },
+        { "id": "a6000000-0000-4000-8000-000000000002", "elementId": "a3000000-0000-4000-8000-000000000002", "x": 470, "y": 280, "width": 280, "height": 220 },
+        { "id": "a6000000-0000-4000-8000-000000000003", "elementId": "a3000000-0000-4000-8000-000000000003", "x": 960, "y": 295, "width": 260, "height": 180 },
+        { "id": "a6000000-0000-4000-8000-000000000004", "elementId": "a3000000-0000-4000-8000-000000000004", "x": 20, "y": 310, "width": 250, "height": 160 },
+        { "id": "a6000000-0000-4000-8000-000000000005", "elementId": "a3000000-0000-4000-8000-000000000005", "x": 480, "y": 620, "width": 260, "height": 130 },
+        { "id": "a6000000-0000-4000-8000-000000000006", "elementId": "a3000000-0000-4000-8000-000000000006", "x": 960, "y": 605, "width": 260, "height": 150 },
+        { "id": "a6000000-0000-4000-8000-000000000007", "elementId": "a3000000-0000-4000-8000-000000000007", "x": 20, "y": 50, "width": 260, "height": 130 }
+      ],
+      "edges": [
+        { "id": "a7000000-0000-4000-8000-000000000001", "relationshipId": "a4000000-0000-4000-8000-000000000001", "sourceNodeId": "a6000000-0000-4000-8000-000000000002", "targetNodeId": "a6000000-0000-4000-8000-000000000001", "sourceHandle": "top", "targetHandle": "bottom" },
+        { "id": "a7000000-0000-4000-8000-000000000002", "relationshipId": "a4000000-0000-4000-8000-000000000002", "sourceNodeId": "a6000000-0000-4000-8000-000000000002", "targetNodeId": "a6000000-0000-4000-8000-000000000003", "sourceHandle": "right", "targetHandle": "left" },
+        { "id": "a7000000-0000-4000-8000-000000000003", "relationshipId": "a4000000-0000-4000-8000-000000000003", "sourceNodeId": "a6000000-0000-4000-8000-000000000002", "targetNodeId": "a6000000-0000-4000-8000-000000000004", "sourceHandle": "left", "targetHandle": "right" },
+        { "id": "a7000000-0000-4000-8000-000000000004", "relationshipId": "a4000000-0000-4000-8000-000000000004", "sourceNodeId": "a6000000-0000-4000-8000-000000000006", "targetNodeId": "a6000000-0000-4000-8000-000000000005", "sourceHandle": "left", "targetHandle": "right" },
+        { "id": "a7000000-0000-4000-8000-000000000005", "relationshipId": "a4000000-0000-4000-8000-000000000005", "sourceNodeId": "a6000000-0000-4000-8000-000000000002", "targetNodeId": "a6000000-0000-4000-8000-000000000005", "sourceHandle": "bottom", "targetHandle": "top" },
+        { "id": "a7000000-0000-4000-8000-000000000006", "relationshipId": "a4000000-0000-4000-8000-000000000006", "sourceNodeId": "a6000000-0000-4000-8000-000000000007", "targetNodeId": "a6000000-0000-4000-8000-000000000002", "sourceHandle": "right", "targetHandle": "top", "waypoints": [{ "x": 380, "y": 115 }, { "x": 380, "y": 240 }, { "x": 540, "y": 240 }] }
+      ]
+    },
+    {
+      "id": "a5000000-0000-4000-8000-000000000002",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "name": "Use-Case-Diagramm Checkout",
+      "viewType": "UmlUseCase",
+      "description": "Akteur und Anwendungsfälle mit Include & Extend",
+      "nodes": [
+        { "id": "a6000000-0000-4000-8000-000000000011", "elementId": "a3000000-0000-4000-8000-000000000011", "x": 80, "y": 150, "width": 140, "height": 115 },
+        { "id": "a6000000-0000-4000-8000-000000000012", "elementId": "a3000000-0000-4000-8000-000000000012", "x": 320, "y": 150, "width": 220, "height": 100 },
+        { "id": "a6000000-0000-4000-8000-000000000013", "elementId": "a3000000-0000-4000-8000-000000000013", "x": 680, "y": 70, "width": 220, "height": 90 },
+        { "id": "a6000000-0000-4000-8000-000000000014", "elementId": "a3000000-0000-4000-8000-000000000014", "x": 680, "y": 240, "width": 220, "height": 90 }
+      ],
+      "edges": [
+        { "id": "a7000000-0000-4000-8000-000000000011", "relationshipId": "a4000000-0000-4000-8000-000000000011", "sourceNodeId": "a6000000-0000-4000-8000-000000000011", "targetNodeId": "a6000000-0000-4000-8000-000000000012" },
+        { "id": "a7000000-0000-4000-8000-000000000012", "relationshipId": "a4000000-0000-4000-8000-000000000012", "sourceNodeId": "a6000000-0000-4000-8000-000000000012", "targetNodeId": "a6000000-0000-4000-8000-000000000013" },
+        { "id": "a7000000-0000-4000-8000-000000000013", "relationshipId": "a4000000-0000-4000-8000-000000000013", "sourceNodeId": "a6000000-0000-4000-8000-000000000014", "targetNodeId": "a6000000-0000-4000-8000-000000000012" }
+      ]
+    },
+    {
+      "id": "a5000000-0000-4000-8000-000000000003",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "name": "Aktivitätsdiagramm Auftragsprüfung",
+      "viewType": "UmlActivity",
+      "description": "Kontrollfluss mit Initial-, Decision- und Final-Knoten",
+      "nodes": [
+        { "id": "a6000000-0000-4000-8000-000000000021", "elementId": "a3000000-0000-4000-8000-000000000021", "x": 60, "y": 145, "width": 100, "height": 70 },
+        { "id": "a6000000-0000-4000-8000-000000000022", "elementId": "a3000000-0000-4000-8000-000000000022", "x": 240, "y": 140, "width": 280, "height": 80 },
+        { "id": "a6000000-0000-4000-8000-000000000023", "elementId": "a3000000-0000-4000-8000-000000000023", "x": 620, "y": 135, "width": 100, "height": 88 },
+        { "id": "a6000000-0000-4000-8000-000000000024", "elementId": "a3000000-0000-4000-8000-000000000024", "x": 850, "y": 140, "width": 280, "height": 80 },
+        { "id": "a6000000-0000-4000-8000-000000000025", "elementId": "a3000000-0000-4000-8000-000000000025", "x": 1220, "y": 145, "width": 100, "height": 74 }
+      ],
+      "edges": [
+        { "id": "a7000000-0000-4000-8000-000000000021", "relationshipId": "a4000000-0000-4000-8000-000000000021", "sourceNodeId": "a6000000-0000-4000-8000-000000000021", "targetNodeId": "a6000000-0000-4000-8000-000000000022", "sourceHandle": "right", "targetHandle": "left" },
+        { "id": "a7000000-0000-4000-8000-000000000022", "relationshipId": "a4000000-0000-4000-8000-000000000022", "sourceNodeId": "a6000000-0000-4000-8000-000000000022", "targetNodeId": "a6000000-0000-4000-8000-000000000023", "sourceHandle": "right", "targetHandle": "left" },
+        { "id": "a7000000-0000-4000-8000-000000000023", "relationshipId": "a4000000-0000-4000-8000-000000000023", "sourceNodeId": "a6000000-0000-4000-8000-000000000023", "targetNodeId": "a6000000-0000-4000-8000-000000000024", "sourceHandle": "right", "targetHandle": "left" },
+        { "id": "a7000000-0000-4000-8000-000000000024", "relationshipId": "a4000000-0000-4000-8000-000000000024", "sourceNodeId": "a6000000-0000-4000-8000-000000000024", "targetNodeId": "a6000000-0000-4000-8000-000000000025", "sourceHandle": "right", "targetHandle": "left" }
+      ]
+    },
+    {
+      "id": "a5000000-0000-4000-8000-000000000004",
+      "packageId": "a2000000-0000-4000-8000-000000000002",
+      "name": "Sequenzdiagramm Bestellabschluss",
+      "viewType": "UmlSequence",
+      "description": "Lifelines mit synchronen, asynchronen und Reply-Nachrichten",
+      "nodes": [
+        { "id": "a6000000-0000-4000-8000-000000000031", "elementId": "a3000000-0000-4000-8000-000000000031", "x": 60, "y": 60, "width": 205, "height": 170 },
+        { "id": "a6000000-0000-4000-8000-000000000032", "elementId": "a3000000-0000-4000-8000-000000000032", "x": 500, "y": 60, "width": 205, "height": 170 },
+        { "id": "a6000000-0000-4000-8000-000000000033", "elementId": "a3000000-0000-4000-8000-000000000033", "x": 940, "y": 60, "width": 205, "height": 170 },
+        { "id": "a6000000-0000-4000-8000-000000000034", "elementId": "a3000000-0000-4000-8000-000000000034", "x": 460, "y": 300, "width": 280, "height": 120 }
+      ],
+      "edges": [
+        { "id": "a7000000-0000-4000-8000-000000000031", "relationshipId": "a4000000-0000-4000-8000-000000000031", "sourceNodeId": "a6000000-0000-4000-8000-000000000031", "targetNodeId": "a6000000-0000-4000-8000-000000000032", "sourceHandle": "right", "targetHandle": "left" },
+        { "id": "a7000000-0000-4000-8000-000000000032", "relationshipId": "a4000000-0000-4000-8000-000000000032", "sourceNodeId": "a6000000-0000-4000-8000-000000000032", "targetNodeId": "a6000000-0000-4000-8000-000000000033", "sourceHandle": "right", "targetHandle": "left" },
+        { "id": "a7000000-0000-4000-8000-000000000033", "relationshipId": "a4000000-0000-4000-8000-000000000033", "sourceNodeId": "a6000000-0000-4000-8000-000000000033", "targetNodeId": "a6000000-0000-4000-8000-000000000032", "sourceHandle": "left", "targetHandle": "right" }
+      ]
+    },
+    {
+      "id": "a5000000-0000-4000-8000-000000000005",
+      "packageId": "a2000000-0000-4000-8000-000000000003",
+      "name": "Verteilungsdiagramm Produktion",
+      "viewType": "UmlDeployment",
+      "description": "3D-Deployment-Knoten, Execution Environment und Artefakt",
+      "nodes": [
+        { "id": "a6000000-0000-4000-8000-000000000043", "elementId": "a3000000-0000-4000-8000-000000000043", "x": 60, "y": 140, "width": 260, "height": 130 },
+        { "id": "a6000000-0000-4000-8000-000000000041", "elementId": "a3000000-0000-4000-8000-000000000041", "x": 480, "y": 140, "width": 260, "height": 130 },
+        { "id": "a6000000-0000-4000-8000-000000000042", "elementId": "a3000000-0000-4000-8000-000000000042", "x": 1000, "y": 140, "width": 260, "height": 130 }
+      ],
+      "edges": [
+        { "id": "a7000000-0000-4000-8000-000000000041", "relationshipId": "a4000000-0000-4000-8000-000000000041", "sourceNodeId": "a6000000-0000-4000-8000-000000000043", "targetNodeId": "a6000000-0000-4000-8000-000000000041", "sourceHandle": "right", "targetHandle": "left" },
+        { "id": "a7000000-0000-4000-8000-000000000042", "relationshipId": "a4000000-0000-4000-8000-000000000042", "sourceNodeId": "a6000000-0000-4000-8000-000000000041", "targetNodeId": "a6000000-0000-4000-8000-000000000042", "sourceHandle": "right", "targetHandle": "left" }
+      ]
+    }
+  ]
+}

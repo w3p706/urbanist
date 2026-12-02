@@ -1,0 +1,4571 @@
+import { defineStore } from 'pinia'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { ApiError, api } from '@/services/api'
+import { collaborationClient, type CollaborationHandlers, type ConnectionStatus } from '@/services/signalr'
+import { useAuthStore } from '@/stores/auth'
+import { useInboxStore } from '@/stores/inbox'
+import { useToastStore } from '@/stores/toast'
+import {
+  computeAiDraftLayout,
+  computeRowAlignedLayout,
+  projectSemanticGridLayout,
+} from '@/utils/diagramAutoLayout'
+import {
+  computeVisiblePackageIds,
+  planTreeLevels,
+  type ExplorerFilterEnv,
+  type ExplorerFilters,
+  type TreeLevelPlan,
+} from '@/utils/explorerTree'
+import {
+  calculatePortfolioAssessment,
+  computePortfolioSummary,
+} from '@/utils/portfolioCalculator'
+import {
+  ELEMENT_TYPE_META,
+  isBpmnElement,
+  isCrossNotationRelationship,
+  isOwnerRelevantElementType,
+  isTechnologyElementType,
+  TEAM_ROLE_LABELS,
+  type AccessType,
+  type AssignableOwnerDto,
+  type OwnedEntityItemDto,
+  type ProjectOwnershipOverviewDto,
+  type AiDiagramDraftResponse,
+  type AiLayoutJobStatusResponse,
+  type AiLayoutPlanResponse,
+  type AiReasoningEffort,
+  type ApplicationPortfolioItemDto,
+  type ApplyAiDiagramResponse,
+  type ApplyAiEdgeRequest,
+  type ApplyAiNodeRequest,
+  type BpmnEventDefinition,
+  type BpmnLoopCharacteristic,
+  type CapabilityCoverageItemDto,
+  type CloseApplicationExceptionRequest,
+  type CommentDto,
+  type CommentTargetType,
+  type OwnerCategory,
+  type QualityLevel,
+  type ConfirmElementReviewRequest,
+  type ConsistencyCheckResponseDto,
+  type CreateApplicationExceptionRequest,
+  type CreateApplicationSuccessionRequest,
+  type ApplicationSuccessionDto,
+  type DiagramViewDto,
+  type EdgeHandleId,
+  type EdgeWaypointDto,
+  type ElementTagDto,
+  type ElementType,
+  type ExceptionLinkTargetOptionDto,
+  type GenerateAiDiagramRequest,
+  type ImpactAnalysisDirection,
+  type ImpactAnalysisResponseDto,
+  type ImpactSeverity,
+  type McpViewExportSnapshotDto,
+  type MentionableUserDto,
+  type ProjectAccessSnapshotDto,
+  type ModelElementDto,
+  type ModelElementReviewItemDto,
+  type ModelNotation,
+  type ModelRelationshipDto,
+  type ModelRootDto,
+  type PackageDto,
+  type PatchApplicationExceptionRequest,
+  type PatchApplicationSuccessionRequest,
+  type PatchElementReviewRequest,
+  type PatchPortfolioMetadataRequest,
+  type PatchTechnologyGovernanceRequest,
+  type PlateauOptionDto,
+  type PortfolioAssessmentUpdatedEventDto,
+  type PortfolioConfigDto,
+  type PortfolioConfigUpdatedEventDto,
+  type PortfolioElementReviewUpdatedEventDto,
+  type PortfolioHistoryChangeType,
+  type PortfolioHistoryEntryDto,
+  type PortfolioOverviewDto,
+  type PortfolioSummaryCountsDto,
+  type PortfolioTechnologyUpdatedEventDto,
+  type PresenceUserDto,
+  type SynchronizationPointDto,
+  type SynchronizationPointDeletedEventDto,
+  type UpsertSynchronizationPointRequest,
+  type CreateSynchronizationPointCriterionRequest,
+  type PatchSynchronizationPointCriterionRequest,
+  type ProjectSharesUpdatedEventDto,
+  type ProjectSummaryDto,
+  type ProjectTeamOptionDto,
+  type ProjectTeamShareDto,
+  type ProjectUpdatedEventDto,
+  type RelationshipType,
+  type SetApplicationPlateauStatusRequest,
+  type TechnologyPortfolioItemDto,
+  type TreeItemType,
+  type TreeReorderedEventDto,
+  type UpdateActivePlateauRequest,
+  type UpdateApplicationAssessmentRequest,
+  type UpdateManualRecommendationRequest,
+  type UpdatePortfolioConfigRequest,
+  type ViewEdgeDto,
+  type ViewNodeDto,
+  type ViewStatus,
+  type ViewType,
+} from '@/types/models'
+
+export interface StagedAiDraftState {
+  prompt: string
+  reuseOnly: boolean
+  reasoningEffort: AiReasoningEffort | null
+  draft: AiDiagramDraftResponse
+  previousActiveViewId: string | null
+  stagedViewId: string
+  stagedElements: ModelElementDto[]
+  stagedRelationships: ModelRelationshipDto[]
+  stagedNodes: ViewNodeDto[]
+  stagedEdges: ViewEdgeDto[]
+  nodeMetaById: Record<string, { refId: string; isExisting: boolean; matchedBy: string | null }>
+  nodeIdByRef: Record<string, string>
+  edgeRefById: Record<string, string>
+}
+
+export interface EnrichedRelationship {
+  relationship: ModelRelationshipDto
+  direction: 'outgoing' | 'incoming'
+  otherElement: ModelElementDto | undefined
+  isCrossNotation: boolean
+  otherElementViews: DiagramViewDto[]
+}
+
+export interface ImpactOverlayNodeState {
+  role: 'root' | 'impacted'
+  minHop: number
+  derivedRelationship: string
+  derivedRelationshipLabel: string
+  impactSeverity: ImpactSeverity | 'Root'
+}
+
+/** UI state of the studio areas that is kept while switching areas (REQ-IA-03 BN-13). */
+export interface AreaState {
+  portfolio: {
+    /** Last filter state of the lists as URL query (REQ-IA-08 PF-20): restores search and filters when the area is reopened. */
+    filterQuery: Record<string, string>
+    /** Last visited sub page: the rail link reopens it (BN-13). */
+    lastSubpage: 'overview' | 'applications' | 'technologies'
+    /** Scroll position of the lists, restored by "← Liste" (PF-46). */
+    listScroll: { applications: number; technologies: number; overview: number }
+    /** Last opened element per list, marked after coming back from the detail page (PF-46). */
+    lastOpenedElementId: string | null
+  }
+  transformation: {
+    /** Last selected tab; the rail link of the area reopens it (REQ-IA-06 TR-02). */
+    tab: 'roadmap' | 'target' | 'successions' | 'transitions' | 'exceptions'
+    /** Last period, focus and filters as URL query: restored when the area is reopened without parameters. */
+    query: Record<string, string>
+  }
+  quality: {
+    /** Last selected tab; the rail link of the area reopens it. */
+    tab: 'ownership' | 'consistency' | 'reviews'
+    ownership: {
+      quickTab: 'mine' | 'unassigned' | 'all'
+      /** True once the default tab was chosen from the data (or by the user); keeps a restored choice. */
+      quickTabInitialized: boolean
+      ownerFilter: 'all' | string
+      categoryFilter: 'all' | OwnerCategory
+      qualityFilter: 'all' | 'issues' | QualityLevel
+      /** `all` or the code of a defect (e.g. `REVIEW_OVERDUE`, `MISSING_OWNER`). */
+      issueFilter: 'all' | string
+      searchQuery: string
+    }
+    reviews: { typeFilter: 'all' | string; onlyMissing: boolean; searchQuery: string }
+    consistency: { scope: 'project' | 'activeView' }
+  }
+  comments: {
+    scope: 'activeView' | 'project' | null
+    type: 'all' | CommentTargetType
+    status: 'open' | 'resolved' | 'all'
+    searchQuery: string
+  }
+}
+
+export function createAreaState(): AreaState {
+  return {
+    portfolio: {
+      filterQuery: {},
+      lastSubpage: 'overview',
+      listScroll: { applications: 0, technologies: 0, overview: 0 },
+      lastOpenedElementId: null,
+    },
+    transformation: { tab: 'roadmap', query: {} },
+    quality: {
+      tab: 'ownership',
+      ownership: {
+        quickTab: 'all',
+        quickTabInitialized: false,
+        ownerFilter: 'all',
+        categoryFilter: 'all',
+        qualityFilter: 'all',
+        issueFilter: 'all',
+        searchQuery: '',
+      },
+      reviews: { typeFilter: 'all', onlyMissing: false, searchQuery: '' },
+      consistency: { scope: 'project' },
+    },
+    comments: { scope: null, type: 'all', status: 'open', searchQuery: '' },
+  }
+}
+
+export const useWorkspaceStore = defineStore('workspace', () => {
+  const project = ref<ProjectSummaryDto | null>(null)
+  const modelRoots = ref<ModelRootDto[]>([])
+  const packages = ref<PackageDto[]>([])
+  const elements = ref<ModelElementDto[]>([])
+  const relationships = ref<ModelRelationshipDto[]>([])
+  const views = ref<DiagramViewDto[]>([])
+  const comments = ref<CommentDto[]>([])
+  const mentionableUsers = ref<MentionableUserDto[]>([])
+  const teamShares = ref<ProjectTeamShareDto[]>([])
+  const participatingTeams = ref<ProjectTeamOptionDto[]>([])
+  /** Active project members eligible as personal owners (only loaded for Editors). */
+  const assignableOwners = ref<AssignableOwnerDto[]>([])
+  /** Synchronization points documented on ArchiMate Implementation Events (all roles). */
+  const synchronizationPoints = ref<SynchronizationPointDto[]>([])
+  /** Explorer filter: only show entities owned by the current user. */
+  const ownedByMeFilter = ref(false)
+  /** Bumped whenever ownership/quality relevant data changes so the owner cockpit can refresh. */
+  const ownershipRevision = ref(0)
+  const departmentFilter = ref<string>('all') // 'all' | 'mine' | teamId
+  const viewStatusFilter = ref<'all' | ViewStatus>('all')
+
+  // Application Portfolio & Data Stewardship state (synced live via REST + SignalR)
+  const portfolioConfig = ref<PortfolioConfigDto | null>(null)
+  const portfolioItemsByElementId = ref<Record<string, ApplicationPortfolioItemDto>>({})
+  const portfolioTechnologiesByElementId = ref<Record<string, TechnologyPortfolioItemDto>>({})
+  const portfolioModelReviewsByElementId = ref<Record<string, ModelElementReviewItemDto>>({})
+  const portfolioCapabilityCoverage = ref<CapabilityCoverageItemDto[]>([])
+  const portfolioLoading = ref(false)
+  const portfolioLoadedProjectId = ref<string | null>(null)
+  const portfolioCanConfigure = computed(() => canManageProject.value)
+
+  const applicationComponents = computed(() =>
+    elements.value
+      .filter((el) => el.elementType === 'ArchiMate_ApplicationComponent')
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  )
+
+  const applicationComponentCount = computed(() => applicationComponents.value.length)
+
+  const portfolioPlateaus = computed<PlateauOptionDto[]>(() =>
+    elements.value
+      .filter((el) => el.elementType === 'ArchiMate_Plateau')
+      .map((el) => ({
+        elementId: el.id,
+        title: el.title,
+        packagePath: getPackagePathLabel(el.packageId),
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  )
+
+  const portfolioExceptionLinkTargets = computed<ExceptionLinkTargetOptionDto[]>(() =>
+    elements.value
+      .filter(
+        (el) =>
+          el.elementType === 'ArchiMate_Constraint' || el.elementType === 'ArchiMate_Assessment',
+      )
+      .map((el) => ({
+        elementId: el.id,
+        title: el.title,
+        elementType: el.elementType,
+        packagePath: getPackagePathLabel(el.packageId),
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+  )
+
+  function computeApplicationMissingFieldsLocal(
+    item: ApplicationPortfolioItemDto,
+    activePlateauElementId: string | null | undefined,
+    activePlateauTargetStatus: ApplicationPortfolioItemDto['activePlateauTargetStatus'],
+    lastReviewedAt: string | null | undefined,
+  ): string[] {
+    const missing: string[] = []
+    if (!item.businessCriticality) missing.push('BusinessCriticality')
+    if (!item.lifecycleStatus) missing.push('LifecycleStatus')
+    if (!item.owner || !item.owner.trim()) missing.push('Owner')
+    if (item.annualOperatingCost === null || item.annualOperatingCost === undefined) {
+      missing.push('AnnualOperatingCost')
+    }
+    if (!item.endOfLifeDate) missing.push('EndOfLifeDate')
+    if ((item.capabilities?.length ?? 0) === 0) missing.push('Capability')
+    if (activePlateauElementId && !activePlateauTargetStatus) missing.push('TargetStatus')
+    if (!lastReviewedAt) missing.push('ModelReview')
+    return missing
+  }
+
+  function computeTechnologyMissingFieldsLocal(
+    vendorSupportEndDate: string | null | undefined,
+    technologyStandardStatus: string | null | undefined,
+    lastReviewedAt: string | null | undefined,
+  ): string[] {
+    const missing: string[] = []
+    if (!vendorSupportEndDate) missing.push('VendorSupportEndDate')
+    if (!technologyStandardStatus) missing.push('TechnologyStandardStatus')
+    if (!lastReviewedAt) missing.push('ModelReview')
+    return missing
+  }
+
+  /** Resolves live titles / package paths of both succession endpoints from the loaded model. */
+  function resolveSuccessionLive(s: ApplicationSuccessionDto): ApplicationSuccessionDto {
+    const pred = elementById.value.get(s.predecessorElementId)
+    const succ = elementById.value.get(s.successorElementId)
+    return {
+      ...s,
+      predecessorTitle: pred?.title ?? s.predecessorTitle,
+      predecessorPackagePath: pred ? getPackagePathLabel(pred.packageId) || s.predecessorPackagePath : s.predecessorPackagePath,
+      successorTitle: succ?.title ?? s.successorTitle,
+      successorPackagePath: succ ? getPackagePathLabel(succ.packageId) || s.successorPackagePath : s.successorPackagePath,
+    }
+  }
+
+  /**
+   * Successions are owned by the predecessor. «Löst ab» (predecessors) is derived reactively from all loaded
+   * items' successors so edits at the predecessor show up at the successor without a reload.
+   */
+  const portfolioPredecessorsBySuccessorId = computed(() => {
+    const map = new Map<string, ApplicationSuccessionDto[]>()
+    for (const item of Object.values(portfolioItemsByElementId.value)) {
+      if (!elementById.value.has(item.elementId)) continue
+      for (const s of item.successors ?? []) {
+        if (!elementById.value.has(s.successorElementId)) continue
+        const list = map.get(s.successorElementId) ?? []
+        list.push(resolveSuccessionLive(s))
+        map.set(s.successorElementId, list)
+      }
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.predecessorTitle.localeCompare(b.predecessorTitle, 'de'))
+    }
+    return map
+  })
+
+  function recomputeItemAgainstConfig(
+    item: ApplicationPortfolioItemDto,
+    cfg: PortfolioConfigDto | null,
+    el?: ModelElementDto,
+  ): ApplicationPortfolioItemDto {
+    const title = el?.title ?? item.title
+    const alias = el?.alias ?? item.alias
+    const description = el?.description ?? item.description
+    const packageId = el?.packageId ?? item.packageId
+    const packagePath = getPackagePathLabel(packageId) || item.packagePath
+    const editable = canEditPackage(packageId)
+    const lastReviewedAt = el?.lastReviewedAt !== undefined ? el.lastReviewedAt : (item.lastReviewedAt ?? null)
+    const lastReviewedByDisplayName =
+      el?.lastReviewedByDisplayName !== undefined
+        ? el.lastReviewedByDisplayName
+        : (item.lastReviewedByDisplayName ?? null)
+
+    const plateauStatuses = (item.plateauStatuses ?? []).map((ps) => {
+      const plateauEl = elementById.value.get(ps.plateauElementId)
+      return plateauEl ? { ...ps, plateauTitle: plateauEl.title } : { ...ps }
+    })
+    const activePlateauId = cfg?.activePlateauElementId ?? null
+    const activePlateauTargetStatus = activePlateauId
+      ? (plateauStatuses.find((ps) => ps.plateauElementId === activePlateauId)?.targetStatus ?? null)
+      : null
+
+    const technologies = (item.technologies ?? []).map((tech) => {
+      const techEl = elementById.value.get(tech.elementId)
+      const storedTech = portfolioTechnologiesByElementId.value[tech.elementId]
+      return {
+        ...tech,
+        title: techEl?.title ?? storedTech?.title ?? tech.title,
+        vendorSupportEndDate:
+          storedTech?.vendorSupportEndDate !== undefined
+            ? storedTech.vendorSupportEndDate
+            : techEl?.vendorSupportEndDate !== undefined
+              ? techEl.vendorSupportEndDate
+              : tech.vendorSupportEndDate ?? null,
+        technologyStandardStatus:
+          storedTech?.technologyStandardStatus !== undefined
+            ? storedTech.technologyStandardStatus
+            : techEl?.technologyStandardStatus !== undefined
+              ? techEl.technologyStandardStatus
+              : tech.technologyStandardStatus ?? null,
+      }
+    })
+
+    const missingFields = computeApplicationMissingFieldsLocal(
+      item,
+      activePlateauId,
+      activePlateauTargetStatus,
+      lastReviewedAt,
+    )
+
+    const successors = (item.successors ?? [])
+      .filter((s) => elementById.value.has(s.successorElementId))
+      .map(resolveSuccessionLive)
+    const predecessors = portfolioPredecessorsBySuccessorId.value.get(item.elementId) ?? []
+
+    if (!cfg) {
+      return {
+        ...item,
+        successors,
+        predecessors,
+        title,
+        alias,
+        description,
+        packageId,
+        packagePath,
+        canEdit: editable,
+        lastReviewedAt,
+        lastReviewedByDisplayName,
+        activePlateauTargetStatus,
+        plateauStatuses,
+        technologies,
+        missingFields,
+      }
+    }
+
+    const validIds = new Set(cfg.criteria.map((c) => c.id))
+    const filteredScores = item.scores.filter((s) => validIds.has(s.criterionId))
+    const calc = calculatePortfolioAssessment(
+      cfg.criteria,
+      filteredScores,
+      cfg.businessThreshold,
+      cfg.technicalThreshold,
+    )
+
+    const manualRec = item.manualRecommendation ?? null
+    const effectiveRec = manualRec ?? calc.autoRecommendation
+    let nextReviewDueAt = item.nextReviewDueAt ?? null
+    let isReviewDue = item.isReviewDue
+    if (cfg.reviewIntervalMonths && cfg.reviewIntervalMonths > 0 && item.lastAssessedAt) {
+      const assessed = new Date(item.lastAssessedAt)
+      if (!Number.isNaN(assessed.getTime())) {
+        const due = new Date(assessed.getTime())
+        due.setUTCMonth(due.getUTCMonth() + cfg.reviewIntervalMonths)
+        nextReviewDueAt = due.toISOString()
+        isReviewDue = Date.now() >= due.getTime()
+      }
+    } else {
+      nextReviewDueAt = null
+      isReviewDue = false
+    }
+
+    return {
+      ...item,
+      title,
+      alias,
+      description,
+      packageId,
+      packagePath,
+      businessScore: calc.businessScore,
+      technicalScore: calc.technicalScore,
+      ratedBusinessCriteriaCount: calc.ratedBusinessCount,
+      totalBusinessCriteriaCount: calc.totalBusinessCount,
+      ratedTechnicalCriteriaCount: calc.ratedTechnicalCount,
+      totalTechnicalCriteriaCount: calc.totalTechnicalCount,
+      autoRecommendation: calc.autoRecommendation,
+      effectiveRecommendation: effectiveRec,
+      hasManualOverride: manualRec !== null,
+      nextReviewDueAt,
+      isReviewDue,
+      canEdit: editable,
+      scores: filteredScores,
+      lastReviewedAt,
+      lastReviewedByDisplayName,
+      activePlateauTargetStatus,
+      plateauStatuses,
+      technologies,
+      missingFields,
+      successors,
+      predecessors,
+    }
+  }
+
+  const portfolioItems = computed<ApplicationPortfolioItemDto[]>(() => {
+    const cfg = portfolioConfig.value
+    const bizTotal = cfg?.criteria.filter((c) => c.dimension === 'Business').length ?? 0
+    const techTotal = cfg?.criteria.filter((c) => c.dimension === 'Technical').length ?? 0
+
+    return applicationComponents.value.map((el) => {
+      const stored = portfolioItemsByElementId.value[el.id]
+      if (stored) {
+        return recomputeItemAgainstConfig(stored, cfg, el)
+      }
+      const fallbackItem: ApplicationPortfolioItemDto = {
+        elementId: el.id,
+        packageId: el.packageId,
+        packagePath: getPackagePathLabel(el.packageId),
+        title: el.title,
+        alias: el.alias,
+        description: el.description,
+        businessScore: null,
+        technicalScore: null,
+        ratedBusinessCriteriaCount: 0,
+        totalBusinessCriteriaCount: bizTotal,
+        ratedTechnicalCriteriaCount: 0,
+        totalTechnicalCriteriaCount: techTotal,
+        autoRecommendation: 'Unclassified',
+        manualRecommendation: null,
+        manualJustification: '',
+        manualUpdatedAt: null,
+        manualUpdatedByDisplayName: null,
+        effectiveRecommendation: 'Unclassified',
+        hasManualOverride: false,
+        annualOperatingCost: null,
+        businessCriticality: null,
+        lifecycleStatus: null,
+        organizationalUnit: '',
+        applicationCategory: '',
+        owner: '',
+        lastAssessedAt: null,
+        lastAssessedByDisplayName: null,
+        nextReviewDueAt: null,
+        isReviewDue: false,
+        canEdit: canEditPackage(el.packageId),
+        scores: [],
+        endOfLifeDate: null,
+        actualIntroductionDate: null,
+        actualRetirementDate: null,
+        lastReviewedAt: el.lastReviewedAt ?? null,
+        lastReviewedByDisplayName: el.lastReviewedByDisplayName ?? null,
+        activePlateauTargetStatus: null,
+        plateauStatuses: [],
+        exceptions: [],
+        capabilities: [],
+        technologies: [],
+        applicationInterfaces: [],
+        flows: [],
+        missingFields: [],
+        plannedIntroductionStartDate: null,
+        plannedGoLiveDate: null,
+        plannedPhaseOutStartDate: null,
+        plannedRetirementDate: null,
+        retiredWithoutSuccessor: false,
+        successors: [],
+        predecessors: portfolioPredecessorsBySuccessorId.value.get(el.id) ?? [],
+      }
+      fallbackItem.missingFields = computeApplicationMissingFieldsLocal(
+        fallbackItem,
+        cfg?.activePlateauElementId,
+        null,
+        el.lastReviewedAt ?? null,
+      )
+      return fallbackItem
+    })
+  })
+
+  const portfolioItemByElementId = computed(() => {
+    const map = new Map<string, ApplicationPortfolioItemDto>()
+    for (const item of portfolioItems.value) {
+      map.set(item.elementId, item)
+    }
+    return map
+  })
+
+  const portfolioTechnologies = computed<TechnologyPortfolioItemDto[]>(() => {
+    return elements.value
+      .filter((el) => isTechnologyElementType(el.elementType))
+      .map((el) => {
+        const stored = portfolioTechnologiesByElementId.value[el.id]
+        const vendorSupportEndDate =
+          stored?.vendorSupportEndDate !== undefined
+            ? stored.vendorSupportEndDate
+            : (el.vendorSupportEndDate ?? null)
+        const technologyStandardStatus =
+          stored?.technologyStandardStatus !== undefined
+            ? stored.technologyStandardStatus
+            : (el.technologyStandardStatus ?? null)
+        const lastReviewedAt =
+          el.lastReviewedAt !== undefined
+            ? el.lastReviewedAt
+            : (stored?.lastReviewedAt ?? null)
+        const lastReviewedByDisplayName =
+          el.lastReviewedByDisplayName !== undefined
+            ? el.lastReviewedByDisplayName
+            : (stored?.lastReviewedByDisplayName ?? null)
+
+        return {
+          ...(stored ?? {}),
+          elementId: el.id,
+          packageId: el.packageId,
+          packagePath: getPackagePathLabel(el.packageId) || stored?.packagePath || '',
+          elementType: el.elementType,
+          title: el.title,
+          alias: el.alias,
+          description: el.description,
+          vendorSupportEndDate,
+          technologyStandardStatus,
+          lastReviewedAt,
+          lastReviewedByDisplayName,
+          updatedAt: el.updatedAt,
+          canEdit: canEditPackage(el.packageId),
+          linkedApplications: stored?.linkedApplications ?? [],
+          missingFields: computeTechnologyMissingFieldsLocal(
+            vendorSupportEndDate,
+            technologyStandardStatus,
+            lastReviewedAt,
+          ),
+        }
+      })
+      .sort((a, b) => a.title.localeCompare(b.title))
+  })
+
+  const portfolioTechnologyByElementId = computed(() => {
+    const map = new Map<string, TechnologyPortfolioItemDto>()
+    for (const item of portfolioTechnologies.value) {
+      map.set(item.elementId, item)
+    }
+    return map
+  })
+
+  const portfolioModelReviews = computed<ModelElementReviewItemDto[]>(() => {
+    return elements.value
+      .map((el) => {
+        const stored = portfolioModelReviewsByElementId.value[el.id]
+        const lastReviewedAt =
+          el.lastReviewedAt !== undefined
+            ? el.lastReviewedAt
+            : (stored?.lastReviewedAt ?? null)
+        const lastReviewedByDisplayName =
+          el.lastReviewedByDisplayName !== undefined
+            ? el.lastReviewedByDisplayName
+            : (stored?.lastReviewedByDisplayName ?? null)
+        return {
+          ...(stored ?? {}),
+          elementId: el.id,
+          packageId: el.packageId,
+          packagePath: getPackagePathLabel(el.packageId) || stored?.packagePath || '',
+          elementType: el.elementType,
+          title: el.title,
+          alias: el.alias,
+          lastReviewedAt,
+          lastReviewedByDisplayName,
+          updatedAt: el.updatedAt,
+          canEdit: canEditPackage(el.packageId),
+        }
+      })
+      .sort((a, b) => a.title.localeCompare(b.title))
+  })
+
+  const portfolioSummary = computed<PortfolioSummaryCountsDto>(() =>
+    computePortfolioSummary(
+      portfolioItems.value,
+      portfolioTechnologies.value,
+      portfolioModelReviews.value,
+    ),
+  )
+
+  function getPortfolioItemForElement(elementId: string | null | undefined): ApplicationPortfolioItemDto | null {
+    if (!elementId) return null
+    return portfolioItemByElementId.value.get(elementId) ?? null
+  }
+
+  function getTechnologyItemForElement(elementId: string | null | undefined): TechnologyPortfolioItemDto | null {
+    if (!elementId) return null
+    return portfolioTechnologyByElementId.value.get(elementId) ?? null
+  }
+
+  function applyPortfolioOverview(overview: PortfolioOverviewDto) {
+    portfolioConfig.value = {
+      ...overview.config,
+      visibleProperties: [...overview.config.visibleProperties],
+      criteria: overview.config.criteria.map((c) => ({ ...c })),
+    }
+    const nextMap: Record<string, ApplicationPortfolioItemDto> = {}
+    for (const item of overview.items) {
+      nextMap[item.elementId] = {
+        ...item,
+        scores: item.scores.map((s) => ({ ...s })),
+        plateauStatuses: (item.plateauStatuses ?? []).map((p) => ({ ...p })),
+        exceptions: (item.exceptions ?? []).map((e) => ({ ...e })),
+        capabilities: (item.capabilities ?? []).map((c) => ({ ...c })),
+        technologies: (item.technologies ?? []).map((t) => ({ ...t })),
+        applicationInterfaces: (item.applicationInterfaces ?? []).map((i) => ({ ...i })),
+        flows: (item.flows ?? []).map((f) => ({ ...f })),
+        missingFields: [...(item.missingFields ?? [])],
+        successors: (item.successors ?? []).map((x) => ({ ...x })),
+        predecessors: (item.predecessors ?? []).map((x) => ({ ...x })),
+      }
+    }
+    portfolioItemsByElementId.value = nextMap
+
+    const nextTechMap: Record<string, TechnologyPortfolioItemDto> = {}
+    for (const tech of overview.technologies ?? []) {
+      nextTechMap[tech.elementId] = {
+        ...tech,
+        linkedApplications: tech.linkedApplications.map((a) => ({ ...a })),
+        missingFields: [...tech.missingFields],
+      }
+    }
+    portfolioTechnologiesByElementId.value = nextTechMap
+
+    const nextReviewMap: Record<string, ModelElementReviewItemDto> = {}
+    for (const rev of overview.modelReviews ?? []) {
+      nextReviewMap[rev.elementId] = { ...rev }
+    }
+    portfolioModelReviewsByElementId.value = nextReviewMap
+
+    portfolioCapabilityCoverage.value = (overview.capabilityCoverage ?? []).map((c) => ({
+      ...c,
+      realizingApplications: c.realizingApplications.map((a) => ({ ...a })),
+    }))
+
+    portfolioLoadedProjectId.value = overview.config.projectId
+  }
+
+  function applyPortfolioConfigUpdated(evt: PortfolioConfigUpdatedEventDto) {
+    if (project.value?.id !== evt.projectId) return
+    portfolioConfig.value = {
+      ...evt.config,
+      visibleProperties: [...evt.config.visibleProperties],
+      criteria: evt.config.criteria.map((c) => ({ ...c })),
+    }
+    portfolioLoadedProjectId.value = evt.projectId
+  }
+
+  function applyPortfolioAssessmentUpdated(evt: PortfolioAssessmentUpdatedEventDto) {
+    if (project.value?.id !== evt.projectId) return
+    const existing = portfolioItemsByElementId.value[evt.item.elementId]
+    portfolioItemsByElementId.value = {
+      ...portfolioItemsByElementId.value,
+      [evt.item.elementId]: {
+        ...(existing ?? {}),
+        ...evt.item,
+        scores: evt.item.scores.map((s) => ({ ...s })),
+        plateauStatuses:
+          evt.item.plateauStatuses !== undefined
+            ? evt.item.plateauStatuses.map((p) => ({ ...p }))
+            : existing?.plateauStatuses ?? [],
+        exceptions:
+          evt.item.exceptions !== undefined
+            ? evt.item.exceptions.map((e) => ({ ...e }))
+            : existing?.exceptions ?? [],
+        capabilities:
+          evt.item.capabilities !== undefined
+            ? evt.item.capabilities.map((c) => ({ ...c }))
+            : existing?.capabilities ?? [],
+        technologies:
+          evt.item.technologies !== undefined
+            ? evt.item.technologies.map((t) => ({ ...t }))
+            : existing?.technologies ?? [],
+        applicationInterfaces:
+          evt.item.applicationInterfaces !== undefined
+            ? evt.item.applicationInterfaces.map((i) => ({ ...i }))
+            : existing?.applicationInterfaces ?? [],
+        flows:
+          evt.item.flows !== undefined
+            ? evt.item.flows.map((f) => ({ ...f }))
+            : existing?.flows ?? [],
+        missingFields:
+          evt.item.missingFields !== undefined
+            ? [...evt.item.missingFields]
+            : existing?.missingFields ?? [],
+        successors:
+          evt.item.successors !== undefined
+            ? evt.item.successors.map((x) => ({ ...x }))
+            : existing?.successors ?? [],
+        predecessors:
+          evt.item.predecessors !== undefined
+            ? evt.item.predecessors.map((x) => ({ ...x }))
+            : existing?.predecessors ?? [],
+      },
+    }
+  }
+
+  function applyPortfolioTechnologyUpdated(evt: PortfolioTechnologyUpdatedEventDto) {
+    if (project.value?.id !== evt.projectId) return
+    const existing = portfolioTechnologiesByElementId.value[evt.item.elementId]
+    portfolioTechnologiesByElementId.value = {
+      ...portfolioTechnologiesByElementId.value,
+      [evt.item.elementId]: {
+        ...(existing ?? {}),
+        ...evt.item,
+        linkedApplications: evt.item.linkedApplications.map((a) => ({ ...a })),
+        missingFields: [...evt.item.missingFields],
+      },
+    }
+    // Keep semantic element in sync as well if ElementUpdated hasn't arrived yet
+    const idx = elements.value.findIndex((e) => e.id === evt.item.elementId)
+    if (idx >= 0) {
+      elements.value[idx] = {
+        ...elements.value[idx],
+        vendorSupportEndDate: evt.item.vendorSupportEndDate ?? null,
+        technologyStandardStatus: evt.item.technologyStandardStatus ?? null,
+        lastReviewedAt: evt.item.lastReviewedAt ?? null,
+        lastReviewedByDisplayName: evt.item.lastReviewedByDisplayName ?? null,
+      }
+    }
+  }
+
+  function applyPortfolioElementReviewUpdated(evt: PortfolioElementReviewUpdatedEventDto) {
+    if (project.value?.id !== evt.projectId) return
+    const existing = portfolioModelReviewsByElementId.value[evt.item.elementId]
+    portfolioModelReviewsByElementId.value = {
+      ...portfolioModelReviewsByElementId.value,
+      [evt.item.elementId]: {
+        ...(existing ?? {}),
+        ...evt.item,
+      },
+    }
+    const idx = elements.value.findIndex((e) => e.id === evt.item.elementId)
+    if (idx >= 0) {
+      elements.value[idx] = {
+        ...elements.value[idx],
+        lastReviewedAt: evt.item.lastReviewedAt ?? null,
+        lastReviewedByDisplayName: evt.item.lastReviewedByDisplayName ?? null,
+      }
+    }
+  }
+
+  async function ensurePortfolioLoaded(force = false): Promise<PortfolioOverviewDto | null> {
+    if (!project.value) return null
+    const pid = project.value.id
+    if (!force && portfolioLoadedProjectId.value === pid && portfolioConfig.value) {
+      return {
+        config: portfolioConfig.value,
+        items: portfolioItems.value,
+        summary: portfolioSummary.value,
+        canConfigure: portfolioCanConfigure.value,
+        plateaus: portfolioPlateaus.value,
+        exceptionLinkTargets: portfolioExceptionLinkTargets.value,
+        technologies: portfolioTechnologies.value,
+        capabilityCoverage: portfolioCapabilityCoverage.value,
+        modelReviews: portfolioModelReviews.value,
+      }
+    }
+    portfolioLoading.value = true
+    try {
+      const overview = await api.getPortfolioOverview(pid)
+      if (project.value?.id === pid) {
+        applyPortfolioOverview(overview)
+      }
+      return overview
+    } finally {
+      portfolioLoading.value = false
+    }
+  }
+
+  async function updatePortfolioConfig(
+    payload: UpdatePortfolioConfigRequest,
+  ): Promise<PortfolioOverviewDto> {
+    const pid = requireProjectId()
+    const overview = await api.updatePortfolioConfig(pid, payload)
+    applyPortfolioOverview(overview)
+    return overview
+  }
+
+  async function updatePortfolioActivePlateau(
+    payload: UpdateActivePlateauRequest,
+  ): Promise<PortfolioOverviewDto> {
+    const pid = requireProjectId()
+    const overview = await api.updatePortfolioActivePlateau(pid, payload)
+    applyPortfolioOverview(overview)
+    return overview
+  }
+
+  async function updateApplicationAssessment(
+    elementId: string,
+    payload: UpdateApplicationAssessmentRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.updateApplicationAssessment(pid, elementId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function updateApplicationManualRecommendation(
+    elementId: string,
+    payload: UpdateManualRecommendationRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.updateApplicationManualRecommendation(pid, elementId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function patchApplicationPortfolioMetadata(
+    elementId: string,
+    payload: PatchPortfolioMetadataRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.patchApplicationPortfolioMetadata(pid, elementId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function setApplicationPlateauStatus(
+    elementId: string,
+    plateauElementId: string,
+    payload: SetApplicationPlateauStatusRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.setApplicationPlateauStatus(pid, elementId, plateauElementId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function createApplicationException(
+    elementId: string,
+    payload: CreateApplicationExceptionRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.createApplicationException(pid, elementId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function patchApplicationException(
+    elementId: string,
+    exceptionId: string,
+    payload: PatchApplicationExceptionRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.patchApplicationException(pid, elementId, exceptionId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function closeApplicationException(
+    elementId: string,
+    exceptionId: string,
+    payload: CloseApplicationExceptionRequest = {},
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.closeApplicationException(pid, elementId, exceptionId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function deleteApplicationException(
+    elementId: string,
+    exceptionId: string,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.deleteApplicationException(pid, elementId, exceptionId)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function createApplicationSuccession(
+    elementId: string,
+    payload: CreateApplicationSuccessionRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.createApplicationSuccession(pid, elementId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function patchApplicationSuccession(
+    elementId: string,
+    successionId: string,
+    payload: PatchApplicationSuccessionRequest,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.patchApplicationSuccession(pid, elementId, successionId, payload)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function deleteApplicationSuccession(
+    elementId: string,
+    successionId: string,
+    justification?: string | null,
+  ): Promise<ApplicationPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.deleteApplicationSuccession(pid, elementId, successionId, justification)
+    applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function patchTechnologyGovernance(
+    elementId: string,
+    payload: PatchTechnologyGovernanceRequest,
+  ): Promise<TechnologyPortfolioItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.patchTechnologyGovernance(pid, elementId, payload)
+    applyPortfolioTechnologyUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function patchElementReview(
+    elementId: string,
+    payload: PatchElementReviewRequest,
+  ): Promise<ModelElementReviewItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.patchElementReview(pid, elementId, payload)
+    applyPortfolioElementReviewUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  async function confirmElementReview(
+    elementId: string,
+    payload: ConfirmElementReviewRequest = {},
+  ): Promise<ModelElementReviewItemDto> {
+    const pid = requireProjectId()
+    const updated = await api.confirmElementReview(pid, elementId, payload)
+    applyPortfolioElementReviewUpdated({ projectId: pid, item: updated })
+    return updated
+  }
+
+  // ---------------------------------------------------------------------
+  // Ownership & entity quality (owner cockpit / inspector quality panel)
+  // ---------------------------------------------------------------------
+  const ownershipOverview = ref<ProjectOwnershipOverviewDto | null>(null)
+  const ownershipLoading = ref(false)
+  const ownershipError = ref<string | null>(null)
+  let ownershipRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
+  const ownershipItemById = computed(() => {
+    const map = new Map<string, OwnedEntityItemDto>()
+    for (const it of ownershipOverview.value?.items ?? []) map.set(it.entityId, it)
+    return map
+  })
+
+  function getQualityItem(entityId: string | null | undefined): OwnedEntityItemDto | null {
+    if (!entityId) return null
+    return ownershipItemById.value.get(entityId) ?? null
+  }
+
+  async function loadOwnershipOverview(force = false): Promise<ProjectOwnershipOverviewDto | null> {
+    const pid = project.value?.id
+    if (!pid) return null
+    if (ownershipOverview.value && !force && ownershipOverview.value.projectId === pid) {
+      return ownershipOverview.value
+    }
+    ownershipLoading.value = true
+    ownershipError.value = null
+    try {
+      const data = await api.getOwnershipOverview(pid)
+      if (project.value?.id === pid) ownershipOverview.value = data
+      return data
+    } catch (err) {
+      ownershipError.value = err instanceof Error ? err.message : 'Owner konnten nicht geladen werden.'
+      return null
+    } finally {
+      ownershipLoading.value = false
+    }
+  }
+
+  /** Debounced live refresh of quality scores after REST/SignalR mutations (only once loaded). */
+  watch(ownershipRevision, () => {
+    if (!ownershipOverview.value) return
+    if (ownershipRefreshTimer) clearTimeout(ownershipRefreshTimer)
+    ownershipRefreshTimer = setTimeout(() => {
+      ownershipRefreshTimer = null
+      void loadOwnershipOverview(true)
+    }, 900)
+  })
+
+  async function loadPortfolioHistory(params?: {
+    elementId?: string
+    changeType?: PortfolioHistoryChangeType
+    limit?: number
+  }): Promise<PortfolioHistoryEntryDto[]> {
+    const pid = requireProjectId()
+    return api.getPortfolioHistory(pid, params)
+  }
+
+  const activeViewId = ref<string | null>(null)
+  const catalogRevision = ref(0)
+  const selectedElementId = ref<string | null>(null)
+  const selectedNodeId = ref<string | null>(null)
+  const elementFocus = shallowRef<{ viewId: string; nodeId: string } | null>(null)
+  const selectedEdgeId = ref<string | null>(null)
+  const selectedRelationshipId = ref<string | null>(null)
+  const inspectorTab = ref<'properties' | 'comments' | 'ai' | 'analysis'>('properties')
+
+  // Shared AI model selection (persisted in localStorage, shared between KI-Chat and KI-Layout)
+  const selectedAiProvider = ref<string | null>(localStorage.getItem('ea_ai_provider') || null)
+  const selectedAiModelId = ref<string | null>(localStorage.getItem('ea_ai_model_id') || null)
+  const aiChatFocusRequest = ref<{ seq: number; prefill?: string } | null>(null)
+  let aiChatFocusSeq = 0
+
+  const analysisTabRequest = ref<{
+    seq: number
+    tab: 'impact'
+    elementId?: string | null
+  } | null>(null)
+  let analysisTabSeq = 0
+
+  /**
+   * Asks the context panel to open a section of the properties tab, e.g. "Verantwortung" from the portfolio detail page
+   * (REQ-IA-08 PF-43). The panel opens itself if it is collapsed to its icon bar (PF-42).
+   */
+  const inspectorSectionRequest = shallowRef<{ seq: number; section: string } | null>(null)
+  let inspectorSectionSeq = 0
+  function requestInspectorSection(section: string) {
+    inspectorTab.value = 'properties'
+    inspectorSectionRequest.value = { seq: ++inspectorSectionSeq, section }
+  }
+
+  /**
+   * Per-area UI state (REQ-IA-03 BN-13): survives switching between areas of the same workspace and is discarded when
+   * the workspace changes. Links with query parameters take precedence over this state.
+   */
+  const areaState = reactive<AreaState>(createAreaState())
+
+  function resetAreaState() {
+    Object.assign(areaState, createAreaState())
+  }
+
+  function setSelectedAiModel(provider: string | null, modelId: string | null) {
+    selectedAiProvider.value = provider
+    selectedAiModelId.value = modelId
+    if (provider && modelId) {
+      localStorage.setItem('ea_ai_provider', provider)
+      localStorage.setItem('ea_ai_model_id', modelId)
+    } else {
+      localStorage.removeItem('ea_ai_provider')
+      localStorage.removeItem('ea_ai_model_id')
+    }
+  }
+
+  function openAiChat(prefill?: string) {
+    inspectorTab.value = 'ai'
+    aiChatFocusRequest.value = { seq: ++aiChatFocusSeq, prefill }
+  }
+
+  function openAnalysisPanel(
+    tab: 'impact' = 'impact',
+    elementId?: string | null,
+  ) {
+    inspectorTab.value = 'analysis'
+    analysisTabRequest.value = {
+      seq: ++analysisTabSeq,
+      tab,
+      elementId: elementId ?? selectedElementId.value ?? impactAnalysis.value?.rootElement.elementId ?? null,
+    }
+  }
+
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+  const accessRevoked = ref(false)
+  /** True while the element/view/relationship inspector holds unsaved input (guards tenant/workspace switches). */
+  const inspectorDirty = ref(false)
+
+  const canEdit = computed(() => project.value?.currentUserRole === 'Editor')
+  const canManageProject = computed(() => Boolean(project.value?.canManageProject))
+  const editableTeamIdSet = computed(() => new Set(project.value?.editableTeamIds ?? []))
+  const participatingTeamById = computed(() => {
+    const map = new Map<string, ProjectTeamOptionDto>()
+    for (const t of participatingTeams.value) {
+      map.set(t.id, t)
+    }
+    return map
+  })
+  const canComment = computed(
+    () =>
+      project.value?.currentUserRole === 'Editor' ||
+      project.value?.currentUserRole === 'Commenter',
+  )
+
+  function getEffectivePackageOwner(packageId: string): {
+    teamId: string | null
+    teamName: string | null
+    isInherited: boolean
+  } {
+    const visited = new Set<string>()
+    let cursor = packageById.value.get(packageId)
+    let depth = 0
+    while (cursor && !visited.has(cursor.id)) {
+      visited.add(cursor.id)
+      if (cursor.ownerTeamId) {
+        const teamName = participatingTeamById.value.get(cursor.ownerTeamId)?.name ?? null
+        return { teamId: cursor.ownerTeamId, teamName, isInherited: depth > 0 }
+      }
+      cursor = cursor.parentPackageId ? packageById.value.get(cursor.parentPackageId) : undefined
+      depth++
+    }
+    return { teamId: null, teamName: null, isInherited: false }
+  }
+
+  function canEditPackage(packageId: string | null | undefined): boolean {
+    if (!canEdit.value || !packageId) return false
+    if (canManageProject.value) return true
+    const eff = getEffectivePackageOwner(packageId)
+    if (!eff.teamId) return true
+    return editableTeamIdSet.value.has(eff.teamId)
+  }
+
+  const currentUserId = computed(() => useAuthStore().user?.id ?? null)
+
+  /** True when the current Editor is registered as personal owner of the given entity owner id. */
+  function isOwnedByCurrentUser(ownerUserId: string | null | undefined): boolean {
+    return canEdit.value && !!ownerUserId && !!currentUserId.value && ownerUserId === currentUserId.value
+  }
+
+  /** Content edits: department package authority OR personal ownership (mirrors backend CanEditEntityContent). */
+  function canEditElement(elementId: string | null | undefined): boolean {
+    if (!canEdit.value || !elementId) return false
+    const el = elementById.value.get(elementId)
+    if (!el) return false
+    return !el.catalogReference && (canEditPackage(el.packageId) || isOwnedByCurrentUser(el.ownerUserId))
+  }
+
+  /** Structural element edits (move package, change type, delete) require package authority. */
+  function canManageElement(elementId: string | null | undefined): boolean {
+    if (!canEdit.value || !elementId) return false
+    const el = elementById.value.get(elementId)
+    if (!el) return false
+    return !el.catalogReference && canEditPackage(el.packageId)
+  }
+
+  /** Assigning/changing the personal owner requires package authority. */
+  function canAssignOwner(packageId: string | null | undefined): boolean {
+    return canEditPackage(packageId)
+  }
+
+  function resolveOwnerDisplayName(
+    ownerUserId: string | null | undefined,
+    fallback?: string | null,
+  ): string | null {
+    if (!ownerUserId) return null
+    return (
+      fallback ??
+      assignableOwners.value.find((o) => o.userId === ownerUserId)?.displayName ??
+      mentionableUsers.value.find((u) => u.id === ownerUserId)?.displayName ??
+      null
+    )
+  }
+
+  function isEntityOwnedByMe(ownerUserId: string | null | undefined): boolean {
+    return !!ownerUserId && !!currentUserId.value && ownerUserId === currentUserId.value
+  }
+
+  function canEditRelationship(relationshipId: string | null | undefined): boolean {
+    if (!canEdit.value || !relationshipId) return false
+    const rel = relationshipById.value.get(relationshipId)
+    if (!rel) return false
+    return canEditElement(rel.sourceElementId) || canEditElement(rel.targetElementId)
+  }
+
+  /** View metadata/status/lock & node maintenance: package authority OR personal view ownership. */
+  function canManageView(viewId: string | null | undefined): boolean {
+    if (!canEdit.value || !viewId) return false
+    const v = viewById.value.get(viewId)
+    if (!v) return false
+    return canEditPackage(v.packageId) || isOwnedByCurrentUser(v.ownerUserId)
+  }
+
+  function canEditView(viewId: string | null | undefined): boolean {
+    return canManageView(viewId)
+  }
+
+  /** Deleting / moving a view requires package authority. */
+  function canDeleteView(viewId: string | null | undefined): boolean {
+    if (!canEdit.value || !viewId) return false
+    const v = viewById.value.get(viewId)
+    if (!v) return false
+    return canEditPackage(v.packageId)
+  }
+
+  function canEditViewContent(viewId: string | null | undefined): boolean {
+    if (!viewId) return false
+    const v = viewById.value.get(viewId)
+    if (!v) return false
+    return canManageView(viewId) && !v.isLocked
+  }
+
+  const canManageActiveView = computed(() => canManageView(activeViewId.value))
+  const canEditActiveViewContent = computed(() => canEditViewContent(activeViewId.value))
+
+  const connectionStatus = ref<ConnectionStatus>('disconnected')
+  const reconnecting = ref(false)
+  const presenceUsers = ref<PresenceUserDto[]>([])
+
+  // Track active local drags (supports single & multi-select) so updates don't fight the pointer
+  const draggingNodeIds = ref<Set<string>>(new Set())
+  const draggingNodeId = computed<string | null>(() => {
+    const first = draggingNodeIds.value.values().next()
+    return first.done ? null : first.value
+  })
+  const draggingEdgeId = ref<string | null>(null)
+  const draggingTreeElementId = ref<string | null>(null)
+  const draggingTreeItem = ref<{
+    type: 'Package' | 'View' | 'Element'
+    id: string
+    sourcePackageId: string | null
+    sourceModelRootId?: string
+  } | null>(null)
+
+  // Shared sidebar tree expansion & reveal state (packages collapsed by default)
+  const expandedPackageIds = ref<Record<string, boolean>>({})
+  const collapsedModelRootIds = ref<Record<string, boolean>>({})
+  /** Model or package last clicked in the explorer; "+ Neu" pre-fills its dialogs with it (REQ-IA-02 MO-02). */
+  const explorerAnchor = ref<{ type: 'Root' | 'Package'; id: string } | null>(null)
+  const revealedTreeItem = ref<{
+    type: 'Package' | 'View' | 'Element'
+    id: string
+    seq: number
+  } | null>(null)
+  let revealSeq = 0
+
+  // Local ephemeral AI diagram draft rendered directly on the canvas before Accept/Discard
+  const stagedAiDraft = ref<StagedAiDraftState | null>(null)
+  const hasStagedAiDraft = computed(() => stagedAiDraft.value !== null)
+  const aiLayoutOptimizing = ref(false)
+  const rowLayoutAligning = ref(false)
+  const aiLayoutStatusMessage = ref<string | null>(null)
+  const aiLayoutVersion = ref(0)
+
+  // Maps for O(1) lookup
+  const modelRootById = computed(() => {
+    const map = new Map<string, ModelRootDto>()
+    for (const root of modelRoots.value) map.set(root.id, root)
+    return map
+  })
+
+  const packageById = computed(() => {
+    const map = new Map<string, PackageDto>()
+    for (const pkg of packages.value) map.set(pkg.id, pkg)
+    return map
+  })
+
+  const elementById = computed(() => {
+    const map = new Map<string, ModelElementDto>()
+    for (const el of elements.value) map.set(el.id, el)
+    if (stagedAiDraft.value) {
+      for (const stagedEl of stagedAiDraft.value.stagedElements) {
+        map.set(stagedEl.id, stagedEl)
+      }
+    }
+    return map
+  })
+
+  /** One synchronization point per Implementation Event – identical in every view / tree selection. */
+  const synchronizationPointByElementId = computed(() => {
+    const map = new Map<string, SynchronizationPointDto>()
+    for (const sp of synchronizationPoints.value) map.set(sp.elementId, sp)
+    return map
+  })
+
+  function elementOptionsOfType(elementType: string) {
+    return elements.value
+      .filter((e) => e.elementType === elementType)
+      .map((e) => ({ id: e.id, title: e.title, packagePath: getPackagePathLabel(e.packageId) }))
+      .sort((a, b) => a.title.localeCompare(b.title, 'de'))
+  }
+
+  const projectPlateaus = computed(() => elementOptionsOfType('ArchiMate_Plateau'))
+  const projectDeliverables = computed(() => elementOptionsOfType('ArchiMate_Deliverable'))
+
+  function upsertSynchronizationPoint(dto: SynchronizationPointDto) {
+    const idx = synchronizationPoints.value.findIndex(
+      (s) => s.id === dto.id || s.elementId === dto.elementId,
+    )
+    const prev = idx >= 0 ? synchronizationPoints.value[idx] : undefined
+    // Spread-first so new DTO fields are never silently dropped
+    const merged: SynchronizationPointDto = {
+      ...(prev ?? {}),
+      ...dto,
+      criteria: (dto.criteria ?? [])
+        .map((c) => ({ ...c }))
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)),
+    }
+    if (idx >= 0) synchronizationPoints.value[idx] = merged
+    else synchronizationPoints.value.push(merged)
+  }
+
+  function removeSynchronizationPointLocal(evt: Pick<SynchronizationPointDeletedEventDto, 'id' | 'elementId'>) {
+    synchronizationPoints.value = synchronizationPoints.value.filter(
+      (s) => s.id !== evt.id && s.elementId !== evt.elementId,
+    )
+  }
+
+  /** Mirrors the backend cleanup when elements are deleted (event, plateau or deliverable). */
+  function cleanupSynchronizationPointsForElements(removedElementIds: Set<string>) {
+    if (removedElementIds.size === 0 || synchronizationPoints.value.length === 0) return
+    synchronizationPoints.value = synchronizationPoints.value
+      .filter(
+        (s) =>
+          !removedElementIds.has(s.elementId) &&
+          !removedElementIds.has(s.sourcePlateauElementId) &&
+          !removedElementIds.has(s.targetPlateauElementId),
+      )
+      .map((s) =>
+        s.criteria.some((c) => c.deliverableElementId && removedElementIds.has(c.deliverableElementId))
+          ? {
+              ...s,
+              criteria: s.criteria.map((c) =>
+                c.deliverableElementId && removedElementIds.has(c.deliverableElementId)
+                  ? { ...c, deliverableElementId: null, deliverableTitle: null }
+                  : c,
+              ),
+            }
+          : s,
+      )
+  }
+
+  async function saveSynchronizationPoint(
+    elementId: string,
+    payload: UpsertSynchronizationPointRequest,
+  ): Promise<SynchronizationPointDto> {
+    const pid = requireProjectId()
+    const dto = await api.upsertSynchronizationPoint(pid, elementId, payload)
+    upsertSynchronizationPoint(dto)
+    if (payload.title) {
+      const el = elements.value.find((e) => e.id === elementId)
+      if (el && el.title !== payload.title.trim()) upsertElement({ ...el, title: payload.title.trim() })
+    }
+    return dto
+  }
+
+  async function removeSynchronizationPoint(elementId: string): Promise<void> {
+    const pid = requireProjectId()
+    const existing = synchronizationPointByElementId.value.get(elementId)
+    await api.deleteSynchronizationPoint(pid, elementId)
+    if (existing) removeSynchronizationPointLocal(existing)
+  }
+
+  async function addSynchronizationPointCriterion(
+    elementId: string,
+    payload: CreateSynchronizationPointCriterionRequest,
+  ): Promise<SynchronizationPointDto> {
+    const dto = await api.addSynchronizationPointCriterion(requireProjectId(), elementId, payload)
+    upsertSynchronizationPoint(dto)
+    return dto
+  }
+
+  async function patchSynchronizationPointCriterion(
+    elementId: string,
+    criterionId: string,
+    payload: PatchSynchronizationPointCriterionRequest,
+  ): Promise<SynchronizationPointDto> {
+    const dto = await api.patchSynchronizationPointCriterion(
+      requireProjectId(),
+      elementId,
+      criterionId,
+      payload,
+    )
+    upsertSynchronizationPoint(dto)
+    return dto
+  }
+
+  async function setSynchronizationPointCriterionFulfilled(
+    elementId: string,
+    criterionId: string,
+    isFulfilled: boolean,
+  ): Promise<SynchronizationPointDto> {
+    const dto = await api.confirmSynchronizationPointCriterion(
+      requireProjectId(),
+      elementId,
+      criterionId,
+      { isFulfilled },
+    )
+    upsertSynchronizationPoint(dto)
+    return dto
+  }
+
+  async function deleteSynchronizationPointCriterion(
+    elementId: string,
+    criterionId: string,
+  ): Promise<SynchronizationPointDto> {
+    const dto = await api.deleteSynchronizationPointCriterion(
+      requireProjectId(),
+      elementId,
+      criterionId,
+    )
+    upsertSynchronizationPoint(dto)
+    return dto
+  }
+
+  const relationshipById = computed(() => {
+    const map = new Map<string, ModelRelationshipDto>()
+    for (const rel of relationships.value) map.set(rel.id, rel)
+    if (stagedAiDraft.value) {
+      for (const stagedRel of stagedAiDraft.value.stagedRelationships) {
+        map.set(stagedRel.id, stagedRel)
+      }
+    }
+    return map
+  })
+
+  const viewById = computed(() => {
+    const map = new Map<string, DiagramViewDto>()
+    for (const v of views.value) map.set(v.id, v)
+    return map
+  })
+
+  const activeView = computed<DiagramViewDto | null>(() => {
+    const staged = stagedAiDraft.value
+    if (staged) {
+      if (staged.draft.mode === 'createView') {
+        return {
+          id: staged.stagedViewId,
+          projectId: project.value?.id ?? '',
+          packageId: staged.draft.targetPackageId ?? '',
+          shortCode: '',
+          name: staged.draft.proposedViewName,
+          viewType: staged.draft.proposedViewType,
+          description: staged.draft.proposedViewDescription,
+          nodes: staged.stagedNodes,
+          edges: staged.stagedEdges,
+        }
+      }
+      const base = viewById.value.get(staged.stagedViewId)
+      if (base) {
+        return {
+          ...base,
+          nodes: [...base.nodes, ...staged.stagedNodes],
+          edges: [...base.edges, ...staged.stagedEdges],
+        }
+      }
+    }
+    if (!activeViewId.value) return null
+    return viewById.value.get(activeViewId.value) ?? null
+  })
+
+  function getAiDraftNodeStatus(nodeId: string): 'existing' | 'new' | null {
+    const meta = stagedAiDraft.value?.nodeMetaById[nodeId]
+    if (!meta) return null
+    return meta.isExisting ? 'existing' : 'new'
+  }
+
+  const selectedElement = computed<ModelElementDto | null>(() => {
+    if (!selectedElementId.value) return null
+    return elementById.value.get(selectedElementId.value) ?? null
+  })
+
+  const selectedNode = computed<ViewNodeDto | null>(() => {
+    if (!activeView.value || !selectedNodeId.value) return null
+    return activeView.value.nodes.find((n) => n.id === selectedNodeId.value) ?? null
+  })
+
+  const selectedEdge = computed<ViewEdgeDto | null>(() => {
+    if (!activeView.value || !selectedEdgeId.value) return null
+    return activeView.value.edges.find((e) => e.id === selectedEdgeId.value) ?? null
+  })
+
+  const selectedRelationship = computed<ModelRelationshipDto | null>(() => {
+    if (selectedEdge.value) {
+      return relationshipById.value.get(selectedEdge.value.relationshipId) ?? null
+    }
+    if (selectedRelationshipId.value) {
+      return relationshipById.value.get(selectedRelationshipId.value) ?? null
+    }
+    return null
+  })
+
+  function commentTargetKey(targetType: CommentTargetType, targetId: string): string {
+    return `${targetType}:${targetId}`
+  }
+
+  const openCommentCountByTarget = computed(() => {
+    const map = new Map<string, number>()
+    if (!canComment.value) return map
+    for (const c of comments.value) {
+      if (c.parentCommentId === null && !c.isResolved) {
+        const k = commentTargetKey(c.targetType, c.targetId)
+        map.set(k, (map.get(k) ?? 0) + 1)
+      }
+    }
+    return map
+  })
+
+  const totalCommentCountByTarget = computed(() => {
+    const map = new Map<string, number>()
+    if (!canComment.value) return map
+    for (const c of comments.value) {
+      if (c.parentCommentId === null) {
+        const k = commentTargetKey(c.targetType, c.targetId)
+        map.set(k, (map.get(k) ?? 0) + 1)
+      }
+    }
+    return map
+  })
+
+  const openProjectCommentCount = computed(() => {
+    if (!canComment.value) return 0
+    return comments.value.filter((c) => c.parentCommentId === null && !c.isResolved).length
+  })
+
+  const openActiveViewCommentCount = computed(() => {
+    if (!canComment.value || !activeView.value) return 0
+    const view = activeView.value
+    const elIds = new Set(view.nodes.map((n) => n.elementId))
+    const relIds = new Set(view.edges.map((e) => e.relationshipId))
+    return comments.value.filter((c) => {
+      if (c.parentCommentId !== null || c.isResolved) return false
+      if (c.targetType === 'View') return c.targetId === view.id
+      if (c.targetType === 'Element') return elIds.has(c.targetId)
+      if (c.targetType === 'Relationship') return relIds.has(c.targetId)
+      return false
+    }).length
+  })
+
+  function getOpenCommentCount(targetType: CommentTargetType, targetId: string): number {
+    if (!canComment.value) return 0
+    return openCommentCountByTarget.value.get(commentTargetKey(targetType, targetId)) ?? 0
+  }
+
+  function getTotalCommentCount(targetType: CommentTargetType, targetId: string): number {
+    if (!canComment.value) return 0
+    return totalCommentCountByTarget.value.get(commentTargetKey(targetType, targetId)) ?? 0
+  }
+
+  function getCommentsForTarget(targetType: CommentTargetType, targetId: string): CommentDto[] {
+    if (!canComment.value) return []
+    return comments.value
+      .filter((c) => c.targetType === targetType && c.targetId === targetId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+  }
+
+  const isEmpty = computed(() => {
+    return (
+      modelRoots.value.length === 0 &&
+      packages.value.length === 0 &&
+      elements.value.length === 0 &&
+      views.value.length === 0
+    )
+  })
+
+  const collaboratorsInActiveView = computed(() => {
+    if (!activeViewId.value) return []
+    return presenceUsers.value.filter((u) => u.viewId === activeViewId.value)
+  })
+
+  function getModelRootForPackage(packageId: string): ModelRootDto | undefined {
+    const pkg = packageById.value.get(packageId)
+    if (!pkg) return undefined
+    return modelRootById.value.get(pkg.modelRootId)
+  }
+
+  function getPackagePathSegments(packageId: string): string[] {
+    const segments: string[] = []
+    let current = packageById.value.get(packageId)
+    const visited = new Set<string>()
+    while (current && !visited.has(current.id)) {
+      visited.add(current.id)
+      segments.unshift(current.name)
+      current = current.parentPackageId
+        ? packageById.value.get(current.parentPackageId)
+        : undefined
+    }
+    const root = getModelRootForPackage(packageId)
+    if (root) {
+      segments.unshift(root.name)
+    }
+    return segments
+  }
+
+  function getPackagePathLabel(packageId: string): string {
+    return getPackagePathSegments(packageId).join(' / ')
+  }
+
+  function getViewsForElement(elementId: string): DiagramViewDto[] {
+    return views.value.filter((v) => v.nodes.some((n) => n.elementId === elementId))
+  }
+
+  function getRelationshipsForElement(elementId: string): EnrichedRelationship[] {
+    const el = elementById.value.get(elementId)
+    const result: EnrichedRelationship[] = []
+
+    for (const rel of relationships.value) {
+      if (rel.sourceElementId === elementId) {
+        const target = elementById.value.get(rel.targetElementId)
+        result.push({
+          relationship: rel,
+          direction: 'outgoing',
+          otherElement: target,
+          isCrossNotation: isCrossNotationRelationship(el?.elementType, target?.elementType),
+          otherElementViews: target ? getViewsForElement(target.id) : [],
+        })
+      } else if (rel.targetElementId === elementId) {
+        const source = elementById.value.get(rel.sourceElementId)
+        result.push({
+          relationship: rel,
+          direction: 'incoming',
+          otherElement: source,
+          isCrossNotation: isCrossNotationRelationship(source?.elementType, el?.elementType),
+          otherElementViews: source ? getViewsForElement(source.id) : [],
+        })
+      }
+    }
+
+    return result
+  }
+
+  function hasCrossNotationLinks(elementId: string): boolean {
+    const el = elementById.value.get(elementId)
+    if (!el) return false
+    return relationships.value.some((rel) => {
+      if (rel.sourceElementId === elementId) {
+        const target = elementById.value.get(rel.targetElementId)
+        return isCrossNotationRelationship(el.elementType, target?.elementType)
+      }
+      if (rel.targetElementId === elementId) {
+        const source = elementById.value.get(rel.sourceElementId)
+        return isCrossNotationRelationship(source?.elementType, el.elementType)
+      }
+      return false
+    })
+  }
+
+  function nextPlacementCoords(viewId: string): { x: number; y: number } {
+    const view = viewById.value.get(viewId)
+    if (!view || view.nodes.length === 0) {
+      return { x: 100, y: 100 }
+    }
+    const idx = view.nodes.length
+    const col = idx % 3
+    const row = Math.floor(idx / 3)
+    const baseX = 90 + col * 290
+    const baseY = 90 + row * 170
+
+    // Avoid exact overlap with existing node positions
+    let x = baseX
+    let y = baseY
+    let guard = 0
+    while (
+      guard < 25 &&
+      view.nodes.some((n) => Math.abs(n.x - x) < 40 && Math.abs(n.y - y) < 40)
+    ) {
+      x += 45
+      y += 35
+      guard++
+    }
+    return { x, y }
+  }
+
+  // Upsert helpers (idempotent across REST + SignalR)
+  function upsertModelRoot(root: ModelRootDto) {
+    const idx = modelRoots.value.findIndex((r) => r.id === root.id)
+    if (idx >= 0) modelRoots.value[idx] = root
+    else modelRoots.value.push(root)
+    modelRoots.value.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  }
+
+  function removeModelRootLocal(modelRootId: string) {
+    modelRoots.value = modelRoots.value.filter((r) => r.id !== modelRootId)
+    const removedPkgIds = new Set(
+      packages.value.filter((p) => p.modelRootId === modelRootId).map((p) => p.id),
+    )
+    packages.value = packages.value.filter((p) => p.modelRootId !== modelRootId)
+    const removedElIds = new Set(
+      elements.value.filter((e) => removedPkgIds.has(e.packageId)).map((e) => e.id),
+    )
+    elements.value = elements.value.filter((e) => !removedPkgIds.has(e.packageId))
+    const removedRelIds = new Set(
+      relationships.value
+        .filter((r) => removedElIds.has(r.sourceElementId) || removedElIds.has(r.targetElementId))
+        .map((r) => r.id),
+    )
+    const removedViewIds = new Set(
+      views.value.filter((v) => removedPkgIds.has(v.packageId)).map((v) => v.id),
+    )
+    relationships.value = relationships.value.filter(
+      (r) => !removedElIds.has(r.sourceElementId) && !removedElIds.has(r.targetElementId),
+    )
+    views.value = views.value.filter((v) => !removedPkgIds.has(v.packageId))
+    comments.value = comments.value.filter(
+      (c) =>
+        !(c.targetType === 'Element' && removedElIds.has(c.targetId)) &&
+        !(c.targetType === 'Relationship' && removedRelIds.has(c.targetId)) &&
+        !(c.targetType === 'View' && removedViewIds.has(c.targetId)),
+    )
+    if (selectedRelationshipId.value && removedRelIds.has(selectedRelationshipId.value)) {
+      selectedRelationshipId.value = null
+    }
+    for (const v of views.value) {
+      const removedNodeIds = new Set(
+        v.nodes.filter((n) => removedElIds.has(n.elementId)).map((n) => n.id),
+      )
+      v.nodes = v.nodes.filter((n) => !removedElIds.has(n.elementId))
+      v.edges = v.edges.filter(
+        (e) => !removedNodeIds.has(e.sourceNodeId) && !removedNodeIds.has(e.targetNodeId),
+      )
+    }
+    if (project.value?.defaultViewId && removedViewIds.has(project.value.defaultViewId)) {
+      project.value = { ...project.value, defaultViewId: null }
+    }
+    if (activeViewId.value && !views.value.some((v) => v.id === activeViewId.value)) {
+      const defId = project.value?.defaultViewId
+      activeViewId.value =
+        defId && views.value.some((v) => v.id === defId) ? defId : (views.value[0]?.id ?? null)
+    }
+    if (selectedElementId.value && removedElIds.has(selectedElementId.value)) {
+      selectedElementId.value = null
+      selectedNodeId.value = null
+    }
+  }
+
+  function upsertPackage(pkg: PackageDto) {
+    const idx = packages.value.findIndex((p) => p.id === pkg.id)
+    if (idx >= 0) packages.value[idx] = pkg
+    else packages.value.push(pkg)
+    packages.value.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  }
+
+  function removePackageLocal(packageId: string) {
+    // Collect descendant package IDs as well
+    const toRemove = new Set<string>([packageId])
+    let added = true
+    while (added) {
+      added = false
+      for (const p of packages.value) {
+        if (p.parentPackageId && toRemove.has(p.parentPackageId) && !toRemove.has(p.id)) {
+          toRemove.add(p.id)
+          added = true
+        }
+      }
+    }
+    packages.value = packages.value.filter((p) => !toRemove.has(p.id))
+    const removedElIds = new Set(
+      elements.value.filter((e) => toRemove.has(e.packageId)).map((e) => e.id),
+    )
+    elements.value = elements.value.filter((e) => !toRemove.has(e.packageId))
+    cleanupSynchronizationPointsForElements(removedElIds)
+    const removedRelIds = new Set(
+      relationships.value
+        .filter((r) => removedElIds.has(r.sourceElementId) || removedElIds.has(r.targetElementId))
+        .map((r) => r.id),
+    )
+    const removedViewIds = new Set(
+      views.value.filter((v) => toRemove.has(v.packageId)).map((v) => v.id),
+    )
+    relationships.value = relationships.value.filter(
+      (r) => !removedElIds.has(r.sourceElementId) && !removedElIds.has(r.targetElementId),
+    )
+    views.value = views.value.filter((v) => !toRemove.has(v.packageId))
+    comments.value = comments.value.filter(
+      (c) =>
+        !(c.targetType === 'Element' && removedElIds.has(c.targetId)) &&
+        !(c.targetType === 'Relationship' && removedRelIds.has(c.targetId)) &&
+        !(c.targetType === 'View' && removedViewIds.has(c.targetId)),
+    )
+    if (selectedRelationshipId.value && removedRelIds.has(selectedRelationshipId.value)) {
+      selectedRelationshipId.value = null
+    }
+    for (const v of views.value) {
+      const removedNodeIds = new Set(
+        v.nodes.filter((n) => removedElIds.has(n.elementId)).map((n) => n.id),
+      )
+      v.nodes = v.nodes.filter((n) => !removedElIds.has(n.elementId))
+      v.edges = v.edges.filter(
+        (e) => !removedNodeIds.has(e.sourceNodeId) && !removedNodeIds.has(e.targetNodeId),
+      )
+    }
+    if (project.value?.defaultViewId && removedViewIds.has(project.value.defaultViewId)) {
+      project.value = { ...project.value, defaultViewId: null }
+    }
+    if (activeViewId.value && !views.value.some((v) => v.id === activeViewId.value)) {
+      const defId = project.value?.defaultViewId
+      activeViewId.value =
+        defId && views.value.some((v) => v.id === defId) ? defId : (views.value[0]?.id ?? null)
+    }
+    if (selectedElementId.value && removedElIds.has(selectedElementId.value)) {
+      selectedElementId.value = null
+      selectedNodeId.value = null
+    }
+  }
+
+  function upsertElement(element: ModelElementDto) {
+    const prev = elements.value.find((e) => e.id === element.id)
+    const previousReference = prev?.catalogReference
+    const incomingReference = element.catalogReference
+    if (previousReference && incomingReference && previousReference.entryId === incomingReference.entryId) {
+      if (incomingReference.version < previousReference.version ||
+          (incomingReference.version === previousReference.version && previousReference.deprecated && !incomingReference.deprecated)) return
+    }
+    const normalized: ModelElementDto = {
+      // Spread-first so new DTO fields are never silently dropped
+      ...(prev ?? {}),
+      ...element,
+      ownerUserId: element.ownerUserId ?? null,
+      ownerDisplayName: element.ownerUserId
+        ? (element.ownerDisplayName ??
+          (prev?.ownerUserId === element.ownerUserId ? prev?.ownerDisplayName : null) ??
+          resolveOwnerDisplayName(element.ownerUserId))
+        : null,
+      notes: element.notes ?? '',
+      tags: [...(element.tags || [])],
+      stereotype: element.stereotype ?? null,
+      attributes: [...(element.attributes || [])],
+      operations: [...(element.operations || [])],
+      sortOrder: element.sortOrder ?? 0,
+    }
+    ownershipRevision.value++
+    const idx = elements.value.findIndex((e) => e.id === element.id)
+    if (idx >= 0) {
+      // Update semantic element in-place without touching any ViewNode coordinates
+      elements.value[idx] = normalized
+    } else {
+      elements.value.push(normalized)
+    }
+    elements.value.sort(
+      (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.title.localeCompare(b.title),
+    )
+  }
+
+  function removeElementLocal(elementId: string) {
+    ownershipRevision.value++
+    elements.value = elements.value.filter((e) => e.id !== elementId)
+    cleanupSynchronizationPointsForElements(new Set([elementId]))
+    const removedRelIds = new Set(
+      relationships.value
+        .filter((r) => r.sourceElementId === elementId || r.targetElementId === elementId)
+        .map((r) => r.id),
+    )
+    relationships.value = relationships.value.filter((r) => !removedRelIds.has(r.id))
+    for (const v of views.value) {
+      const removedNodeIds = new Set(
+        v.nodes.filter((n) => n.elementId === elementId).map((n) => n.id),
+      )
+      v.nodes = v.nodes.filter((n) => n.elementId !== elementId)
+      v.edges = v.edges.filter(
+        (e) =>
+          !removedRelIds.has(e.relationshipId) &&
+          !removedNodeIds.has(e.sourceNodeId) &&
+          !removedNodeIds.has(e.targetNodeId),
+      )
+    }
+    comments.value = comments.value.filter(
+      (c) =>
+        !(c.targetType === 'Element' && c.targetId === elementId) &&
+        !(c.targetType === 'Relationship' && removedRelIds.has(c.targetId)),
+    )
+    if (selectedElementId.value === elementId) {
+      selectedElementId.value = null
+      selectedNodeId.value = null
+    }
+    if (selectedRelationshipId.value && removedRelIds.has(selectedRelationshipId.value)) {
+      selectedRelationshipId.value = null
+    }
+  }
+
+  let portfolioRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
+  function schedulePortfolioRefresh() {
+    if (!project.value || portfolioLoadedProjectId.value !== project.value.id) return
+    if (portfolioRefreshTimer) clearTimeout(portfolioRefreshTimer)
+    portfolioRefreshTimer = setTimeout(() => {
+      portfolioRefreshTimer = null
+      if (project.value && portfolioLoadedProjectId.value === project.value.id) {
+        void ensurePortfolioLoaded(true).catch(() => {})
+      }
+    }, 250)
+  }
+
+  function upsertRelationship(rel: ModelRelationshipDto) {
+    ownershipRevision.value++
+    const idx = relationships.value.findIndex((r) => r.id === rel.id)
+    if (idx >= 0) relationships.value[idx] = rel
+    else relationships.value.push(rel)
+    schedulePortfolioRefresh()
+  }
+
+  function removeRelationshipLocal(relationshipId: string) {
+    ownershipRevision.value++
+    relationships.value = relationships.value.filter((r) => r.id !== relationshipId)
+    comments.value = comments.value.filter(
+      (c) => !(c.targetType === 'Relationship' && c.targetId === relationshipId),
+    )
+    if (selectedRelationshipId.value === relationshipId) {
+      selectedRelationshipId.value = null
+    }
+    for (const v of views.value) {
+      const hadSelected = v.edges.some(
+        (e) => e.relationshipId === relationshipId && e.id === selectedEdgeId.value,
+      )
+      v.edges = v.edges.filter((e) => e.relationshipId !== relationshipId)
+      if (hadSelected) selectedEdgeId.value = null
+    }
+    schedulePortfolioRefresh()
+  }
+
+  function upsertView(view: DiagramViewDto) {
+    ownershipRevision.value++
+    const idx = views.value.findIndex((v) => v.id === view.id)
+    if (idx >= 0) {
+      const existing = views.value[idx]
+      // Spread-first so future DTO fields are never silently dropped on partial/SignalR updates
+      views.value[idx] = {
+        ...existing,
+        ...view,
+        ownerUserId: view.ownerUserId ?? null,
+        ownerDisplayName: view.ownerUserId
+          ? (view.ownerDisplayName ??
+            (existing.ownerUserId === view.ownerUserId ? existing.ownerDisplayName : null) ??
+            resolveOwnerDisplayName(view.ownerUserId))
+          : null,
+        shortCode: view.shortCode || existing.shortCode,
+        sortOrder: view.sortOrder ?? existing.sortOrder ?? 0,
+        status: view.status ?? existing.status ?? 'Draft',
+        isLocked: view.isLocked ?? existing.isLocked ?? false,
+        // Preserve existing nodes/edges if update payload omits or has them
+        nodes: Array.isArray(view.nodes) && view.nodes.length > 0 ? view.nodes : existing.nodes,
+        edges: Array.isArray(view.edges) && view.edges.length > 0 ? view.edges : existing.edges,
+      }
+    } else {
+      views.value.push({
+        ...view,
+        sortOrder: view.sortOrder ?? 0,
+        status: view.status ?? 'Draft',
+        isLocked: view.isLocked ?? false,
+        nodes: view.nodes ?? [],
+        edges: view.edges ?? [],
+      })
+    }
+    views.value.sort(
+      (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name),
+    )
+  }
+
+  function removeViewLocal(viewId: string) {
+    ownershipRevision.value++
+    views.value = views.value.filter((v) => v.id !== viewId)
+    comments.value = comments.value.filter(
+      (c) => !(c.targetType === 'View' && c.targetId === viewId),
+    )
+    if (project.value?.defaultViewId === viewId) {
+      project.value = { ...project.value, defaultViewId: null }
+    }
+    if (activeViewId.value === viewId) {
+      const defId = project.value?.defaultViewId
+      activeViewId.value =
+        defId && views.value.some((v) => v.id === defId) ? defId : (views.value[0]?.id ?? null)
+      selectedNodeId.value = null
+      selectedEdgeId.value = null
+      void collaborationClient.setActiveView(activeViewId.value)
+    }
+  }
+
+  function upsertComment(comment: CommentDto) {
+    if (!canComment.value) return
+    const idx = comments.value.findIndex((c) => c.id === comment.id)
+    if (idx >= 0) {
+      comments.value[idx] = comment
+    } else {
+      comments.value.push(comment)
+    }
+  }
+
+  function removeCommentLocal(commentId: string) {
+    comments.value = comments.value.filter(
+      (c) => c.id !== commentId && c.parentCommentId !== commentId,
+    )
+  }
+
+  function upsertViewNode(node: ViewNodeDto) {
+    const view = views.value.find((v) => v.id === node.viewId)
+    if (!view) return
+    const normalized: ViewNodeDto = {
+      ...node,
+      parentNodeId: node.parentNodeId ?? null,
+    }
+    const idx = view.nodes.findIndex((n) => n.id === node.id)
+    if (idx >= 0) {
+      view.nodes[idx] = { ...view.nodes[idx], ...normalized }
+    } else {
+      view.nodes.push(normalized)
+      ownershipRevision.value++
+    }
+  }
+
+  function applyRemoteNodeMove(node: ViewNodeDto) {
+    // Do not fight an active local drag on the same node
+    if (draggingNodeIds.value.has(node.id)) return
+    const view = views.value.find((v) => v.id === node.viewId)
+    if (!view) return
+    const existing = view.nodes.find((n) => n.id === node.id)
+    if (existing) {
+      existing.x = node.x
+      existing.y = node.y
+      if (node.width) existing.width = node.width
+      if (node.height) existing.height = node.height
+      if ('parentNodeId' in node) existing.parentNodeId = node.parentNodeId ?? null
+    } else {
+      view.nodes.push({ ...node, parentNodeId: node.parentNodeId ?? null })
+    }
+  }
+
+  function removeViewNodeLocal(viewId: string, nodeId: string) {
+    ownershipRevision.value++
+    const view = views.value.find((v) => v.id === viewId)
+    if (!view) return
+    const removed = view.nodes.find((n) => n.id === nodeId)
+    if (removed) {
+      // Promote any direct children locally preserving visual coordinates
+      for (const child of view.nodes) {
+        if (child.parentNodeId === nodeId) {
+          child.parentNodeId = removed.parentNodeId ?? null
+          child.x += removed.x
+          child.y += removed.y
+        }
+      }
+    }
+    view.nodes = view.nodes.filter((n) => n.id !== nodeId)
+    view.edges = view.edges.filter((e) => e.sourceNodeId !== nodeId && e.targetNodeId !== nodeId)
+    if (selectedNodeId.value === nodeId) {
+      selectedNodeId.value = null
+    }
+  }
+
+  function upsertViewEdge(edge: ViewEdgeDto) {
+    const view = views.value.find((v) => v.id === edge.viewId)
+    if (!view) return
+    const normalized: ViewEdgeDto = {
+      ...edge,
+      sourceHandle: edge.sourceHandle ?? null,
+      targetHandle: edge.targetHandle ?? null,
+      waypoints: edge.waypoints ? edge.waypoints.map((wp) => ({ x: wp.x, y: wp.y })) : [],
+    }
+    const idx = view.edges.findIndex((e) => e.id === edge.id)
+    if (idx >= 0) view.edges[idx] = normalized
+    else view.edges.push(normalized)
+  }
+
+  function applyRemoteEdgeUpdate(edge: ViewEdgeDto) {
+    if (draggingEdgeId.value === edge.id) return
+    upsertViewEdge(edge)
+  }
+
+  function removeViewEdgeLocal(viewId: string, edgeId: string) {
+    const view = views.value.find((v) => v.id === viewId)
+    if (!view) return
+    view.edges = view.edges.filter((e) => e.id !== edgeId)
+    if (selectedEdgeId.value === edgeId) {
+      selectedEdgeId.value = null
+    }
+  }
+
+  function applyProjectUpdated(updated: ProjectUpdatedEventDto) {
+    if (!project.value || project.value.id !== updated.id) return
+    project.value = {
+      ...project.value,
+      name: updated.name,
+      description: updated.description,
+      defaultViewId: updated.defaultViewId ?? null,
+    }
+  }
+
+  function applyTreeReordered(evt: TreeReorderedEventDto) {
+    if (!project.value || project.value.id !== evt.projectId) return
+    const orderIndex = new Map<string, number>()
+    evt.orderedIds.forEach((id, idx) => orderIndex.set(id, idx))
+
+    if (evt.itemType === 'ModelRoot') {
+      for (const root of modelRoots.value) {
+        const idx = orderIndex.get(root.id)
+        if (idx !== undefined) root.sortOrder = idx
+      }
+      modelRoots.value.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+      return
+    }
+
+    if (evt.itemType === 'Package') {
+      const targetRootId =
+        evt.targetModelRootId ??
+        (evt.targetPackageId ? packageById.value.get(evt.targetPackageId)?.modelRootId ?? null : null)
+
+      for (const pkg of packages.value) {
+        const idx = orderIndex.get(pkg.id)
+        if (idx !== undefined) {
+          const rootChanged = Boolean(targetRootId && pkg.modelRootId !== targetRootId)
+          pkg.parentPackageId = evt.targetPackageId ?? null
+          pkg.sortOrder = idx
+          if (rootChanged && targetRootId) {
+            // Update modelRootId for pkg and all its descendants
+            const queue = [pkg.id]
+            const seen = new Set<string>(queue)
+            pkg.modelRootId = targetRootId
+            while (queue.length > 0) {
+              const cur = queue.shift()!
+              for (const child of packages.value) {
+                if (child.parentPackageId === cur && !seen.has(child.id)) {
+                  seen.add(child.id)
+                  child.modelRootId = targetRootId
+                  queue.push(child.id)
+                }
+              }
+            }
+          }
+        }
+      }
+      packages.value.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+      return
+    }
+
+    if (evt.itemType === 'View' && evt.targetPackageId) {
+      for (const view of views.value) {
+        const idx = orderIndex.get(view.id)
+        if (idx !== undefined) {
+          view.packageId = evt.targetPackageId
+          view.sortOrder = idx
+        }
+      }
+      views.value.sort(
+        (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name),
+      )
+      return
+    }
+
+    if (evt.itemType === 'Element' && evt.targetPackageId) {
+      for (const el of elements.value) {
+        const idx = orderIndex.get(el.id)
+        if (idx !== undefined) {
+          el.packageId = evt.targetPackageId
+          el.sortOrder = idx
+        }
+      }
+      elements.value.sort(
+        (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.title.localeCompare(b.title),
+      )
+    }
+  }
+
+  function setExplorerAnchor(anchor: { type: 'Root' | 'Package'; id: string } | null) {
+    explorerAnchor.value = anchor
+  }
+
+  function toggleModelRootCollapsed(modelRootId: string) {
+    collapsedModelRootIds.value[modelRootId] = !collapsedModelRootIds.value[modelRootId]
+  }
+
+  function togglePackageExpanded(packageId: string) {
+    expandedPackageIds.value[packageId] = !expandedPackageIds.value[packageId]
+  }
+
+  function setPackageExpanded(packageId: string, isOpen: boolean) {
+    expandedPackageIds.value[packageId] = isOpen
+  }
+
+  /** Explorer filters in the shape the pure tree rules need (REQ-IA-02 MO-05). */
+  const explorerFilters = computed<ExplorerFilters>(() => ({
+    departmentFilter: departmentFilter.value,
+    viewStatusFilter: viewStatusFilter.value,
+    ownedByMe: ownedByMeFilter.value,
+  }))
+
+  const explorerFilterEnv = computed<ExplorerFilterEnv>(() => ({
+    effectiveOwnerTeamId: (packageId) => getEffectivePackageOwner(packageId).teamId,
+    editableTeamIds: editableTeamIdSet.value,
+    canEdit: canEdit.value,
+    isOwnedByMe: isEntityOwnedByMe,
+  }))
+
+  /** Packages the explorer shows with the active filters (MO-01); nodes only check membership. */
+  const visibleExplorerPackageIds = computed(() =>
+    computeVisiblePackageIds(
+      { modelRoots: modelRoots.value, packages: packages.value, views: views.value, elements: elements.value },
+      explorerFilters.value,
+      explorerFilterEnv.value,
+    ),
+  )
+
+  /** What the next click on "Eine Ebene aufklappen / zuklappen" would do, taking the active filters into account. */
+  const treeLevelPlan = computed<TreeLevelPlan>(() =>
+    planTreeLevels(
+      {
+        modelRoots: modelRoots.value,
+        packages: packages.value,
+        views: views.value,
+        elements: elements.value,
+      },
+      {
+        collapsedModelRootIds: collapsedModelRootIds.value,
+        expandedPackageIds: expandedPackageIds.value,
+      },
+      explorerFilters.value,
+      explorerFilterEnv.value,
+    ),
+  )
+  const canExpandTreeLevel = computed(() => treeLevelPlan.value.expandLevel !== null)
+  const canCollapseTreeLevel = computed(() => treeLevelPlan.value.collapseLevel !== null)
+
+  /** Opens all closed nodes of the topmost level that still has closed visible nodes (MO-05). */
+  function expandTreeOneLevel() {
+    const { expand } = treeLevelPlan.value
+    for (const id of expand.rootIds) collapsedModelRootIds.value[id] = false
+    for (const id of expand.packageIds) expandedPackageIds.value[id] = true
+  }
+
+  /** Closes all open nodes of the lowest level that still has open visible nodes (MO-05). */
+  function collapseTreeOneLevel() {
+    const { collapse } = treeLevelPlan.value
+    for (const id of collapse.rootIds) collapsedModelRootIds.value[id] = true
+    for (const id of collapse.packageIds) expandedPackageIds.value[id] = false
+  }
+
+  function expandPackageAncestors(packageId: string, includeSelf = true) {
+    let cur = packageById.value.get(packageId)
+    const visited = new Set<string>()
+    let isFirst = true
+    while (cur && !visited.has(cur.id)) {
+      visited.add(cur.id)
+      collapsedModelRootIds.value[cur.modelRootId] = false
+      if (!isFirst || includeSelf) {
+        expandedPackageIds.value[cur.id] = true
+      }
+      isFirst = false
+      cur = cur.parentPackageId ? packageById.value.get(cur.parentPackageId) : undefined
+    }
+  }
+
+  function revealInTree(type: 'Package' | 'View' | 'Element', id: string) {
+    if (type === 'Package') {
+      expandPackageAncestors(id, true)
+    } else if (type === 'View') {
+      const view = viewById.value.get(id)
+      if (view) expandPackageAncestors(view.packageId, true)
+    } else if (type === 'Element') {
+      const el = elementById.value.get(id)
+      if (el) expandPackageAncestors(el.packageId, true)
+    }
+    revealedTreeItem.value = { type, id, seq: ++revealSeq }
+  }
+
+  function isPackageDescendantOf(candidateId: string, ancestorId: string): boolean {
+    let cur = packageById.value.get(candidateId)
+    const visited = new Set<string>()
+    while (cur && !visited.has(cur.id)) {
+      if (cur.id === ancestorId) return true
+      visited.add(cur.id)
+      cur = cur.parentPackageId ? packageById.value.get(cur.parentPackageId) : undefined
+    }
+    return false
+  }
+
+  // Selection & navigation helpers
+  async function setActiveView(viewId: string | null) {
+    elementFocus.value = null
+    if (stagedAiDraft.value && viewId !== stagedAiDraft.value.stagedViewId) {
+      stagedAiDraft.value = null
+    }
+    activeViewId.value = viewId
+    selectedEdgeId.value = null
+    selectedRelationshipId.value = null
+    if (viewId && selectedElementId.value) {
+      const view = viewById.value.get(viewId)
+      const matchingNode = view?.nodes.find((n) => n.elementId === selectedElementId.value)
+      selectedNodeId.value = matchingNode?.id ?? null
+    } else {
+      selectedNodeId.value = null
+    }
+    await collaborationClient.setActiveView(viewId)
+  }
+
+  function selectElement(elementId: string | null, nodeId?: string | null) {
+    selectedElementId.value = elementId
+    selectedEdgeId.value = null
+    selectedRelationshipId.value = null
+    if (nodeId !== undefined) {
+      selectedNodeId.value = nodeId
+    } else if (elementId && activeView.value) {
+      const matching = activeView.value.nodes.find((n) => n.elementId === elementId)
+      selectedNodeId.value = matching?.id ?? null
+    } else {
+      selectedNodeId.value = null
+    }
+  }
+
+  function selectEdge(edgeId: string | null) {
+    selectedEdgeId.value = edgeId
+    if (edgeId) {
+      selectedElementId.value = null
+      selectedNodeId.value = null
+      const edge = activeView.value?.edges.find((e) => e.id === edgeId)
+      selectedRelationshipId.value = edge?.relationshipId ?? null
+    } else {
+      selectedRelationshipId.value = null
+    }
+  }
+
+  function selectRelationship(relationshipId: string | null) {
+    if (!relationshipId) {
+      selectedRelationshipId.value = null
+      selectedEdgeId.value = null
+      return
+    }
+    selectedElementId.value = null
+    selectedNodeId.value = null
+    selectedRelationshipId.value = relationshipId
+    const matchingEdge = activeView.value?.edges.find((e) => e.relationshipId === relationshipId)
+    selectedEdgeId.value = matchingEdge?.id ?? null
+  }
+
+  function clearSelection() {
+    selectedElementId.value = null
+    selectedNodeId.value = null
+    selectedEdgeId.value = null
+    selectedRelationshipId.value = null
+  }
+
+  function setInspectorTab(tab: 'properties' | 'comments' | 'ai' | 'analysis') {
+    if (tab === 'comments' && !canComment.value) {
+      inspectorTab.value = 'properties'
+      return
+    }
+    inspectorTab.value = tab
+  }
+
+  async function openCommentsForTarget(targetType: CommentTargetType, targetId: string) {
+    if (!canComment.value) return
+    if (targetType === 'View') {
+      if (viewById.value.has(targetId)) {
+        await setActiveView(targetId)
+      }
+      clearSelection()
+      inspectorTab.value = 'comments'
+      return
+    }
+    if (targetType === 'Element') {
+      const nodeInActive = activeView.value?.nodes.find((n) => n.elementId === targetId)
+      if (nodeInActive) {
+        selectElement(targetId, nodeInActive.id)
+      } else {
+        const viewsWithEl = getViewsForElement(targetId)
+        if (viewsWithEl.length > 0) {
+          await jumpToElementInView(viewsWithEl[0].id, targetId)
+        } else {
+          selectElement(targetId, null)
+        }
+      }
+      inspectorTab.value = 'comments'
+      return
+    }
+    if (targetType === 'Relationship') {
+      const edgeInActive = activeView.value?.edges.find((e) => e.relationshipId === targetId)
+      if (edgeInActive) {
+        selectEdge(edgeInActive.id)
+      } else {
+        let foundViewId: string | null = null
+        let foundEdgeId: string | null = null
+        for (const v of views.value) {
+          const match = v.edges.find((e) => e.relationshipId === targetId)
+          if (match) {
+            foundViewId = v.id
+            foundEdgeId = match.id
+            break
+          }
+        }
+        if (foundViewId && foundEdgeId) {
+          await setActiveView(foundViewId)
+          selectEdge(foundEdgeId)
+        } else {
+          selectRelationship(targetId)
+        }
+      }
+      inspectorTab.value = 'comments'
+    }
+  }
+
+  async function jumpToElementInView(viewId: string, elementId: string) {
+    const node = viewById.value.get(viewId)?.nodes.find((n) => n.elementId === elementId)
+    if (!node) return
+
+    const viewChange = setActiveView(viewId)
+    selectElement(elementId, node.id)
+    elementFocus.value = { viewId, nodeId: node.id }
+    await viewChange
+  }
+
+  async function focusModelTarget(
+    targetType: 'View' | 'Element' | 'Relationship',
+    targetId: string,
+    openComments = false,
+  ) {
+    if (openComments && canComment.value) {
+      await openCommentsForTarget(targetType, targetId)
+      return
+    }
+
+    if (targetType === 'View') {
+      if (viewById.value.has(targetId)) {
+        await setActiveView(targetId)
+        clearSelection()
+        inspectorTab.value = 'properties'
+      }
+      return
+    }
+
+    if (targetType === 'Element') {
+      const nodeInActive = activeView.value?.nodes.find((n) => n.elementId === targetId)
+      if (nodeInActive) {
+        selectElement(targetId, nodeInActive.id)
+      } else {
+        const viewsWithEl = getViewsForElement(targetId)
+        if (viewsWithEl.length > 0) {
+          await jumpToElementInView(viewsWithEl[0].id, targetId)
+        } else {
+          selectElement(targetId, null)
+        }
+      }
+      inspectorTab.value = 'properties'
+      return
+    }
+
+    if (targetType === 'Relationship') {
+      const edgeInActive = activeView.value?.edges.find((e) => e.relationshipId === targetId)
+      if (edgeInActive) {
+        selectEdge(edgeInActive.id)
+      } else {
+        let foundViewId: string | null = null
+        let foundEdgeId: string | null = null
+        for (const v of views.value) {
+          const match = v.edges.find((e) => e.relationshipId === targetId)
+          if (match) {
+            foundViewId = v.id
+            foundEdgeId = match.id
+            break
+          }
+        }
+        if (foundViewId && foundEdgeId) {
+          await setActiveView(foundViewId)
+          selectEdge(foundEdgeId)
+        } else {
+          selectRelationship(targetId)
+        }
+      }
+      inspectorTab.value = 'properties'
+    }
+  }
+
+  // Load workspace & connect SignalR
+  async function fetchWorkspaceData(
+    projectId: string,
+    preserveSelection = false,
+    preferredViewId?: string | null,
+  ) {
+    const ws = await api.getWorkspace(projectId)
+    project.value = ws.project
+    const auth = useAuthStore()
+    if (
+      ws.project.teamId &&
+      auth.activeTeamId !== ws.project.teamId &&
+      auth.memberships.some((m) => m.teamId === ws.project.teamId)
+    ) {
+      auth.setActiveTeamId(ws.project.teamId)
+    }
+    modelRoots.value = [...ws.modelRoots].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+    )
+    packages.value = [...ws.packages].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+    )
+    elements.value = ws.elements
+      .map((e) => ({
+        ...e,
+        notes: e.notes ?? '',
+        tags: [...(e.tags || [])],
+        stereotype: e.stereotype ?? null,
+        attributes: [...(e.attributes || [])],
+        operations: [...(e.operations || [])],
+        sortOrder: e.sortOrder ?? 0,
+      }))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.title.localeCompare(b.title))
+    relationships.value = [...ws.relationships]
+    views.value = ws.views
+      .map((v) => ({
+        ...v,
+        shortCode: v.shortCode ?? '',
+        sortOrder: v.sortOrder ?? 0,
+        nodes: [...(v.nodes || [])],
+        edges: (v.edges || []).map((e) => ({
+          ...e,
+          sourceHandle: e.sourceHandle ?? null,
+          targetHandle: e.targetHandle ?? null,
+          waypoints: e.waypoints ? e.waypoints.map((wp) => ({ x: wp.x, y: wp.y })) : [],
+        })),
+      }))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name))
+    comments.value = canComment.value ? [...(ws.comments ?? [])] : []
+    mentionableUsers.value = canComment.value ? [...(ws.mentionableUsers ?? [])] : []
+    teamShares.value = [...(ws.teamShares ?? [])]
+    participatingTeams.value = [...(ws.participatingTeams ?? [])]
+    assignableOwners.value = canEdit.value ? [...(ws.assignableOwners ?? [])] : []
+    synchronizationPoints.value = []
+    for (const sp of ws.synchronizationPoints ?? []) upsertSynchronizationPoint(sp)
+    ownershipRevision.value++
+    if (!canComment.value) {
+      inspectorTab.value = 'properties'
+    }
+
+    if (preferredViewId && views.value.some((v) => v.id === preferredViewId)) {
+      activeViewId.value = preferredViewId
+    } else if (
+      !preserveSelection ||
+      !activeViewId.value ||
+      !views.value.some((v) => v.id === activeViewId.value)
+    ) {
+      const defaultViewId = project.value?.defaultViewId
+      if (defaultViewId && views.value.some((v) => v.id === defaultViewId)) {
+        activeViewId.value = defaultViewId
+      } else {
+        activeViewId.value = views.value[0]?.id ?? null
+      }
+    }
+    if (!preserveSelection) {
+      selectedElementId.value = null
+      selectedNodeId.value = null
+      selectedEdgeId.value = null
+      selectedRelationshipId.value = null
+      expandedPackageIds.value = {}
+      collapsedModelRootIds.value = {}
+      explorerAnchor.value = null
+      revealedTreeItem.value = null
+    }
+  }
+
+  /**
+   * Applies a live effective-permission change without reloading the model: role-derived computed flags
+   * (canEdit/canComment/canEditPackage) follow `project.currentUserRole`, role-gated data is replaced or dropped.
+   */
+  function applyAccessSnapshot(snapshot: ProjectAccessSnapshotDto) {
+    if (!project.value || project.value.id !== snapshot.projectId) return
+    const wasEditor = canEdit.value
+    const previousRole = project.value.currentUserRole
+    project.value = {
+      ...project.value,
+      currentUserRole: snapshot.currentUserRole,
+      canManageProject: snapshot.canManageProject,
+      editableTeamIds: [...snapshot.editableTeamIds],
+    }
+    comments.value = canComment.value ? [...snapshot.comments] : []
+    mentionableUsers.value = canComment.value ? [...snapshot.mentionableUsers] : []
+    assignableOwners.value = canEdit.value ? [...snapshot.assignableOwners] : []
+    if (!canComment.value && inspectorTab.value === 'comments') {
+      inspectorTab.value = 'properties'
+    }
+    if (wasEditor && !canEdit.value) {
+      discardAiDraft()
+    }
+    if (previousRole !== snapshot.currentUserRole) {
+      useToastStore().push(
+        `Deine Rolle in diesem Workspace wurde geändert: ${TEAM_ROLE_LABELS[snapshot.currentUserRole] ?? snapshot.currentUserRole}.`,
+        'info',
+        6000,
+      )
+    }
+  }
+
+  let accessRefreshSeq = 0
+
+  /** Re-reads the current user's effective workspace access (after `ProjectAccessChanged` or a reconnect). */
+  async function refreshProjectAccess(projectId: string) {
+    if (project.value?.id !== projectId) return
+    const seq = ++accessRefreshSeq
+    try {
+      const snapshot = await api.getProjectAccess(projectId)
+      if (seq !== accessRefreshSeq) return
+      applyAccessSnapshot(snapshot)
+    } catch (err) {
+      if (seq !== accessRefreshSeq) return
+      if (err instanceof ApiError && err.status === 404 && project.value?.id === projectId) {
+        // Access was removed entirely (e.g. while disconnected): reuse the existing revoke flow.
+        accessRevoked.value = true
+      }
+      // Other errors are transient; the next event or reconnect retries.
+    }
+    // Team role badges in the header/team switcher derive from the session user.
+    void useAuthStore().refreshMe().catch(() => {})
+  }
+
+  let mentionRefreshSeq = 0
+
+  /** Reloads @mention suggestions after another member's role or membership changed. */
+  async function refreshMentionableUsers(projectId: string) {
+    if (project.value?.id !== projectId || !canComment.value) return
+    const seq = ++mentionRefreshSeq
+    try {
+      const users = await api.getMentionableUsers(projectId)
+      if (seq !== mentionRefreshSeq || project.value?.id !== projectId || !canComment.value) return
+      mentionableUsers.value = users
+    } catch {
+      // Ignore: a 403/404 here is followed by ProjectAccessChanged / AccessRevoked for this user.
+    }
+  }
+
+  function buildCollaborationHandlers(): CollaborationHandlers {
+    return {
+      onStatusChange: (status) => {
+        connectionStatus.value = status
+      },
+      onPresenceUpdated: (users) => {
+        presenceUsers.value = users
+      },
+      onModelRootCreated: (root) => upsertModelRoot(root),
+      onModelRootDeleted: (id) => removeModelRootLocal(id),
+      onPackageCreated: (pkg) => upsertPackage(pkg),
+      onPackageUpdated: (pkg) => upsertPackage(pkg),
+      onPackageDeleted: (id) => removePackageLocal(id),
+      onElementCreated: (el) => upsertElement(el),
+      onElementUpdated: (el) => upsertElement(el),
+      onElementDeleted: (id) => removeElementLocal(id),
+      onRelationshipCreated: (rel) => upsertRelationship(rel),
+      onRelationshipUpdated: (rel) => upsertRelationship(rel),
+      onRelationshipDeleted: (id) => removeRelationshipLocal(id),
+      onViewCreated: (v) => upsertView(v),
+      onViewUpdated: (v) => upsertView(v),
+      onViewDeleted: (id) => removeViewLocal(id),
+      onViewNodeAdded: (node) => upsertViewNode(node),
+      onViewNodeMoved: (node) => applyRemoteNodeMove(node),
+      onViewNodeRemoved: ({ viewId, nodeId }) => removeViewNodeLocal(viewId, nodeId),
+      onViewEdgeAdded: (edge) => upsertViewEdge(edge),
+      onViewEdgeUpdated: (edge) => applyRemoteEdgeUpdate(edge),
+      onViewEdgeRemoved: ({ viewId, edgeId }) => removeViewEdgeLocal(viewId, edgeId),
+      onProjectUpdated: (updated) => applyProjectUpdated(updated),
+      onProjectSharesUpdated: async (evt: ProjectSharesUpdatedEventDto) => {
+        if (project.value?.id !== evt.projectId) return
+        teamShares.value = [...evt.shares]
+        participatingTeams.value = [...evt.participatingTeams]
+        try {
+          await fetchWorkspaceData(evt.projectId, true)
+        } catch {
+          // Ignore transient refresh failure
+        }
+      },
+      onTreeReordered: (evt) => applyTreeReordered(evt),
+      onCatalogChanged: () => { catalogRevision.value++ },
+      onProjectImported: async (importedProjectId) => {
+        if (project.value?.id === importedProjectId) {
+          await fetchWorkspaceData(importedProjectId, false)
+          await collaborationClient.setActiveView(activeViewId.value)
+          if (portfolioLoadedProjectId.value === importedProjectId) {
+            await ensurePortfolioLoaded(true).catch(() => {})
+          }
+        }
+      },
+      onAccessRevoked: (revokedProjectId) => {
+        if (project.value?.id === revokedProjectId) {
+          accessRevoked.value = true
+        }
+      },
+      onProjectAccessChanged: (evt) => {
+        void refreshProjectAccess(evt.projectId)
+        // Mentions of a workspace disappear when downgraded to Viewer and reappear on upgrade (R-01).
+        useInboxStore().applyAccessChange(evt)
+      },
+      onMentionableUsersChanged: (changedProjectId) => refreshMentionableUsers(changedProjectId),
+      onReconnected: (reconnectedProjectId) => refreshProjectAccess(reconnectedProjectId),
+      onCommentCreated: (comment) => upsertComment(comment),
+      onCommentUpdated: (comment) => upsertComment(comment),
+      onCommentDeleted: (commentId) => removeCommentLocal(commentId),
+      onPortfolioConfigUpdated: (evt) => applyPortfolioConfigUpdated(evt),
+      onPortfolioAssessmentUpdated: (evt) => applyPortfolioAssessmentUpdated(evt),
+      onPortfolioTechnologyUpdated: (evt) => applyPortfolioTechnologyUpdated(evt),
+      onPortfolioElementReviewUpdated: (evt) => applyPortfolioElementReviewUpdated(evt),
+      onSynchronizationPointUpdated: (dto) => {
+        upsertSynchronizationPoint(dto)
+        useInboxStore().invalidateTasks()
+      },
+      onSynchronizationPointDeleted: (evt) => {
+        removeSynchronizationPointLocal(evt)
+        useInboxStore().invalidateTasks()
+      },
+    }
+  }
+
+  async function loadProject(projectId: string, initialViewId?: string | null) {
+    if (project.value?.id !== projectId) resetAreaState()
+    loading.value = true
+    error.value = null
+    accessRevoked.value = false
+    try {
+      await fetchWorkspaceData(projectId, false, initialViewId)
+
+      const auth = useAuthStore()
+      await collaborationClient.connect(
+        projectId,
+        () => auth.getValidAccessToken(),
+        buildCollaborationHandlers(),
+        activeViewId.value,
+      )
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Workspace konnte nicht geladen werden.'
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
+  let reconnectInFlight: Promise<boolean> | null = null
+
+  /**
+   * Non-destructive "Neu verbinden": refreshes workspace data in place (keeping active view, selection,
+   * expanded explorer tree, and mounted studio) and re-joins the real-time SignalR room.
+   */
+  async function reconnectCollaboration(options: { silent?: boolean } = {}): Promise<boolean> {
+    const id = project.value?.id
+    if (!id) return false
+    if (reconnectInFlight) return reconnectInFlight
+
+    reconnectInFlight = (async () => {
+      reconnecting.value = true
+      connectionStatus.value = 'connecting'
+      try {
+        await fetchWorkspaceData(id, true, activeViewId.value)
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          // Session expiration is handled globally (clean logout + redirect to login).
+          connectionStatus.value = 'disconnected'
+          return false
+        }
+        if (err instanceof ApiError && err.status === 404 && project.value?.id === id) {
+          accessRevoked.value = true
+          connectionStatus.value = 'disconnected'
+          return false
+        }
+        connectionStatus.value = 'disconnected'
+        if (!options.silent) {
+          useToastStore().error(
+            'Verbindung konnte nicht wiederhergestellt werden. Bitte prüfe deine Netzwerkverbindung und versuche es erneut.',
+          )
+        }
+        return false
+      }
+
+      if (project.value?.id !== id) {
+        return false
+      }
+
+      const auth = useAuthStore()
+      const connected = await collaborationClient.connect(
+        id,
+        () => auth.getValidAccessToken(),
+        buildCollaborationHandlers(),
+        activeViewId.value,
+      )
+
+      if (connected === false) {
+        connectionStatus.value = 'disconnected'
+        if (!options.silent) {
+          useToastStore().error(
+            'Echtzeit-Synchronisation konnte nicht wiederhergestellt werden. Bitte versuche es erneut.',
+          )
+        }
+        return false
+      }
+
+      if (portfolioLoadedProjectId.value === id) {
+        void ensurePortfolioLoaded(true).catch(() => {})
+      }
+      void useInboxStore().ensureConnected().catch(() => {})
+      void auth.refreshMe().catch(() => {})
+      return true
+    })().finally(() => {
+      reconnecting.value = false
+      reconnectInFlight = null
+    })
+
+    return reconnectInFlight
+  }
+
+  async function loadProjectByViewCode(shortCode: string) {
+    const normalized = shortCode.trim().toLowerCase()
+    const loadedView = views.value.find((v) => v.shortCode.toLowerCase() === normalized)
+    if (project.value && loadedView) {
+      if (activeViewId.value !== loadedView.id) {
+        await setActiveView(loadedView.id)
+      }
+      return
+    }
+
+    loading.value = true
+    error.value = null
+    accessRevoked.value = false
+    try {
+      const resolved = await api.resolveViewLink(normalized)
+      const currentTenant = sessionStorage.getItem('ea_active_tenant_id')
+      if (currentTenant && resolved.tenantId !== currentTenant) {
+        if (!window.confirm('Diese Ansicht gehört zu einem anderen Mandanten. Mandanten wechseln?')) return
+        useAuthStore().setActiveTenantId(resolved.tenantId)
+        window.location.reload()
+        return
+      }
+      useAuthStore().setActiveTenantId(resolved.tenantId)
+      if (project.value?.id === resolved.projectId && viewById.value.has(resolved.viewId)) {
+        if (activeViewId.value !== resolved.viewId) {
+          await setActiveView(resolved.viewId)
+        }
+        loading.value = false
+        return
+      }
+      await loadProject(resolved.projectId, resolved.viewId)
+    } catch (err) {
+      await unloadProject()
+      if (err instanceof ApiError && err.status === 404) {
+        error.value =
+          'Diese View wurde nicht gefunden oder du hast keine Berechtigung (mind. Rolle Lesen im zugehörigen Team erforderlich).'
+      } else {
+        error.value = err instanceof Error ? err.message : 'View konnte nicht geladen werden.'
+      }
+      loading.value = false
+      throw err
+    }
+  }
+
+  async function unloadProject() {
+    await collaborationClient.disconnect()
+    resetAreaState()
+    project.value = null
+    modelRoots.value = []
+    packages.value = []
+    elements.value = []
+    relationships.value = []
+    views.value = []
+    comments.value = []
+    mentionableUsers.value = []
+    assignableOwners.value = []
+    synchronizationPoints.value = []
+    ownedByMeFilter.value = false
+    ownershipOverview.value = null
+    activeViewId.value = null
+    elementFocus.value = null
+    selectedElementId.value = null
+    selectedNodeId.value = null
+    selectedEdgeId.value = null
+    selectedRelationshipId.value = null
+    inspectorTab.value = 'properties'
+    presenceUsers.value = []
+    connectionStatus.value = 'disconnected'
+    inspectorDirty.value = false
+    draggingNodeIds.value = new Set()
+    draggingEdgeId.value = null
+    draggingTreeElementId.value = null
+    draggingTreeItem.value = null
+    expandedPackageIds.value = {}
+    collapsedModelRootIds.value = {}
+    explorerAnchor.value = null
+    revealedTreeItem.value = null
+    stagedAiDraft.value = null
+    portfolioConfig.value = null
+    portfolioItemsByElementId.value = {}
+    portfolioTechnologiesByElementId.value = {}
+    portfolioModelReviewsByElementId.value = {}
+    portfolioCapabilityCoverage.value = []
+    if (portfolioRefreshTimer) {
+      clearTimeout(portfolioRefreshTimer)
+      portfolioRefreshTimer = null
+    }
+    portfolioLoadedProjectId.value = null
+    portfolioLoading.value = false
+    impactAnalysis.value = null
+    impactLoading.value = false
+    impactFocusTargetId.value = null
+    consistencyReport.value = null
+    consistencyLoading.value = false
+  }
+
+  // CRUD actions
+  function requireProjectId(): string {
+    if (!project.value) throw new Error('Kein Workspace geladen')
+    return project.value.id
+  }
+
+  async function updateProject(payload: {
+    name?: string
+    description?: string
+    defaultViewId?: string | null
+  }): Promise<ProjectSummaryDto> {
+    const updated = await api.updateProject(requireProjectId(), payload)
+    project.value = updated
+    return updated
+  }
+
+  async function setDefaultView(viewId: string | null): Promise<ProjectSummaryDto> {
+    return updateProject({ defaultViewId: viewId })
+  }
+
+  async function createModelRoot(name: string, notation: ModelNotation): Promise<ModelRootDto> {
+    const created = await api.createModelRoot(requireProjectId(), { name, notation })
+    upsertModelRoot(created)
+    return created
+  }
+
+  async function deleteModelRoot(modelRootId: string): Promise<void> {
+    await api.deleteModelRoot(requireProjectId(), modelRootId)
+    removeModelRootLocal(modelRootId)
+  }
+
+  async function createPackage(payload: {
+    modelRootId: string
+    parentPackageId?: string | null
+    name: string
+    description?: string
+    ownerTeamId?: string | null
+  }): Promise<PackageDto> {
+    const created = await api.createPackage(requireProjectId(), payload)
+    upsertPackage(created)
+    return created
+  }
+
+  async function updatePackage(
+    packageId: string,
+    payload: {
+      name?: string
+      description?: string
+      parentPackageId?: string | null
+      ownerTeamId?: string | null
+    },
+  ): Promise<PackageDto> {
+    const updated = await api.updatePackage(requireProjectId(), packageId, payload)
+    upsertPackage(updated)
+    return updated
+  }
+
+  async function deletePackage(packageId: string): Promise<void> {
+    await api.deletePackage(requireProjectId(), packageId)
+    removePackageLocal(packageId)
+  }
+
+  async function createElement(payload: {
+    packageId: string
+    elementType: ElementType
+    title: string
+    alias?: string
+    description?: string
+    notes?: string
+    tags?: ElementTagDto[]
+    stereotype?: string | null
+    attributes?: string[]
+    operations?: string[]
+    bpmnEventDefinition?: BpmnEventDefinition | null
+    bpmnIsInterrupting?: boolean | null
+    bpmnLoopCharacteristic?: BpmnLoopCharacteristic | null
+    bpmnIsForCompensation?: boolean | null
+    bpmnIsAdHoc?: boolean | null
+    bpmnIsExpanded?: boolean | null
+    bpmnIsCollection?: boolean | null
+    bpmnDataState?: string | null
+  }): Promise<ModelElementDto> {
+    const created = await api.createElement(requireProjectId(), payload)
+    upsertElement(created)
+    selectElement(created.id, null)
+    return created
+  }
+
+  async function updateElement(
+    elementId: string,
+    payload: {
+      title?: string
+      alias?: string
+      description?: string
+      notes?: string
+      packageId?: string
+      elementType?: ElementType
+      tags?: ElementTagDto[]
+      stereotype?: string | null
+      attributes?: string[]
+      operations?: string[]
+      bpmnEventDefinition?: BpmnEventDefinition | null
+      bpmnIsInterrupting?: boolean | null
+      bpmnLoopCharacteristic?: BpmnLoopCharacteristic | null
+      bpmnIsForCompensation?: boolean | null
+      bpmnIsAdHoc?: boolean | null
+      bpmnIsExpanded?: boolean | null
+      bpmnIsCollection?: boolean | null
+      bpmnDataState?: string | null
+      ownerUserId?: string | null
+    },
+  ): Promise<ModelElementDto> {
+    const updated = await api.updateElement(requireProjectId(), elementId, payload)
+    upsertElement(updated)
+    return updated
+  }
+
+  async function deleteElement(elementId: string): Promise<void> {
+    await api.deleteElement(requireProjectId(), elementId)
+    removeElementLocal(elementId)
+  }
+
+  async function createRelationship(payload: {
+    sourceElementId: string
+    targetElementId: string
+    relationshipType: RelationshipType
+    name?: string
+    description?: string
+    viewId?: string
+    sourceNodeId?: string
+    targetNodeId?: string
+    sourceHandle?: EdgeHandleId | null
+    targetHandle?: EdgeHandleId | null
+    waypoints?: EdgeWaypointDto[]
+    accessType?: AccessType | null
+    influenceModifier?: string | null
+    isDirected?: boolean | null
+    sourceMultiplicity?: string | null
+    targetMultiplicity?: string | null
+    sourceRole?: string | null
+    targetRole?: string | null
+    stereotype?: string | null
+    isDefaultFlow?: boolean | null
+    conditionExpression?: string | null
+  }) {
+    const res = await api.createRelationship(requireProjectId(), payload)
+    upsertRelationship(res.relationship)
+    if (res.viewEdge) {
+      upsertViewEdge(res.viewEdge)
+    }
+    return res
+  }
+
+  async function updateRelationship(
+    relationshipId: string,
+    payload: {
+      relationshipType?: RelationshipType
+      name?: string
+      description?: string
+      accessType?: AccessType | null
+      influenceModifier?: string | null
+      isDirected?: boolean | null
+      sourceMultiplicity?: string | null
+      targetMultiplicity?: string | null
+      sourceRole?: string | null
+      targetRole?: string | null
+      stereotype?: string | null
+      isDefaultFlow?: boolean | null
+      conditionExpression?: string | null
+    },
+  ): Promise<ModelRelationshipDto> {
+    const updated = await api.updateRelationship(requireProjectId(), relationshipId, payload)
+    upsertRelationship(updated)
+    return updated
+  }
+
+  async function deleteRelationship(relationshipId: string): Promise<void> {
+    await api.deleteRelationship(requireProjectId(), relationshipId)
+    removeRelationshipLocal(relationshipId)
+  }
+
+  async function createView(payload: {
+    packageId: string
+    name: string
+    viewType: ViewType
+    description?: string
+    status?: ViewStatus
+  }): Promise<DiagramViewDto> {
+    const created = await api.createView(requireProjectId(), payload)
+    upsertView(created)
+    await setActiveView(created.id)
+    return created
+  }
+
+  async function updateView(
+    viewId: string,
+    payload: {
+      name?: string
+      description?: string
+      packageId?: string
+      sortOrder?: number
+      status?: ViewStatus
+      isLocked?: boolean
+      ownerUserId?: string | null
+    },
+  ): Promise<DiagramViewDto> {
+    const updated = await api.updateView(requireProjectId(), viewId, payload)
+    upsertView(updated)
+    return updated
+  }
+
+  async function duplicateView(
+    viewId: string,
+    payload?: { name?: string; packageId?: string },
+  ): Promise<DiagramViewDto> {
+    const created = await api.duplicateView(requireProjectId(), viewId, payload)
+    upsertView(created)
+    expandPackageAncestors(created.packageId, true)
+    await setActiveView(created.id)
+    return created
+  }
+
+  async function reorderTreeItems(payload: {
+    itemType: TreeItemType
+    orderedIds: string[]
+    targetPackageId?: string | null
+    targetModelRootId?: string | null
+  }): Promise<TreeReorderedEventDto> {
+    const evt = await api.reorderTreeItems(requireProjectId(), payload)
+    applyTreeReordered(evt)
+    return evt
+  }
+
+  async function deleteView(viewId: string): Promise<void> {
+    await api.deleteView(requireProjectId(), viewId)
+    removeViewLocal(viewId)
+  }
+
+  async function createElementInActiveView(payload: {
+    packageId: string
+    elementType: ElementType
+    title: string
+    alias?: string
+    description?: string
+    notes?: string
+    tags?: ElementTagDto[]
+    stereotype?: string | null
+    attributes?: string[]
+    operations?: string[]
+    bpmnEventDefinition?: BpmnEventDefinition | null
+    bpmnIsInterrupting?: boolean | null
+    bpmnLoopCharacteristic?: BpmnLoopCharacteristic | null
+    bpmnIsForCompensation?: boolean | null
+    bpmnIsAdHoc?: boolean | null
+    bpmnIsExpanded?: boolean | null
+    bpmnIsCollection?: boolean | null
+    bpmnDataState?: string | null
+    parentNodeId?: string | null
+    x?: number
+    y?: number
+  }) {
+    if (!activeViewId.value) throw new Error('Keine aktive View geöffnet')
+    const coords =
+      payload.x !== undefined && payload.y !== undefined
+        ? { x: payload.x, y: payload.y }
+        : nextPlacementCoords(activeViewId.value)
+    const meta = ELEMENT_TYPE_META[payload.elementType]
+    const res = await api.createElementInView(requireProjectId(), activeViewId.value, {
+      packageId: payload.packageId,
+      elementType: payload.elementType,
+      title: payload.title,
+      alias: payload.alias,
+      description: payload.description,
+      notes: payload.notes,
+      tags: payload.tags,
+      stereotype: payload.stereotype,
+      attributes: payload.attributes,
+      operations: payload.operations,
+      bpmnEventDefinition: payload.bpmnEventDefinition,
+      bpmnIsInterrupting: payload.bpmnIsInterrupting,
+      bpmnLoopCharacteristic: payload.bpmnLoopCharacteristic,
+      bpmnIsForCompensation: payload.bpmnIsForCompensation,
+      bpmnIsAdHoc: payload.bpmnIsAdHoc,
+      bpmnIsExpanded: payload.bpmnIsExpanded,
+      bpmnIsCollection: payload.bpmnIsCollection,
+      bpmnDataState: payload.bpmnDataState,
+      parentNodeId: payload.parentNodeId,
+      x: Math.round(coords.x),
+      y: Math.round(coords.y),
+      width: meta.defaultWidth,
+      height: meta.defaultHeight,
+    })
+    upsertElement(res.element)
+    upsertViewNode(res.node)
+    selectElement(res.element.id, res.node.id)
+    return res
+  }
+
+  async function adoptCatalogReference(entryId: string, packageId: string, place: boolean) {
+    const projectId = requireProjectId()
+    if (place) {
+      const viewId = activeViewId.value
+      if (!viewId) throw new Error('Keine aktive View.')
+      const { element, node } = await api.placeCatalogReference(projectId, entryId, packageId, viewId, nextPlacementCoords(viewId))
+      upsertElement(element)
+      upsertViewNode(node)
+      selectElement(element.id, node.id)
+    } else {
+      const element = await api.adoptReference(projectId, entryId, packageId)
+      upsertElement(element)
+      selectElement(element.id, null)
+    }
+  }
+
+  async function placeExistingElementInActiveView(
+    elementId: string,
+    coords?: { x: number; y: number },
+    parentNodeId?: string | null,
+  ) {
+    if (!activeViewId.value) throw new Error('Keine aktive View geöffnet')
+    const el = elementById.value.get(elementId)
+    const meta = el ? ELEMENT_TYPE_META[el.elementType] : null
+    const pos = coords ?? nextPlacementCoords(activeViewId.value)
+    const res = await api.placeElementInView(requireProjectId(), activeViewId.value, {
+      elementId,
+      parentNodeId: parentNodeId ?? undefined,
+      x: Math.round(pos.x),
+      y: Math.round(pos.y),
+      width: meta?.defaultWidth ?? 220,
+      height: meta?.defaultHeight ?? 100,
+      autoConnectExistingRelationships: true,
+    })
+    upsertViewNode(res.node)
+    for (const edge of res.addedEdges || []) {
+      upsertViewEdge(edge)
+    }
+    selectElement(elementId, res.node.id)
+    return res
+  }
+
+  function startDraggingNode(nodeId: string) {
+    const next = new Set(draggingNodeIds.value)
+    next.add(nodeId)
+    draggingNodeIds.value = next
+  }
+
+  function startDraggingNodes(nodeIds: Iterable<string>) {
+    const next = new Set(draggingNodeIds.value)
+    for (const id of nodeIds) {
+      if (id) next.add(id)
+    }
+    draggingNodeIds.value = next
+  }
+
+  function stopDraggingNode(nodeId: string) {
+    if (!draggingNodeIds.value.has(nodeId)) return
+    const next = new Set(draggingNodeIds.value)
+    next.delete(nodeId)
+    draggingNodeIds.value = next
+  }
+
+  function stopDraggingNodes(nodeIds: Iterable<string>) {
+    const next = new Set(draggingNodeIds.value)
+    let changed = false
+    for (const id of nodeIds) {
+      if (next.delete(id)) changed = true
+    }
+    if (changed) {
+      draggingNodeIds.value = next
+    }
+  }
+
+  function isDraggingNode(nodeId: string): boolean {
+    return draggingNodeIds.value.has(nodeId)
+  }
+
+  function setDraggingTreeElement(elementId: string | null) {
+    draggingTreeElementId.value = elementId
+    if (!elementId && draggingTreeItem.value?.type === 'Element') {
+      draggingTreeItem.value = null
+    }
+  }
+
+  function setDraggingTreeItem(
+    item: {
+      type: 'Package' | 'View' | 'Element'
+      id: string
+      sourcePackageId: string | null
+      sourceModelRootId?: string
+    } | null,
+  ) {
+    draggingTreeItem.value = item
+    draggingTreeElementId.value = item?.type === 'Element' ? item.id : null
+  }
+
+  async function commitNodePosition(
+    viewId: string,
+    nodeId: string,
+    x: number,
+    y: number,
+    width?: number,
+    height?: number,
+    opts?: { parentNodeId?: string | null; updateParent?: boolean },
+  ) {
+    const roundedX = Math.round(x)
+    const roundedY = Math.round(y)
+
+    // Handle local drag/resize on staged AI preview nodes without writing to DB yet
+    if (stagedAiDraft.value) {
+      const stagedNode = stagedAiDraft.value.stagedNodes.find((n) => n.id === nodeId)
+      if (stagedNode) {
+        stagedNode.x = roundedX
+        stagedNode.y = roundedY
+        if (width !== undefined) stagedNode.width = Math.round(width)
+        if (height !== undefined) stagedNode.height = Math.round(height)
+        if (opts?.updateParent) {
+          stagedNode.parentNodeId = opts.parentNodeId ?? null
+        }
+        stopDraggingNode(nodeId)
+        return
+      }
+    }
+
+    // Optimistically update local store position first
+    const view = views.value.find((v) => v.id === viewId)
+    const node = view?.nodes.find((n) => n.id === nodeId)
+    const snapshot = node ? { ...node } : null
+    if (node) {
+      node.x = roundedX
+      node.y = roundedY
+      if (width !== undefined) node.width = Math.round(width)
+      if (height !== undefined) node.height = Math.round(height)
+      if (opts?.updateParent) {
+        node.parentNodeId = opts.parentNodeId ?? null
+      }
+    }
+    const payload: {
+      x: number
+      y: number
+      width?: number
+      height?: number
+      parentNodeId?: string | null
+    } = {
+      x: roundedX,
+      y: roundedY,
+      width: width !== undefined ? Math.round(width) : node?.width,
+      height: height !== undefined ? Math.round(height) : node?.height,
+    }
+    if (opts?.updateParent) {
+      payload.parentNodeId = opts.parentNodeId ?? null
+    }
+    try {
+      const saved = await api.moveViewNode(requireProjectId(), viewId, nodeId, payload)
+      upsertViewNode(saved)
+    } catch (err) {
+      if (snapshot) {
+        upsertViewNode(snapshot)
+      }
+      throw err
+    } finally {
+      stopDraggingNode(nodeId)
+    }
+  }
+
+  async function commitNodePositions(
+    viewId: string,
+    updates: Array<{
+      nodeId: string
+      x: number
+      y: number
+      width?: number
+      height?: number
+    }>,
+  ) {
+    if (updates.length === 0) return
+
+    const ids = updates.map((u) => u.nodeId)
+    startDraggingNodes(ids)
+
+    // Handle local multi-drag on staged AI preview nodes without writing to DB yet
+    if (stagedAiDraft.value) {
+      for (const u of updates) {
+        const stagedNode = stagedAiDraft.value.stagedNodes.find((n) => n.id === u.nodeId)
+        if (!stagedNode) continue
+        stagedNode.x = Math.round(u.x)
+        stagedNode.y = Math.round(u.y)
+        if (u.width !== undefined) stagedNode.width = Math.round(u.width)
+        if (u.height !== undefined) stagedNode.height = Math.round(u.height)
+      }
+      stopDraggingNodes(ids)
+      return
+    }
+
+    // Optimistically update ALL moved nodes synchronously in one pass so Vue watchers never revert siblings
+    const view = views.value.find((v) => v.id === viewId)
+    const snapshots = new Map<string, ViewNodeDto>()
+    const requests: Array<{
+      nodeId: string
+      payload: { x: number; y: number; width?: number; height?: number }
+    }> = []
+
+    for (const u of updates) {
+      const roundedX = Math.round(u.x)
+      const roundedY = Math.round(u.y)
+      const node = view?.nodes.find((n) => n.id === u.nodeId)
+      if (node) {
+        snapshots.set(u.nodeId, { ...node })
+        node.x = roundedX
+        node.y = roundedY
+        if (u.width !== undefined) node.width = Math.round(u.width)
+        if (u.height !== undefined) node.height = Math.round(u.height)
+      }
+      requests.push({
+        nodeId: u.nodeId,
+        payload: {
+          x: roundedX,
+          y: roundedY,
+          width: u.width !== undefined ? Math.round(u.width) : node?.width,
+          height: u.height !== undefined ? Math.round(u.height) : node?.height,
+        },
+      })
+    }
+
+    const projectId = requireProjectId()
+    try {
+      const settled = await Promise.allSettled(
+        requests.map(async (req) => {
+          const saved = await api.moveViewNode(projectId, viewId, req.nodeId, req.payload)
+          return { nodeId: req.nodeId, saved }
+        }),
+      )
+
+      let firstError: unknown = null
+      settled.forEach((result, idx) => {
+        const nodeId = requests[idx].nodeId
+        if (result.status === 'fulfilled') {
+          upsertViewNode(result.value.saved)
+        } else {
+          const snap = snapshots.get(nodeId)
+          if (snap) upsertViewNode(snap)
+          if (!firstError) firstError = result.reason
+        }
+      })
+
+      if (firstError) throw firstError
+    } finally {
+      stopDraggingNodes(ids)
+    }
+  }
+
+  async function removeNodeFromView(viewId: string, nodeId: string): Promise<void> {
+    await api.removeViewNode(requireProjectId(), viewId, nodeId)
+    removeViewNodeLocal(viewId, nodeId)
+  }
+
+  function startDraggingEdge(edgeId: string) {
+    draggingEdgeId.value = edgeId
+  }
+
+  function stopDraggingEdge(edgeId: string) {
+    if (draggingEdgeId.value === edgeId) {
+      draggingEdgeId.value = null
+    }
+  }
+
+  async function updateViewEdge(
+    viewId: string,
+    edgeId: string,
+    payload: {
+      sourceHandle?: EdgeHandleId | null
+      targetHandle?: EdgeHandleId | null
+      waypoints?: EdgeWaypointDto[] | null
+    },
+  ): Promise<ViewEdgeDto> {
+    const view = views.value.find((v) => v.id === viewId)
+    if (stagedAiDraft.value) {
+      const stagedEdge = stagedAiDraft.value.stagedEdges.find((e) => e.id === edgeId)
+      if (stagedEdge) {
+        if ('sourceHandle' in payload) stagedEdge.sourceHandle = payload.sourceHandle ?? null
+        if ('targetHandle' in payload) stagedEdge.targetHandle = payload.targetHandle ?? null
+        if ('waypoints' in payload) {
+          stagedEdge.waypoints = payload.waypoints
+            ? payload.waypoints.map((wp) => ({ x: Math.round(wp.x), y: Math.round(wp.y) }))
+            : []
+        }
+        if (draggingEdgeId.value === edgeId) {
+          draggingEdgeId.value = null
+        }
+        return stagedEdge
+      }
+    }
+    const existing = view?.edges.find((e) => e.id === edgeId)
+    const snapshot = existing
+      ? {
+          ...existing,
+          waypoints: existing.waypoints ? existing.waypoints.map((wp) => ({ ...wp })) : [],
+        }
+      : null
+
+    if (existing) {
+      if ('sourceHandle' in payload) existing.sourceHandle = payload.sourceHandle ?? null
+      if ('targetHandle' in payload) existing.targetHandle = payload.targetHandle ?? null
+      if ('waypoints' in payload) {
+        existing.waypoints = payload.waypoints
+          ? payload.waypoints.map((wp) => ({ x: Math.round(wp.x), y: Math.round(wp.y) }))
+          : []
+      }
+    }
+
+    const sanitizedPayload: {
+      sourceHandle?: EdgeHandleId | null
+      targetHandle?: EdgeHandleId | null
+      waypoints?: EdgeWaypointDto[] | null
+    } = {}
+    if ('sourceHandle' in payload) sanitizedPayload.sourceHandle = payload.sourceHandle ?? null
+    if ('targetHandle' in payload) sanitizedPayload.targetHandle = payload.targetHandle ?? null
+    if ('waypoints' in payload) {
+      sanitizedPayload.waypoints = payload.waypoints
+        ? payload.waypoints.map((wp) => ({ x: Math.round(wp.x), y: Math.round(wp.y) }))
+        : []
+    }
+
+    try {
+      const saved = await api.updateViewEdge(requireProjectId(), viewId, edgeId, sanitizedPayload)
+      upsertViewEdge(saved)
+      return saved
+    } catch (err) {
+      if (snapshot) {
+        upsertViewEdge(snapshot)
+      }
+      throw err
+    } finally {
+      if (draggingEdgeId.value === edgeId) {
+        draggingEdgeId.value = null
+      }
+    }
+  }
+
+  async function removeEdgeFromView(viewId: string, edgeId: string): Promise<void> {
+    await api.removeViewEdge(requireProjectId(), viewId, edgeId)
+    removeViewEdgeLocal(viewId, edgeId)
+  }
+
+  async function reloadAfterImport() {
+    if (!project.value) return
+    await fetchWorkspaceData(project.value.id, false)
+    await collaborationClient.setActiveView(activeViewId.value)
+  }
+
+  // =========================================================================
+  // AI Text-to-Diagram: Generate -> Stage on Canvas -> Accept or Discard
+  // =========================================================================
+
+  async function generateAndStageAiDiagram(
+    request: GenerateAiDiagramRequest,
+    precomputedDraft?: AiDiagramDraftResponse,
+  ): Promise<AiDiagramDraftResponse> {
+    const projectId = requireProjectId()
+    const baseView =
+      request.mode === 'extendView' && request.targetViewId
+        ? viewById.value.get(request.targetViewId) ?? null
+        : null
+
+    const draft = precomputedDraft ?? (await api.generateAiDiagram(projectId, request))
+    const computedLayout = await computeAiDraftLayout(draft, baseView)
+
+    const previousActiveViewId = stagedAiDraft.value?.previousActiveViewId ?? activeViewId.value
+    const stagedViewId =
+      draft.mode === 'extendView' && draft.targetViewId
+        ? draft.targetViewId
+        : '__ai_draft_view__'
+
+    const stagedElements: ModelElementDto[] = []
+    const stagedRelationships: ModelRelationshipDto[] = []
+    const stagedNodes: ViewNodeDto[] = []
+    const stagedEdges: ViewEdgeDto[] = []
+    const nodeMetaById: Record<string, { refId: string; isExisting: boolean; matchedBy: string | null }> = {}
+    const nodeIdByRef: Record<string, string> = {}
+    const elementIdByRef: Record<string, string> = {}
+    const edgeRefById: Record<string, string> = {}
+
+    const nowIso = new Date().toISOString()
+
+    // 1. Create temporary ModelElementDtos for new elements & reserve node IDs
+    for (const el of draft.elements) {
+      const resolvedElementId =
+        el.isExisting && el.existingElementId ? el.existingElementId : `__ai_el_${el.refId}`
+      elementIdByRef[el.refId] = resolvedElementId
+
+      if (!el.isExisting) {
+        stagedElements.push({
+          id: resolvedElementId,
+          projectId,
+          packageId: el.packageId ?? draft.targetPackageId ?? '',
+          elementType: el.elementType,
+          title: el.title,
+          alias: el.alias ?? '',
+          description: el.description ?? '',
+          tags: [],
+          updatedAt: nowIso,
+          stereotype: el.stereotype ?? null,
+          attributes: el.attributes ?? [],
+          operations: el.operations ?? [],
+          bpmnEventDefinition: el.bpmnEventDefinition ?? null,
+          bpmnIsInterrupting: el.bpmnIsInterrupting ?? null,
+          bpmnLoopCharacteristic: el.bpmnLoopCharacteristic ?? null,
+          bpmnIsForCompensation: el.bpmnIsForCompensation ?? null,
+          bpmnIsAdHoc: el.bpmnIsAdHoc ?? null,
+          bpmnIsExpanded: el.bpmnIsExpanded ?? null,
+          bpmnIsCollection: el.bpmnIsCollection ?? null,
+          bpmnDataState: el.bpmnDataState ?? null,
+        })
+      }
+
+      if (el.alreadyOnTargetView && el.existingViewNodeId) {
+        nodeIdByRef[el.refId] = el.existingViewNodeId
+      } else {
+        const tempNodeId = `__ai_node_${el.refId}`
+        nodeIdByRef[el.refId] = tempNodeId
+        nodeMetaById[tempNodeId] = {
+          refId: el.refId,
+          isExisting: el.isExisting,
+          matchedBy: el.matchedBy ?? null,
+        }
+      }
+    }
+
+    // 2. Build staged ViewNodeDtos with computed coordinates & resolved parentNodeId
+    for (const el of draft.elements) {
+      if (el.alreadyOnTargetView && el.existingViewNodeId) {
+        continue
+      }
+      const pos = computedLayout.nodesByRef.get(el.refId)
+      const nodeId = nodeIdByRef[el.refId]
+      const effectiveParentRef = pos !== undefined ? pos.parentRefId : (el.parentRefId ?? null)
+      const parentNodeId =
+        effectiveParentRef && nodeIdByRef[effectiveParentRef]
+          ? nodeIdByRef[effectiveParentRef]
+          : null
+
+      stagedNodes.push({
+        id: nodeId,
+        viewId: stagedViewId,
+        elementId: elementIdByRef[el.refId],
+        parentNodeId,
+        x: pos?.x ?? 100,
+        y: pos?.y ?? 100,
+        width: pos?.width ?? ELEMENT_TYPE_META[el.elementType]?.defaultWidth ?? 220,
+        height: pos?.height ?? ELEMENT_TYPE_META[el.elementType]?.defaultHeight ?? 100,
+      })
+    }
+
+    // 3. Build staged ModelRelationshipDtos & ViewEdgeDtos
+    for (const rel of draft.relationships) {
+      if (rel.alreadyOnTargetView) continue
+
+      const srcNodeId = nodeIdByRef[rel.sourceRefId]
+      const tgtNodeId = nodeIdByRef[rel.targetRefId]
+      const srcElementId = elementIdByRef[rel.sourceRefId]
+      const tgtElementId = elementIdByRef[rel.targetRefId]
+      if (!srcNodeId || !tgtNodeId || !srcElementId || !tgtElementId) continue
+
+      const relId =
+        rel.isExisting && rel.existingRelationshipId
+          ? rel.existingRelationshipId
+          : `__ai_rel_${rel.refId}`
+
+      if (!rel.isExisting) {
+        stagedRelationships.push({
+          id: relId,
+          projectId,
+          sourceElementId: srcElementId,
+          targetElementId: tgtElementId,
+          relationshipType: rel.relationshipType,
+          name: rel.name ?? '',
+          description: rel.description ?? '',
+          accessType: rel.accessType ?? null,
+          influenceModifier: rel.influenceModifier ?? null,
+          isDirected: rel.isDirected ?? null,
+          sourceMultiplicity: rel.sourceMultiplicity ?? null,
+          targetMultiplicity: rel.targetMultiplicity ?? null,
+          sourceRole: rel.sourceRole ?? null,
+          targetRole: rel.targetRole ?? null,
+          stereotype: rel.stereotype ?? null,
+          isDefaultFlow: rel.isDefaultFlow ?? null,
+          conditionExpression: rel.conditionExpression ?? null,
+        })
+      }
+
+      const handles = computedLayout.edgesByRef.get(rel.refId)
+      const edgeId = `__ai_edge_${rel.refId}`
+      edgeRefById[edgeId] = rel.refId
+      stagedEdges.push({
+        id: edgeId,
+        viewId: stagedViewId,
+        relationshipId: relId,
+        sourceNodeId: srcNodeId,
+        targetNodeId: tgtNodeId,
+        sourceHandle: handles?.sourceHandle ?? null,
+        targetHandle: handles?.targetHandle ?? null,
+        waypoints: [],
+      })
+    }
+
+    clearSelection()
+    stagedAiDraft.value = {
+      prompt: request.prompt,
+      reuseOnly: Boolean(request.reuseOnly),
+      reasoningEffort: request.reasoningEffort ?? null,
+      draft,
+      previousActiveViewId,
+      stagedViewId,
+      stagedElements,
+      stagedRelationships,
+      stagedNodes,
+      stagedEdges,
+      nodeMetaById,
+      nodeIdByRef,
+      edgeRefById,
+    }
+
+    return draft
+  }
+
+  async function acceptAiDraft(): Promise<ApplyAiDiagramResponse> {
+    const staged = stagedAiDraft.value
+    if (!staged) {
+      throw new Error('Kein aktiver KI-Entwurf vorhanden.')
+    }
+
+    const projectId = requireProjectId()
+    const stagedNodeById = new Map(staged.stagedNodes.map((n) => [n.id, n]))
+    const stagedEdgeByRef = new Map<string, ViewEdgeDto>()
+    for (const edge of staged.stagedEdges) {
+      const refId = staged.edgeRefById[edge.id]
+      if (refId) stagedEdgeByRef.set(refId, edge)
+    }
+
+    // Reverse lookup nodeId -> refId so reparented BPMN nodes preserve ParentRefId
+    const refByNodeId = new Map<string, string>()
+    for (const [refId, nId] of Object.entries(staged.nodeIdByRef)) {
+      refByNodeId.set(nId, refId)
+    }
+
+    const baseView =
+      staged.draft.mode === 'extendView' && staged.draft.targetViewId
+        ? viewById.value.get(staged.draft.targetViewId)
+        : null
+
+    const applyNodes: ApplyAiNodeRequest[] = staged.draft.elements.map((el) => {
+      const nodeId = staged.nodeIdByRef[el.refId]
+      const stagedNode = nodeId ? stagedNodeById.get(nodeId) : undefined
+      const baseNode =
+        el.alreadyOnTargetView && el.existingViewNodeId && baseView
+          ? baseView.nodes.find((n) => n.id === el.existingViewNodeId)
+          : undefined
+
+      const resolvedParentRef = stagedNode
+        ? stagedNode.parentNodeId && refByNodeId.has(stagedNode.parentNodeId)
+          ? refByNodeId.get(stagedNode.parentNodeId)!
+          : null
+        : (el.parentRefId ?? null)
+
+      return {
+        refId: el.refId,
+        isExisting: el.isExisting,
+        existingElementId: el.existingElementId ?? null,
+        alreadyOnTargetView: el.alreadyOnTargetView,
+        existingViewNodeId: el.existingViewNodeId ?? null,
+        parentRefId: resolvedParentRef,
+        packageId: el.packageId ?? null,
+        elementType: el.elementType,
+        title: el.title,
+        alias: el.alias,
+        description: el.description,
+        x: stagedNode?.x ?? baseNode?.x ?? 100,
+        y: stagedNode?.y ?? baseNode?.y ?? 100,
+        width: stagedNode?.width ?? baseNode?.width ?? 220,
+        height: stagedNode?.height ?? baseNode?.height ?? 100,
+        stereotype: el.stereotype ?? null,
+        attributes: el.attributes ?? null,
+        operations: el.operations ?? null,
+        bpmnEventDefinition: el.bpmnEventDefinition ?? null,
+        bpmnIsInterrupting: el.bpmnIsInterrupting ?? null,
+        bpmnLoopCharacteristic: el.bpmnLoopCharacteristic ?? null,
+        bpmnIsForCompensation: el.bpmnIsForCompensation ?? null,
+        bpmnIsAdHoc: el.bpmnIsAdHoc ?? null,
+        bpmnIsExpanded: el.bpmnIsExpanded ?? null,
+        bpmnIsCollection: el.bpmnIsCollection ?? null,
+        bpmnDataState: el.bpmnDataState ?? null,
+      }
+    })
+
+    const applyEdges: ApplyAiEdgeRequest[] = staged.draft.relationships.map((rel) => {
+      const edge = stagedEdgeByRef.get(rel.refId)
+      return {
+        refId: rel.refId,
+        isExisting: rel.isExisting,
+        existingRelationshipId: rel.existingRelationshipId ?? null,
+        alreadyOnTargetView: rel.alreadyOnTargetView,
+        sourceRefId: rel.sourceRefId,
+        targetRefId: rel.targetRefId,
+        relationshipType: rel.relationshipType,
+        name: rel.name,
+        description: rel.description,
+        sourceHandle: edge?.sourceHandle ?? null,
+        targetHandle: edge?.targetHandle ?? null,
+        accessType: rel.accessType ?? null,
+        influenceModifier: rel.influenceModifier ?? null,
+        isDirected: rel.isDirected ?? null,
+        sourceMultiplicity: rel.sourceMultiplicity ?? null,
+        targetMultiplicity: rel.targetMultiplicity ?? null,
+        sourceRole: rel.sourceRole ?? null,
+        targetRole: rel.targetRole ?? null,
+        stereotype: rel.stereotype ?? null,
+        isDefaultFlow: rel.isDefaultFlow ?? null,
+        conditionExpression: rel.conditionExpression ?? null,
+      }
+    })
+
+    const res = await api.applyAiDiagram(projectId, {
+      mode: staged.draft.mode,
+      targetViewId: staged.draft.targetViewId ?? null,
+      viewName: staged.draft.proposedViewName,
+      viewType: staged.draft.proposedViewType,
+      viewDescription: staged.draft.proposedViewDescription,
+      targetPackageId: staged.draft.targetPackageId ?? null,
+      suggestedModelRootName: staged.draft.suggestedModelRootName ?? null,
+      suggestedModelNotation: staged.draft.suggestedModelNotation ?? null,
+      suggestedPackageName: staged.draft.suggestedPackageName ?? null,
+      nodes: applyNodes,
+      edges: applyEdges,
+    })
+
+    for (const root of res.createdModelRoots) upsertModelRoot(root)
+    for (const pkg of res.createdPackages) upsertPackage(pkg)
+    for (const el of res.createdElements) upsertElement(el)
+    for (const rel of res.createdRelationships) upsertRelationship(rel)
+    upsertView(res.view)
+
+    stagedAiDraft.value = null
+    clearSelection()
+    await setActiveView(res.view.id)
+    return res
+  }
+
+  function discardAiDraft() {
+    if (!stagedAiDraft.value) return
+    const prevViewId = stagedAiDraft.value.previousActiveViewId
+    stagedAiDraft.value = null
+    clearSelection()
+    if (prevViewId && viewById.value.has(prevViewId)) {
+      activeViewId.value = prevViewId
+    }
+  }
+
+  async function optimizeActiveViewLayoutWithAi(opts?: {
+    measuredSizes?: Map<string, { width: number; height: number }>
+    reasoningEffort?: AiReasoningEffort | null
+    onProgress?: (job: AiLayoutJobStatusResponse) => void
+  }): Promise<AiLayoutPlanResponse> {
+    const view = activeView.value
+    if (!view) {
+      throw new Error('Keine aktive View zum Optimieren geöffnet.')
+    }
+    if (view.nodes.length < 2) {
+      throw new Error('Die View enthält weniger als 2 Darstellungen.')
+    }
+
+    const projectId = requireProjectId()
+    aiLayoutOptimizing.value = true
+    aiLayoutStatusMessage.value = 'Starte KI-Layout-Optimierung …'
+
+    try {
+      const nodeInputs = view.nodes.map((n) => {
+        const el = elementById.value.get(n.elementId)
+        return {
+          nodeId: n.id,
+          elementType: el?.elementType ?? 'ArchiMate_ApplicationComponent',
+          title: el?.title ?? 'Element',
+          alias: el?.alias ?? null,
+          parentNodeId: n.parentNodeId ?? null,
+        }
+      })
+
+      const edgeInputs = view.edges.map((e) => {
+        const rel = relationshipById.value.get(e.relationshipId)
+        return {
+          edgeId: e.id,
+          sourceNodeId: e.sourceNodeId,
+          targetNodeId: e.targetNodeId,
+          relationshipType: rel?.relationshipType ?? 'Association',
+          name: rel?.name ?? null,
+        }
+      })
+
+      let job = await api.startAiLayoutJob(projectId, {
+        viewType: view.viewType,
+        viewName: view.name,
+        nodes: nodeInputs,
+        edges: edgeInputs,
+        reasoningEffort: opts?.reasoningEffort ?? null,
+        provider: selectedAiProvider.value,
+        modelId: selectedAiModelId.value,
+      })
+
+      aiLayoutStatusMessage.value = job.statusMessage
+      opts?.onProgress?.(job)
+
+      while (job.status === 'queued' || job.status === 'running') {
+        await new Promise((resolve) => setTimeout(resolve, 750))
+        job = await api.getAiLayoutJob(projectId, job.jobId)
+        aiLayoutStatusMessage.value = job.statusMessage
+        opts?.onProgress?.(job)
+      }
+
+      if (job.status !== 'completed' || !job.result) {
+        throw new Error(job.error || 'KI-Layout-Optimierung fehlgeschlagen.')
+      }
+
+      const plan = job.result
+      const nodeIds = new Set(view.nodes.map((n) => n.id))
+      const topLevelNodes = view.nodes.filter(
+        (n) => !n.parentNodeId || !nodeIds.has(n.parentNodeId),
+      )
+
+      const solverNodes = topLevelNodes.map((n) => {
+        const el = elementById.value.get(n.elementId)
+        const measured = opts?.measuredSizes?.get(n.id)
+        const isBpmn = Boolean(el && isBpmnElement(el.elementType))
+        return {
+          nodeId: n.id,
+          width: measured?.width && measured.width > 0 ? measured.width : n.width,
+          height: measured?.height && measured.height > 0 ? measured.height : n.height,
+          isBpmn,
+        }
+      })
+
+      const topIds = new Set(topLevelNodes.map((n) => n.id))
+      const solverEdges = view.edges
+        .filter((e) => topIds.has(e.sourceNodeId) && topIds.has(e.targetNodeId))
+        .map((e) => ({
+          edgeId: e.id,
+          sourceNodeId: e.sourceNodeId,
+          targetNodeId: e.targetNodeId,
+        }))
+
+      const solved = projectSemanticGridLayout(plan, solverNodes, solverEdges, view.viewType)
+
+      if (stagedAiDraft.value) {
+        // Apply locally on the staged AI draft without persisting yet
+        const posById = new Map(solved.nodes.map((n) => [n.nodeId, n]))
+        const handleById = new Map(solved.edges.map((e) => [e.edgeId, e]))
+
+        for (const sn of stagedAiDraft.value.stagedNodes) {
+          const p = posById.get(sn.id)
+          if (p) {
+            sn.x = p.x
+            sn.y = p.y
+          }
+        }
+        for (const se of stagedAiDraft.value.stagedEdges) {
+          const h = handleById.get(se.id)
+          if (h) {
+            se.sourceHandle = h.sourceHandle
+            se.targetHandle = h.targetHandle
+            se.waypoints = []
+          }
+        }
+        aiLayoutVersion.value++
+      } else {
+        // Persist atomically for saved views and broadcast via SignalR
+        const updatedView = await api.batchUpdateViewLayout(projectId, view.id, {
+          nodes: solved.nodes.map((n) => ({
+            nodeId: n.nodeId,
+            x: n.x,
+            y: n.y,
+          })),
+          edges: solved.edges.map((e) => ({
+            edgeId: e.edgeId,
+            sourceHandle: e.sourceHandle,
+            targetHandle: e.targetHandle,
+            waypoints: [],
+          })),
+        })
+        upsertView(updatedView)
+        aiLayoutVersion.value++
+      }
+
+      return plan
+    } finally {
+      aiLayoutOptimizing.value = false
+      aiLayoutStatusMessage.value = null
+    }
+  }
+
+  async function alignActiveViewRows(opts?: {
+    measuredSizes?: Map<string, { width: number; height: number }>
+  }): Promise<{ rowCount: number; nodeCount: number; edgeCount: number }> {
+    const view = activeView.value
+    if (!view) {
+      throw new Error('Keine aktive View zum Ausrichten geöffnet.')
+    }
+    if (view.nodes.length < 2) {
+      throw new Error('Die View enthält weniger als 2 Darstellungen.')
+    }
+
+    const nodeIds = new Set(view.nodes.map((n) => n.id))
+    const topLevelNodes = view.nodes.filter(
+      (n) => !n.parentNodeId || !nodeIds.has(n.parentNodeId),
+    )
+    if (topLevelNodes.length === 0) {
+      throw new Error('Keine ausrichtbaren Darstellungen auf oberster Ebene vorhanden.')
+    }
+
+    const alignNodes = topLevelNodes.map((n) => {
+      const measured = opts?.measuredSizes?.get(n.id)
+      return {
+        nodeId: n.id,
+        x: n.x,
+        y: n.y,
+        width: measured?.width && measured.width > 0 ? measured.width : n.width || 220,
+        height: measured?.height && measured.height > 0 ? measured.height : n.height || 98,
+      }
+    })
+
+    const topIds = new Set(topLevelNodes.map((n) => n.id))
+    const alignEdges = view.edges
+      .filter(
+        (e) =>
+          e.sourceNodeId !== e.targetNodeId &&
+          topIds.has(e.sourceNodeId) &&
+          topIds.has(e.targetNodeId),
+      )
+      .map((e) => ({
+        edgeId: e.id,
+        sourceNodeId: e.sourceNodeId,
+        targetNodeId: e.targetNodeId,
+      }))
+
+    const solved = computeRowAlignedLayout(alignNodes, alignEdges)
+    const projectId = requireProjectId()
+
+    rowLayoutAligning.value = true
+    try {
+      if (stagedAiDraft.value) {
+        const posById = new Map(solved.nodes.map((n) => [n.nodeId, n]))
+        const handleById = new Map(solved.edges.map((e) => [e.edgeId, e]))
+
+        for (const sn of stagedAiDraft.value.stagedNodes) {
+          const p = posById.get(sn.id)
+          if (p) {
+            sn.x = p.x
+            sn.y = p.y
+          }
+        }
+        for (const se of stagedAiDraft.value.stagedEdges) {
+          const h = handleById.get(se.id)
+          if (h) {
+            se.sourceHandle = h.sourceHandle
+            se.targetHandle = h.targetHandle
+            se.waypoints = []
+          }
+        }
+        aiLayoutVersion.value++
+      } else {
+        const updatedView = await api.batchUpdateViewLayout(projectId, view.id, {
+          nodes: solved.nodes.map((n) => ({
+            nodeId: n.nodeId,
+            x: n.x,
+            y: n.y,
+          })),
+          edges: solved.edges.map((e) => ({
+            edgeId: e.edgeId,
+            sourceHandle: e.sourceHandle,
+            targetHandle: e.targetHandle,
+            waypoints: [],
+          })),
+        })
+        upsertView(updatedView)
+        aiLayoutVersion.value++
+      }
+
+      return {
+        rowCount: solved.rowCount,
+        nodeCount: solved.nodes.length,
+        edgeCount: solved.edges.length,
+      }
+    } finally {
+      rowLayoutAligning.value = false
+    }
+  }
+
+  async function createComment(payload: {
+    targetType: CommentTargetType
+    targetId: string
+    body: string
+    parentCommentId?: string | null
+    mentionedUserIds?: string[]
+  }): Promise<CommentDto> {
+    const created = await api.createComment(requireProjectId(), payload)
+    upsertComment(created)
+    return created
+  }
+
+  async function updateComment(
+    commentId: string,
+    body: string,
+    mentionedUserIds?: string[],
+  ): Promise<CommentDto> {
+    const updated = await api.updateComment(requireProjectId(), commentId, {
+      body,
+      mentionedUserIds,
+    })
+    upsertComment(updated)
+    return updated
+  }
+
+  async function resolveComment(commentId: string, isResolved: boolean): Promise<CommentDto> {
+    const updated = await api.resolveComment(requireProjectId(), commentId, isResolved)
+    upsertComment(updated)
+    return updated
+  }
+
+  async function deleteComment(commentId: string): Promise<void> {
+    await api.deleteComment(requireProjectId(), commentId)
+    removeCommentLocal(commentId)
+  }
+
+  // =========================================================================
+  // Live Impact Analysis & Model Consistency Check
+  // =========================================================================
+
+  const impactAnalysis = ref<ImpactAnalysisResponseDto | null>(null)
+  const impactLoading = ref(false)
+  const impactFocusTargetId = ref<string | null>(null)
+  const consistencyReport = ref<ConsistencyCheckResponseDto | null>(null)
+  const consistencyLoading = ref(false)
+
+  const hasActiveImpactOverlay = computed(() => impactAnalysis.value !== null)
+
+  const impactOverlayByElementId = computed(() => {
+    const map = new Map<string, ImpactOverlayNodeState>()
+    const analysis = impactAnalysis.value
+    if (!analysis) return map
+
+    map.set(analysis.rootElement.elementId, {
+      role: 'root',
+      minHop: 0,
+      derivedRelationship: 'Root',
+      derivedRelationshipLabel: analysis.direction === 'upstream' ? 'Fokus' : 'Ursprung',
+      impactSeverity: 'Root',
+    })
+
+    const focusedTarget = impactFocusTargetId.value
+      ? analysis.impactedElements.find((e) => e.elementId === impactFocusTargetId.value) ?? null
+      : null
+    const allowedIds = focusedTarget ? new Set(focusedTarget.pathElementIds) : null
+
+    for (const item of analysis.impactedElements) {
+      if (allowedIds && !allowedIds.has(item.elementId)) continue
+      map.set(item.elementId, {
+        role: 'impacted',
+        minHop: item.minHop,
+        derivedRelationship: item.derivedRelationship,
+        derivedRelationshipLabel: item.derivedRelationshipLabel,
+        impactSeverity: item.impactSeverity,
+      })
+    }
+
+    return map
+  })
+
+  const impactOverlayRelationshipIds = computed(() => {
+    const analysis = impactAnalysis.value
+    if (!analysis) return new Set<string>()
+
+    if (impactFocusTargetId.value) {
+      const focused = analysis.impactedElements.find(
+        (e) => e.elementId === impactFocusTargetId.value,
+      )
+      if (focused) {
+        return new Set(focused.pathRelationshipIds)
+      }
+    }
+
+    return new Set(analysis.impactedRelationshipIds)
+  })
+
+  async function runImpactAnalysis(params: {
+    elementId: string
+    direction?: ImpactAnalysisDirection
+    targetElementId?: string | null
+    maxDepth?: number
+    includeInfluence?: boolean
+    includeAssociations?: boolean
+    includeLinkedWorkspaces?: boolean
+    onlyActiveLifecycle?: boolean
+  }): Promise<ImpactAnalysisResponseDto> {
+    const pid = requireProjectId()
+    impactLoading.value = true
+    try {
+      const res = await api.getImpactAnalysis(pid, params)
+      impactAnalysis.value = res
+      impactFocusTargetId.value = params.targetElementId ?? null
+      return res
+    } finally {
+      impactLoading.value = false
+    }
+  }
+
+  function setImpactFocusTarget(elementId: string | null) {
+    impactFocusTargetId.value = elementId
+  }
+
+  function clearImpactAnalysis() {
+    impactAnalysis.value = null
+    impactFocusTargetId.value = null
+  }
+
+  async function runConsistencyCheck(params?: {
+    packageId?: string | null
+    viewId?: string | null
+  }): Promise<ConsistencyCheckResponseDto> {
+    const pid = requireProjectId()
+    consistencyLoading.value = true
+    try {
+      const res = await api.getConsistencyCheck(pid, params)
+      consistencyReport.value = res
+      return res
+    } finally {
+      consistencyLoading.value = false
+    }
+  }
+
+  function clearConsistencyReport() {
+    consistencyReport.value = null
+  }
+
+  return {
+    project,
+    modelRoots,
+    packages,
+    elements,
+    relationships,
+    views,
+    comments,
+    mentionableUsers,
+    teamShares,
+    participatingTeams,
+    assignableOwners,
+    synchronizationPoints,
+    synchronizationPointByElementId,
+    projectPlateaus,
+    projectDeliverables,
+    upsertSynchronizationPoint,
+    removeSynchronizationPointLocal,
+    saveSynchronizationPoint,
+    removeSynchronizationPoint,
+    addSynchronizationPointCriterion,
+    patchSynchronizationPointCriterion,
+    setSynchronizationPointCriterionFulfilled,
+    deleteSynchronizationPointCriterion,
+    ownedByMeFilter,
+    ownershipRevision,
+    ownershipOverview,
+    ownershipLoading,
+    ownershipError,
+    loadOwnershipOverview,
+    getQualityItem,
+    currentUserId,
+    isOwnedByCurrentUser,
+    isEntityOwnedByMe,
+    resolveOwnerDisplayName,
+    canManageElement,
+    canAssignOwner,
+    canEditView,
+    canDeleteView,
+    isOwnerRelevantElementType,
+    departmentFilter,
+    viewStatusFilter,
+    activeViewId,
+    selectedElementId,
+    selectedNodeId,
+    elementFocus,
+    selectedEdgeId,
+    selectedRelationshipId,
+    inspectorTab,
+    selectedAiProvider,
+    selectedAiModelId,
+    aiChatFocusRequest,
+    analysisTabRequest,
+    inspectorSectionRequest,
+    requestInspectorSection,
+    areaState,
+    resetAreaState,
+    setSelectedAiModel,
+    openAiChat,
+    openAnalysisPanel,
+    loading,
+    error,
+    accessRevoked,
+    inspectorDirty,
+    canEdit,
+    canManageProject,
+    editableTeamIdSet,
+    participatingTeamById,
+    canComment,
+    getEffectivePackageOwner,
+    canEditPackage,
+    catalogRevision,
+    upsertCatalogReference: upsertElement,
+    removeCatalogReference: removeElementLocal,
+    canEditElement,
+    canEditRelationship,
+    canManageView,
+    canEditViewContent,
+    canManageActiveView,
+    canEditActiveViewContent,
+    connectionStatus,
+    reconnecting,
+    reconnectCollaboration,
+    presenceUsers,
+    draggingNodeId,
+    draggingNodeIds,
+    draggingEdgeId,
+    draggingTreeElementId,
+    draggingTreeItem,
+    expandedPackageIds,
+    collapsedModelRootIds,
+    revealedTreeItem,
+    modelRootById,
+    packageById,
+    elementById,
+    relationshipById,
+    viewById,
+    activeView,
+    selectedElement,
+    selectedNode,
+    selectedEdge,
+    selectedRelationship,
+    openCommentCountByTarget,
+    totalCommentCountByTarget,
+    openProjectCommentCount,
+    openActiveViewCommentCount,
+    getOpenCommentCount,
+    getTotalCommentCount,
+    getCommentsForTarget,
+    isEmpty,
+    collaboratorsInActiveView,
+    getModelRootForPackage,
+    getPackagePathSegments,
+    getPackagePathLabel,
+    getViewsForElement,
+    getRelationshipsForElement,
+    hasCrossNotationLinks,
+    nextPlacementCoords,
+    setActiveView,
+    selectElement,
+    selectEdge,
+    selectRelationship,
+    clearSelection,
+    setInspectorTab,
+    openCommentsForTarget,
+    jumpToElementInView,
+    focusModelTarget,
+    loadProject,
+    loadProjectByViewCode,
+    loadReadOnlyExportSnapshot(snapshot: McpViewExportSnapshotDto) {
+      project.value = {
+        id: snapshot.projectId,
+        teamId: '',
+        teamName: '',
+        currentUserRole: 'Viewer',
+        name: snapshot.projectName,
+        description: '',
+        createdAt: snapshot.expiresAtUtc,
+        createdByUserId: '',
+        isEmpty: snapshot.elements.length === 0 && snapshot.view.nodes.length === 0,
+        elementCount: snapshot.elements.length,
+        viewCount: 1,
+        defaultViewId: snapshot.view.id,
+      }
+      modelRoots.value = snapshot.modelRoots
+      packages.value = snapshot.packages
+      elements.value = snapshot.elements
+      relationships.value = snapshot.relationships
+      views.value = [snapshot.view]
+      comments.value = []
+      mentionableUsers.value = []
+      activeViewId.value = snapshot.view.id
+      selectedElementId.value = null
+      selectedNodeId.value = null
+      selectedEdgeId.value = null
+      selectedRelationshipId.value = null
+      stagedAiDraft.value = null
+      accessRevoked.value = false
+      loading.value = false
+      error.value = null
+    },
+    unloadProject,
+    updateProject,
+    setDefaultView,
+    createModelRoot,
+    deleteModelRoot,
+    createPackage,
+    updatePackage,
+    deletePackage,
+    createElement,
+    updateElement,
+    deleteElement,
+    createRelationship,
+    updateRelationship,
+    deleteRelationship,
+    createView,
+    updateView,
+    duplicateView,
+    reorderTreeItems,
+    deleteView,
+    createComment,
+    updateComment,
+    resolveComment,
+    deleteComment,
+    createElementInActiveView,
+    adoptCatalogReference,
+    placeExistingElementInActiveView,
+    startDraggingNode,
+    startDraggingNodes,
+    stopDraggingNode,
+    stopDraggingNodes,
+    isDraggingNode,
+    setDraggingTreeElement,
+    setDraggingTreeItem,
+    toggleModelRootCollapsed,
+    togglePackageExpanded,
+    explorerAnchor,
+    setExplorerAnchor,
+    expandTreeOneLevel,
+    collapseTreeOneLevel,
+    canExpandTreeLevel,
+    canCollapseTreeLevel,
+    explorerFilters,
+    explorerFilterEnv,
+    visibleExplorerPackageIds,
+    setPackageExpanded,
+    expandPackageAncestors,
+    revealInTree,
+    isPackageDescendantOf,
+    commitNodePosition,
+    commitNodePositions,
+    removeNodeFromView,
+    startDraggingEdge,
+    stopDraggingEdge,
+    updateViewEdge,
+    removeEdgeFromView,
+    reloadAfterImport,
+    stagedAiDraft,
+    hasStagedAiDraft,
+    aiLayoutOptimizing,
+    rowLayoutAligning,
+    aiLayoutStatusMessage,
+    aiLayoutVersion,
+    getAiDraftNodeStatus,
+    generateAndStageAiDiagram,
+    optimizeActiveViewLayoutWithAi,
+    alignActiveViewRows,
+    acceptAiDraft,
+    discardAiDraft,
+    portfolioConfig,
+    portfolioItems,
+    portfolioTechnologies,
+    portfolioModelReviews,
+    portfolioPlateaus,
+    portfolioExceptionLinkTargets,
+    portfolioCapabilityCoverage,
+    portfolioSummary,
+    portfolioLoading,
+    portfolioCanConfigure,
+    applicationComponents,
+    applicationComponentCount,
+    getPortfolioItemForElement,
+    getTechnologyItemForElement,
+    ensurePortfolioLoaded,
+    updatePortfolioConfig,
+    updatePortfolioActivePlateau,
+    updateApplicationAssessment,
+    updateApplicationManualRecommendation,
+    patchApplicationPortfolioMetadata,
+    setApplicationPlateauStatus,
+    createApplicationException,
+    patchApplicationException,
+    closeApplicationException,
+    deleteApplicationException,
+    createApplicationSuccession,
+    patchApplicationSuccession,
+    deleteApplicationSuccession,
+    patchTechnologyGovernance,
+    patchElementReview,
+    confirmElementReview,
+    loadPortfolioHistory,
+    applyPortfolioConfigUpdated,
+    applyPortfolioAssessmentUpdated,
+    applyPortfolioTechnologyUpdated,
+    applyPortfolioElementReviewUpdated,
+    impactAnalysis,
+    impactLoading,
+    impactFocusTargetId,
+    hasActiveImpactOverlay,
+    impactOverlayByElementId,
+    impactOverlayRelationshipIds,
+    consistencyReport,
+    consistencyLoading,
+    runImpactAnalysis,
+    setImpactFocusTarget,
+    clearImpactAnalysis,
+    runConsistencyCheck,
+    clearConsistencyReport,
+  }
+})

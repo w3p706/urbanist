@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: eatool
+      POSTGRES_USER: eatool
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eatool_dev_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eatool -d eatool"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=eatool;Username=eatool;Password=${POSTGRES_PASSWORD:-eatool_dev_password}
+      Jwt__Secret: ${JWT_SECRET:-collaborative-ea-tool-docker-jwt-signing-secret-2026-min-32-chars!}
+      Jwt__Issuer: EaTool
+      Jwt__Audience: EaTool
+      Cors__AllowedOrigins__0: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      App__PublicBaseUrl: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      Admin__Email: ${ADMIN_EMAIL:-admin@example.com}
+      Admin__DisplayName: ${ADMIN_DISPLAY_NAME:-System Admin}
+      Admin__Password: ${ADMIN_PASSWORD:-Admin1234!}
+      Email__Transport: ${EMAIL_TRANSPORT:-File}
+      Email__FromEmail: ${EMAIL_FROM:-noreply@urbanist.local}
+      Email__FromName: ${EMAIL_FROM_NAME:-Urbanist}
+      Email__FileOutputDirectory: ${EMAIL_FILE_DIR:-/tmp/mail-drop}
+      Email__Smtp__Host: ${SMTP_HOST:-}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      Email__Smtp__Security: ${SMTP_SECURITY:-StartTls}
+      Email__Scaleway__Region: ${SCW_DEFAULT_REGION:-fr-par}
+      Email__Scaleway__ProjectId: ${SCW_DEFAULT_PROJECT_ID:-}
+      Email__Scaleway__SecretKey: ${SCW_SECRET_KEY:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_COMMIT_SHA: ${APP_COMMIT_SHA:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  postgres_data:

@@ -1,0 +1,335 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "sourceSystem": "Sparx EA SQLite Reference Export",
+    "exportedAt": "2026-11-23T12:00:00Z",
+    "description": "Beispielmodell Gasportfoliomanagement mit ArchiMate-Anwendungslandschaft und UML-Systemarchitektur"
+  },
+  "modelRoots": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "name": "ArchiMate Anwendungslandschaft",
+      "notation": "ArchiMate",
+      "sortOrder": 0
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "UML Systemarchitektur",
+      "notation": "UML",
+      "sortOrder": 1
+    }
+  ],
+  "packages": [
+    {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "modelRootId": "10000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "Energiewirtschaft",
+      "description": "Fachliche Anwendungen der Energiewirtschaft (Gas, Strom, Handel)",
+      "sortOrder": 0
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000002",
+      "modelRootId": "10000000-0000-4000-8000-000000000001",
+      "parentPackageId": null,
+      "name": "Querschnittssysteme",
+      "description": "Uebergreifende Plattformen, Zeitreihen- und Marktdatensysteme",
+      "sortOrder": 1
+    },
+    {
+      "id": "20000000-0000-4000-8000-000000000003",
+      "modelRootId": "10000000-0000-4000-8000-000000000002",
+      "parentPackageId": null,
+      "name": "Gasportfolio Komponenten",
+      "description": "Technische UML-Komponenten und Schnittstellen fuer das Gasportfoliomanagement",
+      "sortOrder": 0
+    }
+  ],
+  "elements": [
+    {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "packageId": "20000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "Gasportfoliomanagement",
+      "alias": "GPM",
+      "description": "Zentrale Anwendung fuer Gasportfoliomanagement, Beschaffung und Bewirtschaftung.",
+      "tags": [
+        {
+          "key": "domain",
+          "value": "Gas"
+        },
+        {
+          "key": "criticality",
+          "value": "Hoch"
+        },
+        {
+          "key": "owner",
+          "value": "Energiehandel"
+        }
+      ]
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000002",
+      "packageId": "20000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_ApplicationComponent",
+      "title": "Zeitreihenmanagement",
+      "alias": "ZRM",
+      "description": "Verwaltung, Plausibilisierung und Aggregation energiewirtschaftlicher Zeitreihen.",
+      "tags": [
+        {
+          "key": "domain",
+          "value": "Zeitreihen"
+        },
+        {
+          "key": "criticality",
+          "value": "Hoch"
+        }
+      ]
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000003",
+      "packageId": "20000000-0000-4000-8000-000000000002",
+      "elementType": "ArchiMate_ApplicationInterface",
+      "title": "Marktdaten-Schnittstelle",
+      "alias": "MDS",
+      "description": "Standardisierte Schnittstelle fuer Boersen- und Marktpreisdaten.",
+      "tags": [
+        {
+          "key": "protocol",
+          "value": "REST/JSON"
+        }
+      ]
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000004",
+      "packageId": "20000000-0000-4000-8000-000000000001",
+      "elementType": "ArchiMate_DataObject",
+      "title": "Gasportfolio Datenobjekt",
+      "alias": "GPM-DATA",
+      "description": "Fahrplaene, Liefermengen und Bewertungsdaten des Gasportfolios.",
+      "tags": [
+        {
+          "key": "classification",
+          "value": "Vertraulich"
+        }
+      ]
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000005",
+      "packageId": "20000000-0000-4000-8000-000000000003",
+      "elementType": "UML_Component",
+      "title": "Gasportfolio Core Service",
+      "alias": "GPM-CORE",
+      "description": "Technische Kernkomponente zur Umsetzung der Gasportfoliomanagement-Logik.",
+      "tags": [
+        {
+          "key": "runtime",
+          "value": ".NET 10"
+        },
+        {
+          "key": "tier",
+          "value": "Backend"
+        }
+      ]
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000006",
+      "packageId": "20000000-0000-4000-8000-000000000003",
+      "elementType": "UML_Interface",
+      "title": "Gasportfolio API",
+      "alias": "IGPM",
+      "description": "Oeffentliche Dienstschnittstelle des Gasportfolio Core Service.",
+      "tags": [
+        {
+          "key": "spec",
+          "value": "OpenAPI 3.1"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "40000000-0000-4000-8000-000000000001",
+      "sourceElementId": "30000000-0000-4000-8000-000000000002",
+      "targetElementId": "30000000-0000-4000-8000-000000000001",
+      "relationshipType": "Serving",
+      "name": "liefert Zeitreihen",
+      "description": "Zeitreihenmanagement stellt dem Gasportfoliomanagement Verbrauchs- und Prognosezeitreihen bereit."
+    },
+    {
+      "id": "40000000-0000-4000-8000-000000000002",
+      "sourceElementId": "30000000-0000-4000-8000-000000000003",
+      "targetElementId": "30000000-0000-4000-8000-000000000001",
+      "relationshipType": "Flow",
+      "name": "Marktpreise",
+      "description": "Uebermittlung aktueller Gasmarktpreise an das Gasportfoliomanagement."
+    },
+    {
+      "id": "40000000-0000-4000-8000-000000000003",
+      "sourceElementId": "30000000-0000-4000-8000-000000000001",
+      "targetElementId": "30000000-0000-4000-8000-000000000004",
+      "relationshipType": "Access",
+      "name": "liest/schreibt",
+      "description": "Zugriff auf Portfoliodaten und Fahrplaene."
+    },
+    {
+      "id": "40000000-0000-4000-8000-000000000004",
+      "sourceElementId": "30000000-0000-4000-8000-000000000005",
+      "targetElementId": "30000000-0000-4000-8000-000000000001",
+      "relationshipType": "Realization",
+      "name": "realisiert Anwendung",
+      "description": "Modelluebergreifende Beziehung zwischen UML-Komponente und ArchiMate-Anwendung."
+    },
+    {
+      "id": "40000000-0000-4000-8000-000000000005",
+      "sourceElementId": "30000000-0000-4000-8000-000000000005",
+      "targetElementId": "30000000-0000-4000-8000-000000000006",
+      "relationshipType": "Realization",
+      "name": "bietet Schnittstelle",
+      "description": "Der Gasportfolio Core Service implementiert die Gasportfolio API."
+    }
+  ],
+  "views": [
+    {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "packageId": "20000000-0000-4000-8000-000000000001",
+      "name": "Nach Medium",
+      "viewType": "ArchiMateApplication",
+      "description": "Anwendungsuebersicht gegliedert nach Energietraeger/Medium inkl. technischer Realisierung.",
+      "nodes": [
+        {
+          "id": "60000000-0000-4000-8000-000000000001",
+          "elementId": "30000000-0000-4000-8000-000000000001",
+          "x": 80,
+          "y": 100,
+          "width": 260,
+          "height": 110
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000002",
+          "elementId": "30000000-0000-4000-8000-000000000003",
+          "x": 560,
+          "y": 100,
+          "width": 260,
+          "height": 110
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000003",
+          "elementId": "30000000-0000-4000-8000-000000000004",
+          "x": 80,
+          "y": 340,
+          "width": 260,
+          "height": 110
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000004",
+          "elementId": "30000000-0000-4000-8000-000000000005",
+          "x": 560,
+          "y": 340,
+          "width": 260,
+          "height": 110
+        }
+      ],
+      "edges": [
+        {
+          "id": "70000000-0000-4000-8000-000000000001",
+          "relationshipId": "40000000-0000-4000-8000-000000000002",
+          "sourceNodeId": "60000000-0000-4000-8000-000000000002",
+          "targetNodeId": "60000000-0000-4000-8000-000000000001"
+        },
+        {
+          "id": "70000000-0000-4000-8000-000000000002",
+          "relationshipId": "40000000-0000-4000-8000-000000000003",
+          "sourceNodeId": "60000000-0000-4000-8000-000000000001",
+          "targetNodeId": "60000000-0000-4000-8000-000000000003"
+        },
+        {
+          "id": "70000000-0000-4000-8000-000000000003",
+          "relationshipId": "40000000-0000-4000-8000-000000000004",
+          "sourceNodeId": "60000000-0000-4000-8000-000000000004",
+          "targetNodeId": "60000000-0000-4000-8000-000000000001"
+        }
+      ]
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000002",
+      "packageId": "20000000-0000-4000-8000-000000000002",
+      "name": "Zeitreihen Betroffene Systeme",
+      "viewType": "ArchiMateApplication",
+      "description": "Sicht auf alle Systeme mit Abhaengigkeiten zum Zeitreihenmanagement.",
+      "nodes": [
+        {
+          "id": "60000000-0000-4000-8000-000000000005",
+          "elementId": "30000000-0000-4000-8000-000000000002",
+          "x": 80,
+          "y": 180,
+          "width": 260,
+          "height": 110
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000006",
+          "elementId": "30000000-0000-4000-8000-000000000001",
+          "x": 540,
+          "y": 220,
+          "width": 260,
+          "height": 110
+        }
+      ],
+      "edges": [
+        {
+          "id": "70000000-0000-4000-8000-000000000004",
+          "relationshipId": "40000000-0000-4000-8000-000000000001",
+          "sourceNodeId": "60000000-0000-4000-8000-000000000005",
+          "targetNodeId": "60000000-0000-4000-8000-000000000006"
+        }
+      ]
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000003",
+      "packageId": "20000000-0000-4000-8000-000000000003",
+      "name": "UML Komponentendiagramm Gasportfolio",
+      "viewType": "UmlComponent",
+      "description": "Technische Komponentensicht des Gasportfoliomanagements inklusive Schnittstelle.",
+      "nodes": [
+        {
+          "id": "60000000-0000-4000-8000-000000000007",
+          "elementId": "30000000-0000-4000-8000-000000000005",
+          "x": 80,
+          "y": 120,
+          "width": 260,
+          "height": 110
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000008",
+          "elementId": "30000000-0000-4000-8000-000000000006",
+          "x": 580,
+          "y": 120,
+          "width": 260,
+          "height": 110
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000009",
+          "elementId": "30000000-0000-4000-8000-000000000001",
+          "x": 80,
+          "y": 360,
+          "width": 260,
+          "height": 110
+        }
+      ],
+      "edges": [
+        {
+          "id": "70000000-0000-4000-8000-000000000005",
+          "relationshipId": "40000000-0000-4000-8000-000000000005",
+          "sourceNodeId": "60000000-0000-4000-8000-000000000007",
+          "targetNodeId": "60000000-0000-4000-8000-000000000008"
+        },
+        {
+          "id": "70000000-0000-4000-8000-000000000006",
+          "relationshipId": "40000000-0000-4000-8000-000000000004",
+          "sourceNodeId": "60000000-0000-4000-8000-000000000007",
+          "targetNodeId": "60000000-0000-4000-8000-000000000009"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EaTool.Api", "src\EaTool.Api\EaTool.Api.csproj", "{B7E3C6B2-6C6E-4A0F-9D6E-2E7B7F1E9A01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EaTool.Api.Tests", "tests\EaTool.Api.Tests\EaTool.Api.Tests.csproj", "{C8F4D7C3-7D7F-4B10-AE7F-3F8C802FA002}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B7E3C6B2-6C6E-4A0F-9D6E-2E7B7F1E9A01}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7E3C6B2-6C6E-4A0F-9D6E-2E7B7F1E9A01}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7E3C6B2-6C6E-4A0F-9D6E-2E7B7F1E9A01}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7E3C6B2-6C6E-4A0F-9D6E-2E7B7F1E9A01}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8F4D7C3-7D7F-4B10-AE7F-3F8C802FA002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8F4D7C3-7D7F-4B10-AE7F-3F8C802FA002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8F4D7C3-7D7F-4B10-AE7F-3F8C802FA002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8F4D7C3-7D7F-4B10-AE7F-3F8C802FA002}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

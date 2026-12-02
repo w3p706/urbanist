@@ -1,0 +1,137 @@
+[
+  {
+    "term": "SW-03 Auslassungspunkte",
+    "file": "frontend/src/components/AdminAiProvidersTab.vue",
+    "contains": "AIzaSy...",
+    "reason": "Platzhalter für das Format eines Google-API-Schlüssels, kein Auslassungszeichen im Fliesstext."
+  },
+  {
+    "term": "Diagramm",
+    "file": "frontend/src/types/models.ts",
+    "contains": "UML-Timing-Diagramm",
+    "reason": "Offizieller UML-Diagrammtyp (Timing Diagram); der Begriff „Diagramm“ gehört hier zum Typnamen."
+  },
+  {
+    "term": "Model Root",
+    "file": "backend/src/EaTool.Api/Controllers/ProjectsController.cs",
+    "contains": "Allowed: ModelRoot",
+    "reason": "Nennt die technischen API-Werte des Parameters itemType (Bezeichner, die der Client senden muss), keine Fachbegriffe."
+  },
+  {
+    "term": "Diagramm",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiLayoutService.cs",
+    "reason": "Interner System-Prompt an das Sprachmodell für das Layout, wird Nutzern nicht angezeigt."
+  },
+  {
+    "term": "Diagramm",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelContextBuilder.cs",
+    "reason": "Interner System-Prompt zur JSON-Erzeugung für das Sprachmodell, wird Nutzern nicht angezeigt."
+  },
+  {
+    "term": "SW-03 Auslassungspunkte",
+    "file": "backend/src/EaTool.Api/Data/DatabaseInitializer.cs",
+    "contains": "Retrying...",
+    "reason": "Log-Meldung für den Betrieb (Logger), wird Nutzenden nicht angezeigt."
+  },
+  {
+    "term": "Rolle (englisch)",
+    "file": "backend/src/EaTool.Api/Data/LegacySchemaBaselineAdopter.cs",
+    "reason": "SQL-Anweisung für die Migration alter Datenbanken, enthält den technischen Rollenwert „Editor“; wird Nutzenden nicht angezeigt."
+  },
+  {
+    "term": "SW-01 Sie-Anrede",
+    "file": "README.md",
+    "contains": "Sie erlaubt die kostenlose Nutzung",
+    "reason": "„Sie“ ist hier das Pronomen der 3. Person und bezieht sich auf die Lizenz, keine Anrede."
+  },
+  {
+    "term": "Arbeitsbereich",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Workspace** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Tenant",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Workspace** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Ordner",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Workspace** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Paket",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Workspace** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Diagramm-View",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Workspace** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Diagramm",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Workspace** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Relation",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Workspace** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Impact",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Auswirkung** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Blast Radius",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Auswirkung** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Overlay",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Auswirkung** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Unterbau",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Auswirkung** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Verantwortlichkeit",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Owner** (verantwortliche",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Governance",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Owner** (verantwortliche",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "Anwendung",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "**Applikation** (nicht",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  },
+  {
+    "term": "SW-02 ß",
+    "file": "backend/src/EaTool.Api/Services/Ai/AiModelChatService.cs",
+    "contains": "(ss statt ß)",
+    "reason": "Glossar-Block im Systemprompt des KI-Chats: nennt die verbotenen Begriffe bewusst als Gegenbeispiele („nicht …“), damit das Modell sie nicht verwendet."
+  }
+]

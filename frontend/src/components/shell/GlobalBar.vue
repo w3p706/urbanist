@@ -1,0 +1,565 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Check, FileJson, LayoutGrid, Search, Settings, Users } from 'lucide-vue-next'
+import { ApiError, api } from '@/services/api'
+import { useAuthStore } from '@/stores/auth'
+import { useInboxStore } from '@/stores/inbox'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { areaLabel, resolveArea, type WorkspaceArea } from '@/utils/workspaceAreas'
+import { VIEW_TYPE_LABELS } from '@/types/models'
+import BreadcrumbPath, { type PathSegment } from '@/components/shell/BreadcrumbPath.vue'
+import InboxPopover from '@/components/shell/InboxPopover.vue'
+import PresenceIndicator from '@/components/shell/PresenceIndicator.vue'
+import UserMenu from '@/components/shell/UserMenu.vue'
+import McpTokensModal from '@/components/modals/McpTokensModal.vue'
+import {
+  loadRecentWorkspaces,
+  recentForMenu,
+  recordWorkspaceOpened,
+  removeRecentWorkspaces,
+  type RecentWorkspace,
+} from '@/utils/recentWorkspaces'
+
+type CloseMenu = (returnFocus?: boolean) => void
+
+/**
+ * The one global bar of all signed-in pages (REQ-IA-01): where am I (tenant › workspace › area), who else is here,
+ * what is waiting for me. Elements that make no sense on a page are omitted, the remaining ones keep their place.
+ */
+const props = withDefaults(defineProps<{ search?: string }>(), { search: '' })
+
+const emit = defineEmits<{
+  'update:search': [value: string]
+  'open-quick-search': []
+}>()
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const inbox = useInboxStore()
+const workspace = useWorkspaceStore()
+
+type Context = 'projects' | 'studio' | 'admin'
+const context = computed<Context>(() => {
+  switch (route.name) {
+    case 'admin':
+      return 'admin'
+    default:
+      // Every route of the workspace studio carries the area it shows (REQ-IA-03).
+      return route.meta.area ? 'studio' : 'projects'
+  }
+})
+const isStudio = computed(() => context.value === 'studio')
+
+// ---------------------------------------------------------------- tenants
+type TenantInfo = Awaited<ReturnType<typeof api.getTenants>>[number]
+const tenants = ref<TenantInfo[]>([])
+
+const activeTenantId = computed<string>(() => {
+  const stored = auth.activeTenantId ?? ''
+  if (stored && tenants.value.some((t) => t.id === stored)) return stored
+  return tenants.value.length === 1 ? tenants.value[0].id : ''
+})
+const activeTenant = computed(() => tenants.value.find((t) => t.id === activeTenantId.value) ?? null)
+const isActiveTenantAdmin = computed(() => Boolean(activeTenant.value?.isTenantAdmin))
+
+function confirmDiscardInspector(): boolean {
+  if (!isStudio.value || !workspace.inspectorDirty) return true
+  return window.confirm('Im Inspector gibt es ungespeicherte Eingaben, die verloren gehen. Trotzdem fortfahren?')
+}
+
+async function switchTenant(id: string, close: CloseMenu) {
+  close()
+  const tenant = tenants.value.find((t) => t.id === id)
+  if (!tenant) return
+  if (id !== activeTenantId.value && !confirmDiscardInspector()) return
+  if (id === activeTenantId.value) {
+    if (route.name !== 'projects') await router.push({ name: 'projects' })
+    return
+  }
+  // Same behaviour as before: a tenant change resets all tenant-bound state with a full page load of the overview.
+  auth.setActiveTenantId(id)
+  auth.setActiveTeamId(tenant.teamIds[0] ?? null)
+  if (isStudio.value) await workspace.unloadProject()
+  window.location.assign(router.resolve({ name: 'projects' }).href)
+}
+
+// ---------------------------------------------------------------- recent workspaces (GL-12/GL-13)
+const recent = ref<RecentWorkspace[]>([])
+
+function refreshRecent() {
+  const userId = auth.user?.id ?? ''
+  recent.value = recentForMenu(userId, activeTenantId.value, workspace.project?.id ?? null)
+}
+
+watch(
+  () => [workspace.project?.id ?? null, workspace.project?.name ?? null, activeTenantId.value, auth.user?.id ?? null] as const,
+  ([id, name, tenantId, userId]) => {
+    if (id && name && tenantId && userId) recordWorkspaceOpened(userId, tenantId, { id, name })
+  },
+  { immediate: true },
+)
+
+/** Opening the menu silently drops workspaces that are gone or no longer accessible (404). */
+async function onWorkspaceMenuOpen() {
+  refreshRecent()
+  const userId = auth.user?.id ?? ''
+  const tenantId = activeTenantId.value
+  if (!userId || !tenantId) return
+  const candidates = loadRecentWorkspaces(userId, tenantId)
+  const results = await Promise.allSettled(candidates.map((w) => api.getProjectAccess(w.id)))
+  const gone = candidates
+    .filter((_, i) => {
+      const r = results[i]
+      return r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 404
+    })
+    .map((w) => w.id)
+  if (gone.length > 0) {
+    removeRecentWorkspaces(userId, tenantId, gone)
+    refreshRecent()
+  }
+}
+
+function onMenuOpen(key: string) {
+  if (key === 'workspace') void onWorkspaceMenuOpen()
+}
+
+async function openWorkspace(id: string, close: CloseMenu) {
+  close()
+  if (!confirmDiscardInspector()) return
+  await router.push({ name: 'workspace', params: { projectId: id } })
+}
+
+async function openOverview(close: CloseMenu) {
+  close()
+  if (!confirmDiscardInspector()) return
+  await router.push({ name: 'projects' })
+}
+
+function onLogoClick(event: MouseEvent) {
+  if (!confirmDiscardInspector()) event.preventDefault()
+}
+
+// ---------------------------------------------------------------- path
+// The area segment shows the same name as the rail's active entry; the rail replaces the former area menu (BN-04).
+const currentArea = computed<WorkspaceArea>(() => resolveArea(route.meta))
+
+/** Only the view name is shown in the path; the package path goes into the tooltip. */
+const viewCrumb = computed(() => {
+  if (currentArea.value !== 'model' || !workspace.activeView) return null
+  const path = workspace.getPackagePathLabel(workspace.activeView.packageId)
+  const name = workspace.activeView.name
+  const typeLabel = VIEW_TYPE_LABELS[workspace.activeView.viewType]
+  const base = path ? `${path} / ${name}` : name
+  return { label: name, title: typeLabel ? `${base} · ${typeLabel}` : base, typeLabel }
+})
+
+const roleBadge = computed(() => {
+  const role = workspace.project?.currentUserRole
+  if (role === 'Commenter') {
+    return { text: 'Kommentieren', title: 'Rolle „Kommentieren“: Du darfst kommentieren, das Modell ist schreibgeschützt.' }
+  }
+  if (role === 'Viewer') {
+    return { text: 'Nur lesen', title: 'Rolle „Lesen“: Du darfst das Modell ansehen und exportieren.' }
+  }
+  return undefined
+})
+
+const segments = computed<PathSegment[]>(() => {
+  const list: PathSegment[] = []
+  const tenantName = activeTenant.value?.name ?? (tenants.value.length > 1 ? 'Mandant wählen' : '')
+  if (tenantName) {
+    list.push({
+      key: 'tenant',
+      label: tenantName,
+      menu: tenants.value.length > 1,
+      menuLabel: 'Mandant wechseln',
+      dot: inbox.otherTenantsUnread > 0,
+      to: { name: 'projects' },
+      maxLength: 40,
+    })
+  }
+  if (isStudio.value) {
+    list.push({
+      key: 'workspace',
+      label: workspace.project?.name ?? 'Workspace wird geladen …',
+      menu: true,
+      menuLabel: 'Workspace-Menü',
+      badge: workspace.project ? roleBadge.value : undefined,
+      to: workspace.project ? { name: 'workspace', params: { projectId: workspace.project.id } } : undefined,
+      maxLength: 50,
+    })
+    list.push({ key: 'area', label: areaLabel(currentArea.value) })
+    if (viewCrumb.value) {
+      list.push({
+        key: 'view',
+        label: viewCrumb.value.label,
+        title: viewCrumb.value.title,
+        suffix: viewCrumb.value.typeLabel,
+        maxLength: 120,
+      })
+    }
+  } else if (context.value === 'admin') {
+    list.push({ key: 'admin', label: 'Administration' })
+  }
+  return list
+})
+
+// ---------------------------------------------------------------- search
+const searchDisabled = computed(() => !workspace.project || workspace.isEmpty)
+const searchTitle = computed(() =>
+  searchDisabled.value
+    ? 'Die Suche ist verfügbar, sobald der Workspace Elemente enthält.'
+    : 'Im Modell suchen (⌘K / Strg+K)',
+)
+const searchInput = ref<HTMLInputElement | null>(null)
+
+function onGlobalKeydown(event: KeyboardEvent) {
+  // In the studio the view owns ⌘K (it toggles the modal); on the overview the key focuses the filter field.
+  if (context.value !== 'projects') return
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    searchInput.value?.focus()
+    searchInput.value?.select()
+  }
+}
+
+// ---------------------------------------------------------------- misc
+const showMcp = ref(false)
+
+/** Entries of the workspace menu lead into the tabs of the settings area (REQ-IA-03 BN-42). */
+async function openSettings(tab: 'general' | 'access' | 'data', close: CloseMenu) {
+  close()
+  if (!workspace.project) return
+  await router.push({ name: 'project-settings', params: { projectId: workspace.project.id, tab } })
+}
+
+async function handleLogout() {
+  if (!confirmDiscardInspector()) return
+  await inbox.stop()
+  await workspace.unloadProject()
+  auth.logout()
+  await router.push({ name: 'login' })
+}
+
+onMounted(async () => {
+  document.addEventListener('keydown', onGlobalKeydown)
+  if (auth.isAuthenticated) void inbox.start()
+  try {
+    tenants.value = await api.getTenants()
+  } catch {
+    // The bar still works without tenant names; the page itself reports load errors.
+  }
+  inbox.setPreferredTenant(activeTenantId.value || null)
+  refreshRecent()
+})
+
+onBeforeUnmount(() => document.removeEventListener('keydown', onGlobalKeydown))
+
+watch(activeTenantId, (id) => inbox.setPreferredTenant(id || null))
+</script>
+
+<template>
+  <header class="global-bar" role="banner">
+    <router-link :to="{ name: 'projects' }" class="gb-logo" aria-label="Urbanist – zur Workspace-Übersicht" @click="onLogoClick">
+      <img src="/logo.svg" alt="" class="gb-logo-img" />
+      <span class="gb-logo-text">Urbanist</span>
+    </router-link>
+
+    <span class="gb-sep" aria-hidden="true" />
+
+    <BreadcrumbPath :segments="segments" @menu-open="onMenuOpen">
+      <!-- Tenant ▾ -->
+      <template #menu-tenant="{ close }">
+        <div class="shell-menu-heading">Mandant wechseln</div>
+        <button
+          v-for="tenant in tenants"
+          :key="tenant.id"
+          type="button"
+          role="menuitem"
+          class="shell-menu-item"
+          :aria-current="tenant.id === activeTenantId ? 'true' : undefined"
+          @click="switchTenant(tenant.id, close)"
+        >
+          {{ tenant.name }}
+          <span v-if="inbox.unreadForTenant(tenant.id) > 0" class="shell-menu-item-end gb-tenant-unread">
+            {{ inbox.unreadForTenant(tenant.id) }} neu
+          </span>
+          <Check
+            v-if="tenant.id === activeTenantId"
+            :size="15"
+            class="shell-menu-check"
+            aria-label="Aktiver Mandant"
+          />
+        </button>
+      </template>
+
+      <!-- Workspace ▾ -->
+      <template #menu-workspace="{ close }">
+        <template v-if="recent.length > 0">
+          <div class="shell-menu-heading">Zuletzt geöffnet</div>
+          <button
+            v-for="item in recent"
+            :key="item.id"
+            type="button"
+            role="menuitem"
+            class="shell-menu-item"
+            @click="openWorkspace(item.id, close)"
+          >
+            {{ item.name }}
+          </button>
+        </template>
+        <button type="button" role="menuitem" class="shell-menu-item" @click="openOverview(close)">
+          <LayoutGrid :size="14" /> Alle Workspaces
+        </button>
+        <template v-if="workspace.project && workspace.canManageProject">
+          <div class="shell-menu-sep" role="separator" />
+          <button type="button" role="menuitem" class="shell-menu-item" @click="openSettings('general', close)">
+            <Settings :size="14" /> Workspace-Einstellungen
+          </button>
+          <button type="button" role="menuitem" class="shell-menu-item" @click="openSettings('access', close)">
+            <Users :size="14" /> Freigaben verwalten
+          </button>
+          <button
+            v-if="workspace.isEmpty"
+            type="button"
+            role="menuitem"
+            class="shell-menu-item"
+            @click="openSettings('data', close)"
+          >
+            <FileJson :size="14" /> JSON importieren
+          </button>
+        </template>
+      </template>
+    </BreadcrumbPath>
+
+    <div class="gb-search-slot">
+      <template v-if="isStudio">
+        <button
+          type="button"
+          class="gb-search-btn"
+          :disabled="searchDisabled"
+          :title="searchTitle"
+          aria-label="Im Modell suchen"
+          @click="emit('open-quick-search')"
+        >
+          <Search :size="14" />
+          <span class="gb-search-text">Suche</span>
+          <kbd class="gb-kbd">⌘K</kbd>
+        </button>
+      </template>
+      <template v-else-if="context === 'projects'">
+        <label class="gb-search-field" title="Workspaces nach Name und Beschreibung filtern (⌘K)">
+          <Search :size="14" />
+          <input
+            ref="searchInput"
+            type="search"
+            class="gb-search-input"
+            placeholder="Workspaces suchen"
+            aria-label="Workspaces suchen"
+            :value="props.search"
+            @input="emit('update:search', ($event.target as HTMLInputElement).value)"
+          />
+          <kbd class="gb-kbd">⌘K</kbd>
+        </label>
+      </template>
+    </div>
+
+    <div class="gb-right">
+      <PresenceIndicator
+        v-if="isStudio && workspace.project"
+        :users="workspace.presenceUsers"
+        :active-view-id="workspace.activeViewId"
+        :status="workspace.connectionStatus"
+        @reconnect="workspace.reconnectCollaboration()"
+      />
+      <InboxPopover />
+      <UserMenu :is-active-tenant-admin="isActiveTenantAdmin" @open-mcp="showMcp = true" @logout="handleLogout" />
+    </div>
+
+    <McpTokensModal
+      v-if="showMcp"
+      :current-project="
+        isStudio && workspace.project
+          ? { id: workspace.project.id, name: workspace.project.name, role: workspace.project.currentUserRole }
+          : null
+      "
+      @close="showMcp = false"
+    />
+
+  </header>
+</template>
+
+<style scoped>
+.global-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.gb-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.gb-logo-img {
+  width: 26px;
+  height: 26px;
+}
+
+.gb-logo-text {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.gb-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.gb-search-slot {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: center;
+  /* the search keeps a usable width; the long path (view name) gives way first */
+  min-width: 150px;
+}
+
+.gb-search-btn,
+.gb-search-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  max-width: 320px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+}
+
+.gb-search-btn {
+  cursor: pointer;
+}
+
+.gb-search-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.gb-search-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.gb-search-text {
+  flex: 1;
+  text-align: left;
+}
+
+.gb-search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+.gb-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.gb-kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+}
+
+.gb-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.gb-tenant-unread {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.gb-tenant-unread + .shell-menu-check {
+  margin-left: 0;
+}
+
+
+/* NF-03: below 800 px the search shrinks to an icon, the path to its last segment */
+@media (max-width: 800px) {
+  .gb-logo-text,
+  .gb-sep,
+  .gb-search-text,
+  .gb-kbd {
+    display: none;
+  }
+
+  .gb-search-btn {
+    width: auto;
+    padding: 6px 8px;
+  }
+
+  .gb-search-field {
+    width: 34px;
+    padding: 6px 8px;
+  }
+
+  .gb-search-field:focus-within {
+    position: absolute;
+    z-index: 950;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    background: var(--bg-surface);
+  }
+
+  .gb-search-slot {
+    flex: 0 0 auto;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .gb-right {
+    margin-left: 0;
+    gap: 4px;
+  }
+
+  .global-bar {
+    padding: 0 8px;
+    gap: 6px;
+  }
+}
+</style>

@@ -1,0 +1,1575 @@
+{
+ "schemaVersion": "1.0",
+ "metadata": {
+  "sourceSystem": "Urbanist Demo-Generator",
+  "exportedAt": "2026-11-29T12:00:00Z",
+  "description": "WERO – Programm All-2-Cloud (Plattform- & Migrationsarchitektur, verknüpft über Mandantenkatalog)"
+ },
+ "modelRoots": [
+  {
+   "id": "e96e6e41-29eb-53c0-9758-f2a02e966e3c",
+   "name": "Programm All-2-Cloud – Plattform- & Migrationsarchitektur",
+   "notation": "ArchiMate",
+   "sortOrder": 0
+  }
+ ],
+ "packages": [
+  {
+   "id": "92808959-bb48-5bc7-b5be-7d22fe41f265",
+   "modelRootId": "e96e6e41-29eb-53c0-9758-f2a02e966e3c",
+   "parentPackageId": null,
+   "name": "01_Leitplanken & Anforderungen",
+   "description": "",
+   "sortOrder": 0
+  },
+  {
+   "id": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "modelRootId": "e96e6e41-29eb-53c0-9758-f2a02e966e3c",
+   "parentPackageId": null,
+   "name": "05_Plattform & Infrastruktur",
+   "description": "",
+   "sortOrder": 1
+  },
+  {
+   "id": "d192a966-7d94-5f64-9613-d44ddd2d07dd",
+   "modelRootId": "e96e6e41-29eb-53c0-9758-f2a02e966e3c",
+   "parentPackageId": null,
+   "name": "04_Integration",
+   "description": "",
+   "sortOrder": 2
+  },
+  {
+   "id": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "modelRootId": "e96e6e41-29eb-53c0-9758-f2a02e966e3c",
+   "parentPackageId": null,
+   "name": "06_Migrationswellen",
+   "description": "",
+   "sortOrder": 3
+  },
+  {
+   "id": "b7edd21e-7375-5c3d-86f3-e52c6cfdded7",
+   "modelRootId": "e96e6e41-29eb-53c0-9758-f2a02e966e3c",
+   "parentPackageId": null,
+   "name": "90_Katalogreferenzen (Kern-Repository)",
+   "description": "Aus dem WERO-Mandantenkatalog übernommene Referenzen (Kernsysteme, Standards, Outcomes). Pflege ausschliesslich im Kern-Workspace.",
+   "sortOrder": 4
+  },
+  {
+   "id": "4dff3c81-44de-538f-bffd-57270bd0f9ba",
+   "modelRootId": "e96e6e41-29eb-53c0-9758-f2a02e966e3c",
+   "parentPackageId": null,
+   "name": "99_Views",
+   "description": "",
+   "sortOrder": 5
+  }
+ ],
+ "elements": [
+  {
+   "id": "06c2c1c8-f87f-57c4-940a-87a26c1d37a4",
+   "packageId": "92808959-bb48-5bc7-b5be-7d22fe41f265",
+   "elementType": "ArchiMate_Requirement",
+   "title": "Auslagerungsvertrag mit den 5 Pflichtklauseln (FINMA RS 2018/3)",
+   "alias": "K-M01",
+   "description": "Funktionsbeschreibung, Prüf- und Auditrecht (Bank, Prüfgesellschaft, FINMA), Subunternehmer-Kontrolle, Sicherheitsvorgaben, Exit-Plan.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Regulatorisch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Regulatorisch"
+    }
+   ]
+  },
+  {
+   "id": "29638552-c387-5789-804f-27023ed77467",
+   "packageId": "92808959-bb48-5bc7-b5be-7d22fe41f265",
+   "elementType": "ArchiMate_Requirement",
+   "title": "BYOK mit Schlüsselhoheit in der Schweiz",
+   "alias": "K-M02",
+   "description": "Kundenschlüssel werden in WERO-eigenen HSM in Zürich erzeugt; Microsoft erhält nur verpackte Schlüssel (Managed HSM).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Sicherheit"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CLOUD Act"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Sicherheit | CLOUD Act"
+    }
+   ]
+  },
+  {
+   "id": "4b58907f-a561-5d30-b98a-94c8c7cfc664",
+   "packageId": "92808959-bb48-5bc7-b5be-7d22fe41f265",
+   "elementType": "ArchiMate_Constraint",
+   "title": "Keine Kundenidentifikationsdaten in Regionen ausserhalb CH",
+   "alias": "K-M03",
+   "description": "Workloads mit CID laufen ausschliesslich in Switzerland North/West; Telemetrie wird pseudonymisiert.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Datenresidenz"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Datenresidenz"
+    }
+   ]
+  },
+  {
+   "id": "7906a318-a2ea-5a73-9bf5-1adda5d064ca",
+   "packageId": "92808959-bb48-5bc7-b5be-7d22fe41f265",
+   "elementType": "ArchiMate_Outcome",
+   "title": "Landing Zone in 6 Monaten produktiv & FINMA-notifiziert",
+   "alias": "K-M04",
+   "description": "Voraussetzung für alle weiteren Migrationswellen und den Krypto-Pilot.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q2/2027 [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q2/2027 [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_Node",
+   "title": "Azure Landing Zone CH North – Hub (Connectivity & Security)",
+   "alias": "K-T01",
+   "description": "Zentraler Hub mit Azure Firewall, DNS, Bastion und ExpressRoute-Gateway; Policies nach Microsoft CAF und FINMA.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Hub-and-Spoke [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Hub-and-Spoke [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "technologyStandardStatus": "Trial",
+   "lastReviewedAt": "2026-11-05"
+  },
+  {
+   "id": "31ca8ae1-c260-5153-a0af-03e22982e067",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_Node",
+   "title": "Spoke «Digitale Kanäle» (CREALOGIX, Portale)",
+   "alias": "K-T02",
+   "description": "Kubernetes-basierte Laufzeit für Kanal-Applikationen; Zero-Trust-Anbindung über Kong.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Workload-Zone"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Workload-Zone"
+    }
+   ],
+   "technologyStandardStatus": "Trial"
+  },
+  {
+   "id": "e1a47237-6f6f-5670-aa7f-8e371e3dd3ff",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_Node",
+   "title": "Spoke «Integration & APIs»",
+   "alias": "K-T03",
+   "description": "Kong-Gateway-Cluster, Event-Streaming und Adapter zur Kernbank im RZ Zürich.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Workload-Zone"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Workload-Zone"
+    }
+   ],
+   "technologyStandardStatus": "Trial"
+  },
+  {
+   "id": "2e74fc49-1658-55ab-970a-34c799947388",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_SystemSoftware",
+   "title": "Azure Kubernetes Service (AKS)",
+   "alias": "K-T04",
+   "description": "Verwaltete Kubernetes-Cluster in Availability Zones 1–3.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Container-Plattform"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Container-Plattform"
+    }
+   ],
+   "technologyStandardStatus": "Approved"
+  },
+  {
+   "id": "69280c72-8ee1-5a63-a04e-718cfed6ab2a",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_SystemSoftware",
+   "title": "Kong Gateway Enterprise 3.x",
+   "alias": "K-T05",
+   "description": "API-Gateway mit OAuth2/mTLS, Rate-Limiting und Developer-Portal für interne und Partner-APIs.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "API-Gateway [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "API-Gateway [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "technologyStandardStatus": "Trial",
+   "vendorSupportEndDate": "2028-09-30",
+   "lastReviewedAt": "2026-11-05"
+  },
+  {
+   "id": "0a109540-bbf7-5d5b-beeb-9947dc81f302",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_SystemSoftware",
+   "title": "Azure Key Vault Managed HSM (BYOK)",
+   "alias": "K-T06",
+   "description": "FIPS 140-2 Level 3; importiert Schlüssel aus dem On-Prem-HSM (Bring Your Own Key).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Schlüsselverwaltung"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Schlüsselverwaltung"
+    }
+   ],
+   "technologyStandardStatus": "Approved",
+   "lastReviewedAt": "2026-11-05"
+  },
+  {
+   "id": "387cffc4-b286-5cf1-b46c-ed101ccfd43c",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_Device",
+   "title": "Thales Luna HSM (Schlüsselhoheit RZ Zürich)",
+   "alias": "K-T07",
+   "description": "Erzeugt und verwahrt die Master-Schlüssel; Grundlage des Exit-Plans.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "On-Prem [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "On-Prem [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "9caf370a-d923-532b-912d-b2749a4e2c7d",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_CommunicationNetwork",
+   "title": "Azure ExpressRoute Zürich (2× redundant)",
+   "alias": "K-T08",
+   "description": "Zwei Leitungen über unterschiedliche Provider zwischen RZ Zürich und Azure Switzerland North.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Private Anbindung"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Private Anbindung"
+    }
+   ]
+  },
+  {
+   "id": "a14363d5-4dcc-564e-851e-b634191944f0",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_TechnologyService",
+   "title": "Managed Container-Hosting-Service",
+   "alias": "K-T09",
+   "description": "Bereitstellung von AKS-Namespaces inkl. CI/CD, Monitoring und Backup für Applikationsteams.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "SLA 99,95 %"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "SLA 99,95 %"
+    }
+   ],
+   "technologyStandardStatus": "Trial"
+  },
+  {
+   "id": "55338604-6393-5ab9-819b-c1ee2f9a4f00",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_TechnologyService",
+   "title": "API-Management- & Gateway-Service",
+   "alias": "K-T10",
+   "description": "Veröffentlichung, Absicherung und Monitoring von APIs (intern, Partner, Krypto-Anbieter).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "SLA 99,95 %"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "SLA 99,95 %"
+    }
+   ],
+   "technologyStandardStatus": "Trial"
+  },
+  {
+   "id": "3546419b-8dbe-5607-bf03-565079255908",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_TechnologyService",
+   "title": "Schlüsselverwaltungs-Service (BYOK)",
+   "alias": "K-T11",
+   "description": "Kundenverwaltete Schlüssel für Storage, Datenbanken und Microsoft 365 (Customer Key).",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Kritisch"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Kritisch"
+    }
+   ],
+   "technologyStandardStatus": "Approved",
+   "lastReviewedAt": "2026-11-05"
+  },
+  {
+   "id": "1db69aae-9712-5be5-a22d-dd2e0596bcc3",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_SystemSoftware",
+   "title": "Microsoft Sentinel (SIEM) & Defender for Cloud",
+   "alias": "K-T12",
+   "description": "Zentrale Erkennung und Korrelation für Cloud und On-Prem; Grundlage für die 24h-Meldepflichten.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Security Operations"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Security Operations"
+    }
+   ],
+   "technologyStandardStatus": "Approved"
+  },
+  {
+   "id": "06f79939-3cd4-5fa4-91a4-3fbeb9316ffc",
+   "packageId": "ab61f73a-e2ac-52b5-b1cf-d803d9315495",
+   "elementType": "ArchiMate_TechnologyService",
+   "title": "Security-Monitoring- & Incident-Meldeservice",
+   "alias": "K-T13",
+   "description": "Erkennung, Triage und fristgerechte Meldung von Cybervorfällen an FINMA, MAS und FCA.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "24/7 SOC [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "24/7 SOC [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "technologyStandardStatus": "Approved"
+  },
+  {
+   "id": "c07ff3fb-9abf-5817-8f24-cd639408c9c7",
+   "packageId": "d192a966-7d94-5f64-9613-d44ddd2d07dd",
+   "elementType": "ArchiMate_ApplicationInterface",
+   "title": "Kernbank-API-Fassade (REST über Kong)",
+   "alias": "K-A01",
+   "description": "Fachliche REST-APIs (Kunden, Konten, Zahlungen, Depots), die schrittweise ESB-Aufrufe ersetzen.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Strangler-Fassade"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Strangler-Fassade"
+    }
+   ]
+  },
+  {
+   "id": "559a3d76-1517-5147-a536-2caad474faac",
+   "packageId": "d192a966-7d94-5f64-9613-d44ddd2d07dd",
+   "elementType": "ArchiMate_ApplicationService",
+   "title": "Event-Streaming-Service (Kernbank-Ereignisse)",
+   "alias": "K-A02",
+   "description": "Veröffentlicht Buchungs- und Stammdatenereignisse für Kanäle, Krypto-Custody und Data Platform.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Ziel 2028 [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Ziel 2028 [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "e6b7031f-cc32-541e-8ef0-782bacc36b9c",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_Plateau",
+   "title": "Welle 0: Landing Zone bereit (Q2/2027)",
+   "alias": "K-G01",
+   "description": "Hub, ExpressRoute, BYOK, Sentinel und Policies produktiv; noch keine Kundendaten in der Cloud.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Zwischenzustand"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Zwischenzustand"
+    }
+   ]
+  },
+  {
+   "id": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_Plateau",
+   "title": "Welle 1: Kanäle & APIs in der Cloud (Q4/2027)",
+   "alias": "K-G02",
+   "description": "CREALOGIX und Kong im Spoke, ESB nur noch für Kernbank-Backend-Batches.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Zwischenzustand"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Zwischenzustand"
+    }
+   ]
+  },
+  {
+   "id": "44ac29cf-a475-52c4-8126-8b578d6b2519",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_Plateau",
+   "title": "Welle 2: Hybrid-Kernbank ≥ 60 % Cloud (Q4/2028)",
+   "alias": "K-G03",
+   "description": "Alle peripheren Systeme in der Cloud, Avaloq-Kern On-Prem mit Event-Streaming; ESB abgeschaltet.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Zielzustand"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Zielzustand"
+    }
+   ]
+  },
+  {
+   "id": "fe41294e-25bd-5e4a-ae91-af20b77d6741",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 1. Landing Zone, ExpressRoute & BYOK",
+   "alias": "K-G04",
+   "description": "Aufbau Hub/Spokes nach CAF, ExpressRoute, Managed HSM mit BYOK, Sentinel, Policy-as-Code.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q1–Q2/2027"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CHF 1,8 Mio. [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q1–Q2/2027 | CHF 1,8 Mio. [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ],
+   "lastReviewedAt": "2026-11-05"
+  },
+  {
+   "id": "0805312c-9649-50b9-a837-8a847bf29995",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 1. Kong API-Gateway & ESB-Strangler",
+   "alias": "K-G05",
+   "description": "Kernbank-API-Fassade, Umstellung der Kanäle und Abbau der ESB-Flüsse.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q2/2027–Q2/2028"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CHF 2,2 Mio. [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q2/2027–Q2/2028 | CHF 2,2 Mio. [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "a22cd3f6-bbe0-5ba3-bc78-93cde721dfa2",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 1. Zentral-IAM-Rollout & Abschaltung Legacy-IAM",
+   "alias": "K-G06",
+   "description": "SailPoint-Konnektor für Avaloq, Rollenmodell, Rezertifizierung und Stilllegung des isolierten IAM-Moduls.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q1–Q2/2027"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CHF 0,5 Mio. [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q1–Q2/2027 | CHF 0,5 Mio. [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "93d9a2c0-7955-5a84-bc69-d7098258ab3f",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_WorkPackage",
+   "title": "WP 1. Exchange 2019 → Microsoft 365 (Swiss Data Boundary)",
+   "alias": "K-G07",
+   "description": "Migration E-Mail/Kalender, Teams und SharePoint mit Customer Key; Abschaltung Exchange On-Prem.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Q1–Q2/2027"
+    },
+    {
+     "key": "Merkmal 2",
+     "value": "CHF 0,4 Mio. [Annahme]"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Q1–Q2/2027 | CHF 0,4 Mio. [Annahme]"
+    },
+    {
+     "key": "Annahme",
+     "value": "ja"
+    }
+   ]
+  },
+  {
+   "id": "4548baaf-df47-5131-8d1a-fd18219a22b2",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_Deliverable",
+   "title": "FINMA-Auslagerungsdossier & Exit-Plan",
+   "alias": "K-G08",
+   "description": "Vertragsprüfung (5 Klauseln), Risikoanalyse, Exit-Szenarien und Notifikation an die FINMA.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Abnahme Compliance"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Abnahme Compliance"
+    }
+   ]
+  },
+  {
+   "id": "6b9a0669-c959-547b-bdb0-0c2b4cc00659",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_Deliverable",
+   "title": "Landing-Zone-Design & Betriebshandbuch (CAF, ISAE 3402)",
+   "alias": "K-G09",
+   "description": "Architekturentscheide, Netz- und Sicherheitsdesign, Betriebsprozesse.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Abnahme Architektur"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Abnahme Architektur"
+    }
+   ]
+  },
+  {
+   "id": "849848ca-c4ab-593f-95d4-7640d1cb27d6",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_ImplementationEvent",
+   "title": "Go-Live Landing Zone (FINMA-Notifikation erfolgt)",
+   "alias": "K-G10",
+   "description": "Freigabe für die ersten produktiven Workloads in der Cloud.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Synchronisationspunkt"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Synchronisationspunkt"
+    }
+   ]
+  },
+  {
+   "id": "d30a1905-78b8-598a-b98f-ee966d6cfcae",
+   "packageId": "d24f5ef6-2eae-5124-a44f-061d400e2cdd",
+   "elementType": "ArchiMate_ImplementationEvent",
+   "title": "ESB-Abschaltung Phase 1 (Kanal-Traffic über Kong)",
+   "alias": "K-G11",
+   "description": "Alle Kanal-Integrationen laufen über Kong; ESB nur noch für Backend-Batches.",
+   "notes": "",
+   "tags": [
+    {
+     "key": "Merkmal",
+     "value": "Synchronisationspunkt"
+    },
+    {
+     "key": "Demo-Attribute",
+     "value": "Synchronisationspunkt"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "7ef8eb36-76e0-56ad-b462-57a0bec3734c",
+   "sourceElementId": "06c2c1c8-f87f-57c4-940a-87a26c1d37a4",
+   "targetElementId": "7906a318-a2ea-5a73-9bf5-1adda5d064ca",
+   "relationshipType": "Realization",
+   "name": "Voraussetzung",
+   "description": ""
+  },
+  {
+   "id": "92c38fae-80d9-5c97-963b-82cb9654ea23",
+   "sourceElementId": "29638552-c387-5789-804f-27023ed77467",
+   "targetElementId": "4b58907f-a561-5d30-b98a-94c8c7cfc664",
+   "relationshipType": "Influence",
+   "name": "unterstützt (+)",
+   "description": "",
+   "influenceModifier": "+"
+  },
+  {
+   "id": "e300f1fe-7d3d-5489-84e8-3aa9958c3fa5",
+   "sourceElementId": "9caf370a-d923-532b-912d-b2749a4e2c7d",
+   "targetElementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "relationshipType": "Association",
+   "name": "terminiert im Hub",
+   "description": ""
+  },
+  {
+   "id": "15bcae0c-8336-5624-a54b-44d5dca34a71",
+   "sourceElementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "targetElementId": "31ca8ae1-c260-5153-a0af-03e22982e067",
+   "relationshipType": "Aggregation",
+   "name": "Spoke",
+   "description": ""
+  },
+  {
+   "id": "7732d438-cb93-5ad0-b0a3-09c245707a37",
+   "sourceElementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "targetElementId": "e1a47237-6f6f-5670-aa7f-8e371e3dd3ff",
+   "relationshipType": "Aggregation",
+   "name": "Spoke",
+   "description": ""
+  },
+  {
+   "id": "1d2aa286-03f7-56c0-8778-89ae470d175e",
+   "sourceElementId": "31ca8ae1-c260-5153-a0af-03e22982e067",
+   "targetElementId": "2e74fc49-1658-55ab-970a-34c799947388",
+   "relationshipType": "Composition",
+   "name": "betreibt",
+   "description": ""
+  },
+  {
+   "id": "389a4f2b-3348-52f5-99bd-715141329f3c",
+   "sourceElementId": "e1a47237-6f6f-5670-aa7f-8e371e3dd3ff",
+   "targetElementId": "69280c72-8ee1-5a63-a04e-718cfed6ab2a",
+   "relationshipType": "Composition",
+   "name": "betreibt",
+   "description": ""
+  },
+  {
+   "id": "9d6768f1-0faf-53df-aa7f-53427c633710",
+   "sourceElementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "targetElementId": "0a109540-bbf7-5d5b-beeb-9947dc81f302",
+   "relationshipType": "Composition",
+   "name": "betreibt",
+   "description": ""
+  },
+  {
+   "id": "b5748806-633b-5560-8483-7a044e8da988",
+   "sourceElementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "targetElementId": "1db69aae-9712-5be5-a22d-dd2e0596bcc3",
+   "relationshipType": "Composition",
+   "name": "betreibt",
+   "description": ""
+  },
+  {
+   "id": "b9a7e12f-410c-523b-8145-4dc233bb3191",
+   "sourceElementId": "2e74fc49-1658-55ab-970a-34c799947388",
+   "targetElementId": "a14363d5-4dcc-564e-851e-b634191944f0",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "966d58c5-e7a0-5eeb-9cef-d926fe6a7caf",
+   "sourceElementId": "69280c72-8ee1-5a63-a04e-718cfed6ab2a",
+   "targetElementId": "55338604-6393-5ab9-819b-c1ee2f9a4f00",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "c653c4fc-d85f-5405-b9c7-cd341d549e13",
+   "sourceElementId": "0a109540-bbf7-5d5b-beeb-9947dc81f302",
+   "targetElementId": "3546419b-8dbe-5607-bf03-565079255908",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "995b6d4f-b79c-558d-be80-fa221995c76d",
+   "sourceElementId": "1db69aae-9712-5be5-a22d-dd2e0596bcc3",
+   "targetElementId": "06f79939-3cd4-5fa4-91a4-3fbeb9316ffc",
+   "relationshipType": "Realization",
+   "name": "realisiert",
+   "description": ""
+  },
+  {
+   "id": "10a4a7b0-6141-506f-8c5a-3d221e6f104f",
+   "sourceElementId": "387cffc4-b286-5cf1-b46c-ed101ccfd43c",
+   "targetElementId": "0a109540-bbf7-5d5b-beeb-9947dc81f302",
+   "relationshipType": "Serving",
+   "name": "liefert Master-Schlüssel (BYOK)",
+   "description": ""
+  },
+  {
+   "id": "36b2662a-3b6b-5575-9feb-5365a8696a7b",
+   "sourceElementId": "3546419b-8dbe-5607-bf03-565079255908",
+   "targetElementId": "29638552-c387-5789-804f-27023ed77467",
+   "relationshipType": "Realization",
+   "name": "erfüllt",
+   "description": ""
+  },
+  {
+   "id": "9798be8c-5107-51c9-b5d5-4ba0d8e9a48c",
+   "sourceElementId": "9caf370a-d923-532b-912d-b2749a4e2c7d",
+   "targetElementId": "4b58907f-a561-5d30-b98a-94c8c7cfc664",
+   "relationshipType": "Realization",
+   "name": "privater Pfad",
+   "description": ""
+  },
+  {
+   "id": "95e26f66-30c2-57c7-a6e1-2a2bfe58c191",
+   "sourceElementId": "55338604-6393-5ab9-819b-c1ee2f9a4f00",
+   "targetElementId": "c07ff3fb-9abf-5817-8f24-cd639408c9c7",
+   "relationshipType": "Serving",
+   "name": "veröffentlicht & sichert ab",
+   "description": ""
+  },
+  {
+   "id": "8a3375b1-3550-5e22-8894-e26584d7336a",
+   "sourceElementId": "e6b7031f-cc32-541e-8ef0-782bacc36b9c",
+   "targetElementId": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+   "relationshipType": "Triggering",
+   "name": "Welle 1",
+   "description": ""
+  },
+  {
+   "id": "95846891-56f8-5d49-a10b-ccdaec1ed955",
+   "sourceElementId": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+   "targetElementId": "44ac29cf-a475-52c4-8126-8b578d6b2519",
+   "relationshipType": "Triggering",
+   "name": "Welle 2",
+   "description": ""
+  },
+  {
+   "id": "e210e58f-53b6-5001-93d7-cea30791114f",
+   "sourceElementId": "e6b7031f-cc32-541e-8ef0-782bacc36b9c",
+   "targetElementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "relationshipType": "Aggregation",
+   "name": "enthält",
+   "description": ""
+  },
+  {
+   "id": "8eed3356-4008-588c-9bc7-9219f3c3313d",
+   "sourceElementId": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+   "targetElementId": "31ca8ae1-c260-5153-a0af-03e22982e067",
+   "relationshipType": "Aggregation",
+   "name": "enthält",
+   "description": ""
+  },
+  {
+   "id": "946b2c20-daca-5aab-abe8-6806dcf94a83",
+   "sourceElementId": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+   "targetElementId": "e1a47237-6f6f-5670-aa7f-8e371e3dd3ff",
+   "relationshipType": "Aggregation",
+   "name": "enthält",
+   "description": ""
+  },
+  {
+   "id": "b81494fa-c534-52fc-8cf4-3a81f5655394",
+   "sourceElementId": "44ac29cf-a475-52c4-8126-8b578d6b2519",
+   "targetElementId": "559a3d76-1517-5147-a536-2caad474faac",
+   "relationshipType": "Aggregation",
+   "name": "enthält",
+   "description": ""
+  },
+  {
+   "id": "e081c4c6-ae89-56c7-8790-42b25825d5bb",
+   "sourceElementId": "fe41294e-25bd-5e4a-ae91-af20b77d6741",
+   "targetElementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+   "relationshipType": "Realization",
+   "name": "baut auf",
+   "description": ""
+  },
+  {
+   "id": "e3301254-9d4e-5295-bbce-a48902c61e33",
+   "sourceElementId": "fe41294e-25bd-5e4a-ae91-af20b77d6741",
+   "targetElementId": "6b9a0669-c959-547b-bdb0-0c2b4cc00659",
+   "relationshipType": "Realization",
+   "name": "liefert",
+   "description": ""
+  },
+  {
+   "id": "50974fc6-ac9d-5c8c-b61e-bca851a0c824",
+   "sourceElementId": "fe41294e-25bd-5e4a-ae91-af20b77d6741",
+   "targetElementId": "4548baaf-df47-5131-8d1a-fd18219a22b2",
+   "relationshipType": "Realization",
+   "name": "liefert",
+   "description": ""
+  },
+  {
+   "id": "beaa233c-13f2-5a86-b4b3-f92f4af7267d",
+   "sourceElementId": "0805312c-9649-50b9-a837-8a847bf29995",
+   "targetElementId": "c07ff3fb-9abf-5817-8f24-cd639408c9c7",
+   "relationshipType": "Realization",
+   "name": "baut auf",
+   "description": ""
+  },
+  {
+   "id": "19d9abc5-ae56-5e7e-9bfc-b49bba65f89d",
+   "sourceElementId": "0805312c-9649-50b9-a837-8a847bf29995",
+   "targetElementId": "e1a47237-6f6f-5670-aa7f-8e371e3dd3ff",
+   "relationshipType": "Realization",
+   "name": "baut auf",
+   "description": ""
+  },
+  {
+   "id": "930b3ea3-84b0-5965-a278-6a9aac2ec832",
+   "sourceElementId": "fe41294e-25bd-5e4a-ae91-af20b77d6741",
+   "targetElementId": "849848ca-c4ab-593f-95d4-7640d1cb27d6",
+   "relationshipType": "Triggering",
+   "name": "schliesst ab",
+   "description": ""
+  },
+  {
+   "id": "118deafd-a9da-5b4f-bf25-846e35b33d93",
+   "sourceElementId": "849848ca-c4ab-593f-95d4-7640d1cb27d6",
+   "targetElementId": "0805312c-9649-50b9-a837-8a847bf29995",
+   "relationshipType": "Triggering",
+   "name": "gibt frei",
+   "description": ""
+  },
+  {
+   "id": "afce0d93-67c6-55aa-bedc-cb7a0d341026",
+   "sourceElementId": "0805312c-9649-50b9-a837-8a847bf29995",
+   "targetElementId": "d30a1905-78b8-598a-b98f-ee966d6cfcae",
+   "relationshipType": "Triggering",
+   "name": "Meilenstein",
+   "description": ""
+  },
+  {
+   "id": "0abeeb07-f532-5b26-86dd-573fa84fe56a",
+   "sourceElementId": "4548baaf-df47-5131-8d1a-fd18219a22b2",
+   "targetElementId": "06c2c1c8-f87f-57c4-940a-87a26c1d37a4",
+   "relationshipType": "Realization",
+   "name": "erfüllt",
+   "description": ""
+  },
+  {
+   "id": "749f6ffe-3535-5e08-89cb-7aeced3eaa18",
+   "sourceElementId": "849848ca-c4ab-593f-95d4-7640d1cb27d6",
+   "targetElementId": "7906a318-a2ea-5a73-9bf5-1adda5d064ca",
+   "relationshipType": "Influence",
+   "name": "weist nach (+)",
+   "description": "",
+   "influenceModifier": "+"
+  }
+ ],
+ "views": [
+  {
+   "id": "f270efc2-cdcc-5648-9f36-1beafdf955a4",
+   "packageId": "4dff3c81-44de-538f-bffd-57270bd0f9ba",
+   "name": "KV01 Landing Zone & Plattformarchitektur",
+   "viewType": "ArchiMateTechnology",
+   "description": "Hub-and-Spoke-Landing-Zone in Azure Switzerland North mit BYOK (On-Prem-HSM), ExpressRoute und Security Operations. Unterste Zeile: Katalogreferenzen.",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "30deac9c-0f97-5b0c-998a-4f7ec40805f3",
+     "elementId": "29638552-c387-5789-804f-27023ed77467",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8e30f914-3b37-5ecd-8986-a06b5b0a1ba0",
+     "elementId": "4b58907f-a561-5d30-b98a-94c8c7cfc664",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "6d2f191b-4159-597b-9a74-1f27f4a994fa",
+     "elementId": "c07ff3fb-9abf-5817-8f24-cd639408c9c7",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "4185dd01-0c61-5acb-9f22-7ad8e36a16fb",
+     "elementId": "a14363d5-4dcc-564e-851e-b634191944f0",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "fcd93bc0-e692-5ecc-a030-8d0b8a54fe9f",
+     "elementId": "55338604-6393-5ab9-819b-c1ee2f9a4f00",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "12ffb1e7-e04b-5c19-b445-7d93b0304acb",
+     "elementId": "3546419b-8dbe-5607-bf03-565079255908",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "3167dd07-f476-549e-b7f1-3e2a788fe0da",
+     "elementId": "06f79939-3cd4-5fa4-91a4-3fbeb9316ffc",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "1b26c70a-2721-52be-ad3a-c4db20baa4cd",
+     "elementId": "31ca8ae1-c260-5153-a0af-03e22982e067",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "8a5d6a1f-d138-5d1a-afdb-2e90072e5f21",
+     "elementId": "fdc5ad3e-7497-5e49-b9a3-6b45f7b949e1",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "5c0ad8c4-6d8b-5fa8-9bb8-1c65d1deb1cb",
+     "elementId": "e1a47237-6f6f-5670-aa7f-8e371e3dd3ff",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c6c080e5-f676-5b9b-a030-144b0e00b368",
+     "elementId": "2e74fc49-1658-55ab-970a-34c799947388",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "f0875c0d-fdfa-5cf8-b9f8-d07e8205bf95",
+     "elementId": "69280c72-8ee1-5a63-a04e-718cfed6ab2a",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "7a25f93c-6cf8-57c1-8be9-c8c019f6e4d5",
+     "elementId": "0a109540-bbf7-5d5b-beeb-9947dc81f302",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "2d5a2b34-2d55-5453-87be-e5db0db4533a",
+     "elementId": "1db69aae-9712-5be5-a22d-dd2e0596bcc3",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 648,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "b80e834b-5afa-56b3-bb33-1c1c87ce78e8",
+     "elementId": "9caf370a-d923-532b-912d-b2749a4e2c7d",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "a59763d0-0fae-5571-8929-b5ff6b29ff51",
+     "elementId": "387cffc4-b286-5cf1-b46c-ed101ccfd43c",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 800,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "83640327-f516-5a94-a8c3-5f17e535e004",
+     "relationshipId": "92c38fae-80d9-5c97-963b-82cb9654ea23",
+     "sourceNodeId": "30deac9c-0f97-5b0c-998a-4f7ec40805f3",
+     "targetNodeId": "8e30f914-3b37-5ecd-8986-a06b5b0a1ba0"
+    },
+    {
+     "id": "deb7d532-f597-53ba-a8b0-ddaf2d741ad4",
+     "relationshipId": "e300f1fe-7d3d-5489-84e8-3aa9958c3fa5",
+     "sourceNodeId": "b80e834b-5afa-56b3-bb33-1c1c87ce78e8",
+     "targetNodeId": "8a5d6a1f-d138-5d1a-afdb-2e90072e5f21"
+    },
+    {
+     "id": "45aee6a7-4df4-5fa9-a688-16657b49b58a",
+     "relationshipId": "15bcae0c-8336-5624-a54b-44d5dca34a71",
+     "sourceNodeId": "8a5d6a1f-d138-5d1a-afdb-2e90072e5f21",
+     "targetNodeId": "1b26c70a-2721-52be-ad3a-c4db20baa4cd"
+    },
+    {
+     "id": "168ac204-6619-5e9e-b4aa-019af6576d94",
+     "relationshipId": "7732d438-cb93-5ad0-b0a3-09c245707a37",
+     "sourceNodeId": "8a5d6a1f-d138-5d1a-afdb-2e90072e5f21",
+     "targetNodeId": "5c0ad8c4-6d8b-5fa8-9bb8-1c65d1deb1cb"
+    },
+    {
+     "id": "09264b17-302a-5e83-864a-0171af2aa381",
+     "relationshipId": "1d2aa286-03f7-56c0-8778-89ae470d175e",
+     "sourceNodeId": "1b26c70a-2721-52be-ad3a-c4db20baa4cd",
+     "targetNodeId": "c6c080e5-f676-5b9b-a030-144b0e00b368"
+    },
+    {
+     "id": "c8298b6a-6e57-5ab3-945a-0866a0971fdc",
+     "relationshipId": "389a4f2b-3348-52f5-99bd-715141329f3c",
+     "sourceNodeId": "5c0ad8c4-6d8b-5fa8-9bb8-1c65d1deb1cb",
+     "targetNodeId": "f0875c0d-fdfa-5cf8-b9f8-d07e8205bf95"
+    },
+    {
+     "id": "6fc3c741-6f03-5dbd-b333-039172195b9a",
+     "relationshipId": "9d6768f1-0faf-53df-aa7f-53427c633710",
+     "sourceNodeId": "8a5d6a1f-d138-5d1a-afdb-2e90072e5f21",
+     "targetNodeId": "7a25f93c-6cf8-57c1-8be9-c8c019f6e4d5"
+    },
+    {
+     "id": "5e5be695-eba5-5e3f-87cd-bd28dcf2ef35",
+     "relationshipId": "b5748806-633b-5560-8483-7a044e8da988",
+     "sourceNodeId": "8a5d6a1f-d138-5d1a-afdb-2e90072e5f21",
+     "targetNodeId": "2d5a2b34-2d55-5453-87be-e5db0db4533a"
+    },
+    {
+     "id": "352f3c99-52ca-5078-9314-38eac46c60b4",
+     "relationshipId": "b9a7e12f-410c-523b-8145-4dc233bb3191",
+     "sourceNodeId": "c6c080e5-f676-5b9b-a030-144b0e00b368",
+     "targetNodeId": "4185dd01-0c61-5acb-9f22-7ad8e36a16fb"
+    },
+    {
+     "id": "698fff0c-cdba-5191-af86-f3c7fb72af34",
+     "relationshipId": "966d58c5-e7a0-5eeb-9cef-d926fe6a7caf",
+     "sourceNodeId": "f0875c0d-fdfa-5cf8-b9f8-d07e8205bf95",
+     "targetNodeId": "fcd93bc0-e692-5ecc-a030-8d0b8a54fe9f"
+    },
+    {
+     "id": "3ea71de8-a2b4-5942-a47f-d834fa23dbc7",
+     "relationshipId": "c653c4fc-d85f-5405-b9c7-cd341d549e13",
+     "sourceNodeId": "7a25f93c-6cf8-57c1-8be9-c8c019f6e4d5",
+     "targetNodeId": "12ffb1e7-e04b-5c19-b445-7d93b0304acb"
+    },
+    {
+     "id": "6b4adc28-882b-553a-90e0-2bf1cf5fb5c8",
+     "relationshipId": "995b6d4f-b79c-558d-be80-fa221995c76d",
+     "sourceNodeId": "2d5a2b34-2d55-5453-87be-e5db0db4533a",
+     "targetNodeId": "3167dd07-f476-549e-b7f1-3e2a788fe0da"
+    },
+    {
+     "id": "885b1ec1-6edd-5bdf-b940-bc0ae7555d85",
+     "relationshipId": "10a4a7b0-6141-506f-8c5a-3d221e6f104f",
+     "sourceNodeId": "a59763d0-0fae-5571-8929-b5ff6b29ff51",
+     "targetNodeId": "7a25f93c-6cf8-57c1-8be9-c8c019f6e4d5"
+    },
+    {
+     "id": "124492a6-63cf-5dec-83fd-d497be01fccb",
+     "relationshipId": "36b2662a-3b6b-5575-9feb-5365a8696a7b",
+     "sourceNodeId": "12ffb1e7-e04b-5c19-b445-7d93b0304acb",
+     "targetNodeId": "30deac9c-0f97-5b0c-998a-4f7ec40805f3"
+    },
+    {
+     "id": "73cb5355-dd57-521c-b8c6-f92234d9e323",
+     "relationshipId": "9798be8c-5107-51c9-b5d5-4ba0d8e9a48c",
+     "sourceNodeId": "b80e834b-5afa-56b3-bb33-1c1c87ce78e8",
+     "targetNodeId": "8e30f914-3b37-5ecd-8986-a06b5b0a1ba0"
+    },
+    {
+     "id": "4ccf91be-b10d-5209-b3ea-93cbbe2f5d22",
+     "relationshipId": "95e26f66-30c2-57c7-a6e1-2a2bfe58c191",
+     "sourceNodeId": "fcd93bc0-e692-5ecc-a030-8d0b8a54fe9f",
+     "targetNodeId": "6d2f191b-4159-597b-9a74-1f27f4a994fa"
+    }
+   ]
+  },
+  {
+   "id": "6be8220e-0f1c-5676-92ad-2ce673c491a3",
+   "packageId": "4dff3c81-44de-538f-bffd-57270bd0f9ba",
+   "name": "KV02 Integrations-Zielbild: Kong-Fassade statt ESB",
+   "viewType": "ArchiMateApplication",
+   "description": "Strangler-Pattern: Kanäle sprechen über Kong mit der Kernbank-API-Fassade; der Legacy-ESB (Katalogreferenz) wird schrittweise abgebaut.",
+   "status": "Draft",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "3e08d49d-7bc9-53b6-b151-cd80676ea874",
+     "elementId": "c07ff3fb-9abf-5817-8f24-cd639408c9c7",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "29cd399b-2d57-5fba-936a-689bd2a3b610",
+     "elementId": "559a3d76-1517-5147-a536-2caad474faac",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "2f61c9df-ceb5-52b7-b194-72d625601fa2",
+     "elementId": "55338604-6393-5ab9-819b-c1ee2f9a4f00",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "c2303598-957e-5d0e-ba24-69ce64e4fad4",
+     "elementId": "69280c72-8ee1-5a63-a04e-718cfed6ab2a",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "def3244a-2fa4-58f1-9d92-2b28f9a30cfd",
+     "elementId": "0805312c-9649-50b9-a837-8a847bf29995",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "428072ed-d81b-5081-a819-6b690a0f27f6",
+     "elementId": "d30a1905-78b8-598a-b98f-ee966d6cfcae",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "99adf63f-aec1-5ff5-81c6-352d52711b10",
+     "relationshipId": "966d58c5-e7a0-5eeb-9cef-d926fe6a7caf",
+     "sourceNodeId": "c2303598-957e-5d0e-ba24-69ce64e4fad4",
+     "targetNodeId": "2f61c9df-ceb5-52b7-b194-72d625601fa2"
+    },
+    {
+     "id": "dfbe8f49-2fd1-5c50-9f1f-b875af9fd0da",
+     "relationshipId": "95e26f66-30c2-57c7-a6e1-2a2bfe58c191",
+     "sourceNodeId": "2f61c9df-ceb5-52b7-b194-72d625601fa2",
+     "targetNodeId": "3e08d49d-7bc9-53b6-b151-cd80676ea874"
+    },
+    {
+     "id": "8a544d34-a46b-5e5b-8700-954c0934b3c0",
+     "relationshipId": "beaa233c-13f2-5a86-b4b3-f92f4af7267d",
+     "sourceNodeId": "def3244a-2fa4-58f1-9d92-2b28f9a30cfd",
+     "targetNodeId": "3e08d49d-7bc9-53b6-b151-cd80676ea874"
+    },
+    {
+     "id": "c510d6c3-cf43-5130-be9e-bed0d6eb0dc2",
+     "relationshipId": "afce0d93-67c6-55aa-bedc-cb7a0d341026",
+     "sourceNodeId": "def3244a-2fa4-58f1-9d92-2b28f9a30cfd",
+     "targetNodeId": "428072ed-d81b-5081-a819-6b690a0f27f6"
+    }
+   ]
+  },
+  {
+   "id": "803a86d8-97e0-5e6b-9a16-6212f4934a57",
+   "packageId": "4dff3c81-44de-538f-bffd-57270bd0f9ba",
+   "name": "KV03 Migrationswellen & Synchronisationspunkte",
+   "viewType": "ArchiMateImplementationMigration",
+   "description": "Welle 0 → Welle 1 → Welle 2 mit Arbeitspaketen, Deliverables und den Synchronisationspunkten «Go-Live Landing Zone» und «ESB-Abschaltung Phase 1».",
+   "status": "InReview",
+   "isLocked": false,
+   "nodes": [
+    {
+     "id": "cb3dc6ad-4435-58dc-81d3-c7d35d835527",
+     "elementId": "06c2c1c8-f87f-57c4-940a-87a26c1d37a4",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "ce56d052-9576-58b1-9fef-43eace55fe56",
+     "elementId": "7906a318-a2ea-5a73-9bf5-1adda5d064ca",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 40,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "cd0b339f-e54b-554d-baa7-1ba698aae5a9",
+     "elementId": "fe41294e-25bd-5e4a-ae91-af20b77d6741",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "2a437da9-4661-5323-907d-bc603b39f7d0",
+     "elementId": "a22cd3f6-bbe0-5ba3-bc78-93cde721dfa2",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "0c78b7aa-ba9e-540a-9512-968da0323693",
+     "elementId": "93d9a2c0-7955-5a84-bc69-d7098258ab3f",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "2e5c2a42-0384-505c-b248-cc1465c1df00",
+     "elementId": "0805312c-9649-50b9-a837-8a847bf29995",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 192,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "f6eb2f9c-bf34-5bcb-9b7c-d2226801be42",
+     "elementId": "4548baaf-df47-5131-8d1a-fd18219a22b2",
+     "parentNodeId": null,
+     "x": 40,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "d1557624-aeab-54ae-8401-ba73a614b1fd",
+     "elementId": "6b9a0669-c959-547b-bdb0-0c2b4cc00659",
+     "parentNodeId": null,
+     "x": 304,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "fddcf97c-e0a9-5c32-a148-7f714683cedd",
+     "elementId": "849848ca-c4ab-593f-95d4-7640d1cb27d6",
+     "parentNodeId": null,
+     "x": 568,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "4665ce7d-1d82-5a09-aa64-5d6296dacd40",
+     "elementId": "d30a1905-78b8-598a-b98f-ee966d6cfcae",
+     "parentNodeId": null,
+     "x": 832,
+     "y": 344,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "10a03f2d-3747-5472-988b-051608f9f6bd",
+     "elementId": "e6b7031f-cc32-541e-8ef0-782bacc36b9c",
+     "parentNodeId": null,
+     "x": 172,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "34b6f56f-9fc4-55e7-8134-4e8457921265",
+     "elementId": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+     "parentNodeId": null,
+     "x": 436,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    },
+    {
+     "id": "7d883174-4397-5c7b-ab8e-50baa5f342ed",
+     "elementId": "44ac29cf-a475-52c4-8126-8b578d6b2519",
+     "parentNodeId": null,
+     "x": 700,
+     "y": 496,
+     "width": 220,
+     "height": 96
+    }
+   ],
+   "edges": [
+    {
+     "id": "4281c242-6178-5a86-9279-2ab0f96346cc",
+     "relationshipId": "7ef8eb36-76e0-56ad-b462-57a0bec3734c",
+     "sourceNodeId": "cb3dc6ad-4435-58dc-81d3-c7d35d835527",
+     "targetNodeId": "ce56d052-9576-58b1-9fef-43eace55fe56"
+    },
+    {
+     "id": "286a781d-1e4f-5bca-95b5-b7dab3ebfbce",
+     "relationshipId": "8a3375b1-3550-5e22-8894-e26584d7336a",
+     "sourceNodeId": "10a03f2d-3747-5472-988b-051608f9f6bd",
+     "targetNodeId": "34b6f56f-9fc4-55e7-8134-4e8457921265"
+    },
+    {
+     "id": "05299723-a8fd-51fd-825f-a81357fb213c",
+     "relationshipId": "95846891-56f8-5d49-a10b-ccdaec1ed955",
+     "sourceNodeId": "34b6f56f-9fc4-55e7-8134-4e8457921265",
+     "targetNodeId": "7d883174-4397-5c7b-ab8e-50baa5f342ed"
+    },
+    {
+     "id": "4df08f59-e6f3-5a51-8081-98f8dbd60e33",
+     "relationshipId": "e3301254-9d4e-5295-bbce-a48902c61e33",
+     "sourceNodeId": "cd0b339f-e54b-554d-baa7-1ba698aae5a9",
+     "targetNodeId": "d1557624-aeab-54ae-8401-ba73a614b1fd"
+    },
+    {
+     "id": "baabf702-1377-5e40-8626-2b76a525077f",
+     "relationshipId": "50974fc6-ac9d-5c8c-b61e-bca851a0c824",
+     "sourceNodeId": "cd0b339f-e54b-554d-baa7-1ba698aae5a9",
+     "targetNodeId": "f6eb2f9c-bf34-5bcb-9b7c-d2226801be42"
+    },
+    {
+     "id": "a87f2178-5cb5-5e92-91fd-24b238b9a0f6",
+     "relationshipId": "930b3ea3-84b0-5965-a278-6a9aac2ec832",
+     "sourceNodeId": "cd0b339f-e54b-554d-baa7-1ba698aae5a9",
+     "targetNodeId": "fddcf97c-e0a9-5c32-a148-7f714683cedd"
+    },
+    {
+     "id": "70f1d126-ce2b-57dd-9ccf-5e0c3a70daf3",
+     "relationshipId": "118deafd-a9da-5b4f-bf25-846e35b33d93",
+     "sourceNodeId": "fddcf97c-e0a9-5c32-a148-7f714683cedd",
+     "targetNodeId": "2e5c2a42-0384-505c-b248-cc1465c1df00"
+    },
+    {
+     "id": "d6158486-94eb-5a5f-8155-754c2242ff68",
+     "relationshipId": "afce0d93-67c6-55aa-bedc-cb7a0d341026",
+     "sourceNodeId": "2e5c2a42-0384-505c-b248-cc1465c1df00",
+     "targetNodeId": "4665ce7d-1d82-5a09-aa64-5d6296dacd40"
+    },
+    {
+     "id": "ad86186b-9885-522b-a1cb-d2680461eee2",
+     "relationshipId": "0abeeb07-f532-5b26-86dd-573fa84fe56a",
+     "sourceNodeId": "f6eb2f9c-bf34-5bcb-9b7c-d2226801be42",
+     "targetNodeId": "cb3dc6ad-4435-58dc-81d3-c7d35d835527"
+    },
+    {
+     "id": "506df752-72fa-5d32-87bc-bca5e5c319cd",
+     "relationshipId": "749f6ffe-3535-5e08-89cb-7aeced3eaa18",
+     "sourceNodeId": "fddcf97c-e0a9-5c32-a148-7f714683cedd",
+     "targetNodeId": "ce56d052-9576-58b1-9fef-43eace55fe56"
+    }
+   ]
+  }
+ ],
+ "synchronizationPoints": [
+  {
+   "id": "3a7919e4-7b8a-50e6-a821-edcd4f6de640",
+   "elementId": "849848ca-c4ab-593f-95d4-7640d1cb27d6",
+   "sourcePlateauElementId": "e6b7031f-cc32-541e-8ef0-782bacc36b9c",
+   "targetPlateauElementId": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+   "targetDate": "2027-06-30",
+   "approver": "Sarah Collins",
+   "criteria": [
+    {
+     "condition": "Landing-Zone-Design durch Architekturboard abgenommen.",
+     "responsible": "Enterprise Architecture & IT-Strategie",
+     "deliverableElementId": "6b9a0669-c959-547b-bdb0-0c2b4cc00659",
+     "isFulfilled": true,
+     "confirmedAt": "2026-11-18T10:00:00Z",
+     "confirmedByDisplayName": "Andrea Frei"
+    },
+    {
+     "condition": "Auslagerungsvertrag enthält alle 5 Pflichtklauseln nach FINMA RS 2018/3; Exit-Plan getestet.",
+     "responsible": "Compliance, Risk & Security (GRC)",
+     "deliverableElementId": "4548baaf-df47-5131-8d1a-fd18219a22b2",
+     "isFulfilled": false
+    },
+    {
+     "condition": "BYOK-Schlüsselzeremonie mit Thales-HSM durchgeführt; Schlüsselrotation dokumentiert.",
+     "responsible": "Marc Gerber",
+     "isFulfilled": false
+    },
+    {
+     "condition": "Sentinel-Use-Cases für Cloud und On-Prem aktiv; Meldeprozess 24h getestet.",
+     "responsible": "Priya Nair",
+     "isFulfilled": false
+    }
+   ]
+  },
+  {
+   "id": "22b86519-da75-55b6-ad7a-1c43aeae879c",
+   "elementId": "d30a1905-78b8-598a-b98f-ee966d6cfcae",
+   "sourcePlateauElementId": "5289444c-ac26-58d1-9696-4ea59dbc618a",
+   "targetPlateauElementId": "44ac29cf-a475-52c4-8126-8b578d6b2519",
+   "targetDate": "2028-03-31",
+   "approver": "Andrea Frei",
+   "criteria": [
+    {
+     "condition": "100 % der Kanal-Aufrufe (CREALOGIX, CRM) laufen über die Kernbank-API-Fassade.",
+     "responsible": "Kevin Baumann",
+     "isFulfilled": false
+    },
+    {
+     "condition": "ESB-Flüsse für Kanäle deaktiviert; Rückfallebene 30 Tage nicht benötigt.",
+     "responsible": "Marc Gerber",
+     "isFulfilled": false
+    }
+   ]
+  }
+ ]
+}
