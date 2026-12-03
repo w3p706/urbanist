@@ -48,4 +48,14 @@ public sealed class AiOptions
     /// Request timeout in seconds for LLM calls.
     /// </summary>
     public int TimeoutSeconds { get; set; } = 180;
+
+    /// <summary>
+    /// Maximum number of concurrent AI executions per user across chat, diagram, layout, and briefing endpoints.
+    /// </summary>
+    public int MaxConcurrentJobsPerUser { get; set; } = 2;
+
+    /// <summary>
+    /// Maximum number of concurrent AI executions per tenant across all users.
+    /// </summary>
+    public int MaxConcurrentJobsPerTenant { get; set; } = 6;
 }

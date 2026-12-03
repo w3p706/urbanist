@@ -800,7 +800,7 @@ public sealed partial class AiModelChatTools
 
         var sourceElement = await _db.ModelElements
             .AsNoTracking()
-            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.Title, e.PackageId, e.CatalogEntryId })
+            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.Title, e.PackageId, e.CatalogEntryId, e.OwnerUserId })
             .SingleOrDefaultAsync(e => e.Id == parsedSrcId && e.ProjectId == _projectId, ct);
         if (sourceElement is null)
         {
@@ -809,7 +809,7 @@ public sealed partial class AiModelChatTools
 
         var targetElement = await _db.ModelElements
             .AsNoTracking()
-            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.Title, e.PackageId, e.CatalogEntryId })
+            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.Title, e.PackageId, e.CatalogEntryId, e.OwnerUserId })
             .SingleOrDefaultAsync(e => e.Id == parsedTgtId && e.ProjectId == _projectId, ct);
         if (targetElement is null)
         {
@@ -817,8 +817,8 @@ public sealed partial class AiModelChatTools
         }
 
         var (access, owners) = await ResolveAccessAndOwnersAsync(ct);
-        if (!access.CanAuthorRelationshipEndpoint(sourceElement.CatalogEntryId, owners.GetValueOrDefault(sourceElement.PackageId), null) &&
-            !access.CanAuthorRelationshipEndpoint(targetElement.CatalogEntryId, owners.GetValueOrDefault(targetElement.PackageId), null))
+        if (!access.CanAuthorRelationshipEndpoint(sourceElement.CatalogEntryId, owners.GetValueOrDefault(sourceElement.PackageId), sourceElement.OwnerUserId) &&
+            !access.CanAuthorRelationshipEndpoint(targetElement.CatalogEntryId, owners.GetValueOrDefault(targetElement.PackageId), targetElement.OwnerUserId))
         {
             return ToolError("create_relationship", "edit", "Beziehungen dürfen nur angelegt werden, wenn du mindestens eines der beiden Elemente bzw. dessen Abteilung pflegen darfst.");
         }
@@ -1249,7 +1249,7 @@ public sealed partial class AiModelChatTools
                 addedViewEdgeCount = result.CreatedViewEdges.Count
             };
         }
-        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
+        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or AiDraftForbiddenException or AiDraftConflictException)
         {
             return ToolError("create_or_extend_diagram_view", "edit", ex.Message);
         }

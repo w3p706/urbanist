@@ -83,6 +83,19 @@ public sealed class PasswordResetToken
     public AppUser? User { get; set; }
 }
 
+public sealed class UserSession
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string RefreshTokenHash { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? LastRefreshedAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+
+    public AppUser? User { get; set; }
+}
+
 public sealed class EmailOutboxMessage
 {
     public Guid? CommentProjectId { get; set; }

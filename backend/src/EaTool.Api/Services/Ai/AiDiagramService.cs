@@ -11,6 +11,10 @@ using Microsoft.Extensions.Options;
 
 namespace EaTool.Api.Services.Ai;
 
+public sealed class AiDraftForbiddenException(string message) : Exception(message);
+
+public sealed class AiDraftConflictException(string message) : Exception(message);
+
 public sealed class AiDiagramService
 {
     private static readonly JsonSerializerOptions LlmJsonOptions = new()
@@ -72,7 +76,8 @@ public sealed class AiDiagramService
         Guid projectId,
         GenerateAiDiagramRequest request,
         CancellationToken ct,
-        Action<AiJobProgressUpdate>? onProgress = null)
+        Action<AiJobProgressUpdate>? onProgress = null,
+        ProjectAccessResult? access = null)
     {
         if (string.IsNullOrWhiteSpace(request.Prompt))
         {
@@ -95,6 +100,16 @@ public sealed class AiDiagramService
             throw new ArgumentException("Die zu erweiternde Ziel-View wurde im Workspace nicht gefunden.");
         }
 
+        HashSet<Guid>? editablePackageIds = null;
+        if (access is not null)
+        {
+            var packageOwners = await new ProjectAccessService(_db).ResolveEffectivePackageOwnersAsync(projectId, ct);
+            editablePackageIds = snapshot.Packages
+                .Where(p => access.CanEditPackageOwner(packageOwners.GetValueOrDefault(p.Id)))
+                .Select(p => p.Id)
+                .ToHashSet();
+        }
+
         // Resolve notation & target ViewType
         var notation = ResolveNotation(request, snapshot);
         var requestedViewType = mode == "extendView"
@@ -103,7 +118,7 @@ public sealed class AiDiagramService
                 ? request.ViewType
                 : null);
 
-        var targetPackageId = ResolveTargetPackageId(request.TargetPackageId, snapshot, notation);
+        var targetPackageId = ResolveTargetPackageId(request.TargetPackageId, snapshot, notation, editablePackageIds);
         var systemPrompt = _contextBuilder.BuildSystemPrompt(notation, requestedViewType, request.ReuseOnly, mode);
         var userPrompt = _contextBuilder.BuildUserPrompt(
             snapshot,
@@ -112,7 +127,8 @@ public sealed class AiDiagramService
             requestedViewType,
             request.ViewName,
             targetPackageId,
-            mode);
+            mode,
+            editablePackageIds);
 
         var resolvedClient = await _chatClientProvider.ResolveClientAsync(request.Provider, request.ModelId, ct);
         var chatClient = resolvedClient.Client;
@@ -165,7 +181,8 @@ public sealed class AiDiagramService
             requestedViewType,
             request.ViewName,
             targetPackageId,
-            request.ReuseOnly);
+            request.ReuseOnly,
+            editablePackageIds);
 
         while (resolved.RepairableErrors.Count > 0 && repairAttempts < maxRepairs)
         {
@@ -196,7 +213,8 @@ public sealed class AiDiagramService
                 requestedViewType,
                 request.ViewName,
                 targetPackageId,
-                request.ReuseOnly);
+                request.ReuseOnly,
+                editablePackageIds);
         }
 
         // Convert any remaining unrepairable errors into user-visible warnings and finalize cleanly
@@ -244,12 +262,18 @@ public sealed class AiDiagramService
     public async Task<ApplyAiDiagramResponse> ApplyDraftAsync(
         Guid projectId,
         ApplyAiDiagramRequest request,
-        CancellationToken ct, ProjectAccessResult access)
+        CancellationToken ct,
+        ProjectAccessResult access)
     {
         var projectExists = await _db.Projects.AsNoTracking().AnyAsync(p => p.Id == projectId, ct);
         if (!projectExists)
         {
             throw new KeyNotFoundException("Workspace nicht gefunden.");
+        }
+
+        if (!access.CanEdit)
+        {
+            throw new AiDraftForbiddenException("Keine Schreibberechtigung für diesen Workspace.");
         }
 
         var mode = string.Equals(request.Mode, "extendView", StringComparison.OrdinalIgnoreCase)
@@ -266,102 +290,8 @@ public sealed class AiDiagramService
             throw new ArgumentException("View-Name ist erforderlich.");
         }
 
-        var createdModelRoots = new List<ModelRoot>();
-        var createdPackages = new List<Package>();
-        var createdElements = new List<ModelElement>();
-        var createdRelationships = new List<ModelRelationship>();
-        var createdViewNodes = new List<ViewNode>();
-        var createdViewEdges = new List<ViewEdge>();
-
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
-
-        // 1. Resolve or auto-create target package
-        Guid targetPackageId;
-        if (request.TargetPackageId.HasValue)
-        {
-            var pkgExists = await _db.Packages
-                .AsNoTracking()
-                .AnyAsync(p => p.Id == request.TargetPackageId.Value && p.ProjectId == projectId, ct);
-            if (!pkgExists)
-            {
-                throw new ArgumentException("Ziel-Package wurde im Workspace nicht gefunden.");
-            }
-            targetPackageId = request.TargetPackageId.Value;
-        }
-        else if (mode == "extendView" && request.TargetViewId.HasValue)
-        {
-            var existingViewPkg = await _db.DiagramViews
-                .AsNoTracking()
-                .Where(v => v.Id == request.TargetViewId.Value && v.ProjectId == projectId)
-                .Select(v => (Guid?)v.PackageId)
-                .SingleOrDefaultAsync(ct);
-
-            if (!existingViewPkg.HasValue)
-            {
-                throw new KeyNotFoundException("Ziel-View wurde nicht gefunden.");
-            }
-            targetPackageId = existingViewPkg.Value;
-        }
-        else
-        {
-            var firstPkg = await _db.Packages
-                .AsNoTracking()
-                .Where(p => p.ProjectId == projectId)
-                .OrderBy(p => p.SortOrder)
-                .ThenBy(p => p.Name)
-                .Select(p => (Guid?)p.Id)
-                .FirstOrDefaultAsync(ct);
-
-            if (firstPkg.HasValue)
-            {
-                targetPackageId = firstPkg.Value;
-            }
-            else
-            {
-                var inferredNotation = !string.IsNullOrWhiteSpace(request.SuggestedModelNotation) &&
-                                       ModelNotations.IsValid(request.SuggestedModelNotation)
-                    ? request.SuggestedModelNotation
-                    : AiModelContextBuilder.InferNotationFromViewType(request.ViewType);
-
-                var modelRoot = new ModelRoot
-                {
-                    Id = Guid.NewGuid(),
-                    ProjectId = projectId,
-                    Name = string.IsNullOrWhiteSpace(request.SuggestedModelRootName)
-                        ? $"{inferredNotation} Modell"
-                        : request.SuggestedModelRootName.Trim(),
-                    Notation = inferredNotation,
-                    SortOrder = 0
-                };
-                _db.ModelRoots.Add(modelRoot);
-                createdModelRoots.Add(modelRoot);
-
-                var pkg = new Package
-                {
-                    Id = Guid.NewGuid(),
-                    ProjectId = projectId,
-                    ModelRootId = modelRoot.Id,
-                    ParentPackageId = null,
-                    Name = string.IsNullOrWhiteSpace(request.SuggestedPackageName)
-                        ? "Allgemein"
-                        : request.SuggestedPackageName.Trim(),
-                    Description = "Automatisch durch KI-Diagrammassistent angelegt.",
-                    SortOrder = 0
-                };
-                _db.Packages.Add(pkg);
-                createdPackages.Add(pkg);
-                await _db.SaveChangesAsync(ct);
-
-                targetPackageId = pkg.Id;
-            }
-        }
-
-        // Load existing project packages, elements, and relationships for validation & deduplication
-        var validPackageIds = (await _db.Packages
-            .AsNoTracking()
-            .Where(p => p.ProjectId == projectId)
-            .Select(p => p.Id)
-            .ToListAsync(ct)).ToHashSet();
+        // 1. Load existing project metadata, package authorities, elements, and relationships read-only
+        var packageOwners = await new ProjectAccessService(_db).ResolveEffectivePackageOwnersAsync(projectId, ct);
 
         var existingElementsById = await _db.ModelElements
             .AsNoTracking()
@@ -377,8 +307,8 @@ public sealed class AiDiagramService
             .GroupBy(r => (r.SourceElementId, r.TargetElementId, r.RelationshipType))
             .ToDictionary(g => g.Key, g => g.First());
 
-        // 2. Resolve or create DiagramView
-        DiagramView targetView;
+        // 2. Load & authorize target view (extendView) before any mutations
+        DiagramView? existingTargetView = null;
         var existingViewNodesById = new Dictionary<Guid, ViewNode>();
         var existingEdgeKeys = new HashSet<(Guid RelationshipId, Guid SourceNodeId, Guid TargetNodeId)>();
 
@@ -389,40 +319,140 @@ public sealed class AiDiagramService
                 throw new ArgumentException("TargetViewId ist für extendView erforderlich.");
             }
 
-            targetView = await _db.DiagramViews
+            existingTargetView = await _db.DiagramViews
                 .Include(v => v.Nodes)
                 .Include(v => v.Edges)
                 .SingleOrDefaultAsync(v => v.Id == request.TargetViewId.Value && v.ProjectId == projectId, ct)
                 ?? throw new KeyNotFoundException("Ziel-View wurde nicht gefunden.");
 
-            foreach (var n in targetView.Nodes)
+            if (!access.CanEditEntityContent(packageOwners.GetValueOrDefault(existingTargetView.PackageId), existingTargetView.OwnerUserId))
+            {
+                throw new AiDraftForbiddenException("Keine Schreibberechtigung: Diese View steht unter der Pflegehoheit einer anderen Abteilung.");
+            }
+
+            if (existingTargetView.IsLocked)
+            {
+                throw new AiDraftConflictException("Die View ist schreibgeschützt. Bitte hebe zuerst den Schreibschutz auf.");
+            }
+
+            foreach (var n in existingTargetView.Nodes)
             {
                 existingViewNodesById[n.Id] = n;
             }
 
-            foreach (var e in targetView.Edges)
+            foreach (var e in existingTargetView.Edges)
             {
                 existingEdgeKeys.Add((e.RelationshipId, e.SourceNodeId, e.TargetNodeId));
             }
         }
+
+        // 3. Resolve & authorize target package (or prepare ModelRoot + Package in empty workspace)
+        Guid resolvedTargetPackageId;
+        var targetPackageEditable = false;
+        ModelRoot? pendingModelRoot = null;
+        Package? pendingPackage = null;
+
+        if (request.TargetPackageId.HasValue)
+        {
+            if (!packageOwners.ContainsKey(request.TargetPackageId.Value))
+            {
+                throw new ArgumentException("Ziel-Package wurde im Workspace nicht gefunden.");
+            }
+
+            var pkgEditable = access.CanEditPackageOwner(packageOwners.GetValueOrDefault(request.TargetPackageId.Value));
+            if (mode == "createView" && !pkgEditable)
+            {
+                throw new AiDraftForbiddenException("Keine Schreibberechtigung: Das ausgewählte Ziel-Package steht unter der Pflegehoheit einer anderen Abteilung.");
+            }
+
+            if (mode == "extendView" &&
+                request.TargetPackageId.Value != existingTargetView!.PackageId &&
+                !pkgEditable)
+            {
+                throw new AiDraftForbiddenException("Keine Schreibberechtigung: Das ausgewählte Ziel-Package steht unter der Pflegehoheit einer anderen Abteilung.");
+            }
+
+            resolvedTargetPackageId = request.TargetPackageId.Value;
+            targetPackageEditable = pkgEditable;
+        }
+        else if (mode == "extendView")
+        {
+            resolvedTargetPackageId = existingTargetView!.PackageId;
+            targetPackageEditable = access.CanEditPackageOwner(packageOwners.GetValueOrDefault(resolvedTargetPackageId));
+        }
         else
         {
-            var shortCode = await ViewShortCodeGenerator.GenerateUniqueAsync(_db, ct: ct);
-            targetView = new DiagramView
+            var orderedPackageIds = await _db.Packages
+                .AsNoTracking()
+                .Where(p => p.ProjectId == projectId)
+                .OrderBy(p => p.SortOrder)
+                .ThenBy(p => p.Name)
+                .Select(p => p.Id)
+                .ToListAsync(ct);
+
+            if (orderedPackageIds.Count > 0)
             {
-                Id = Guid.NewGuid(),
-                ProjectId = projectId,
-                PackageId = targetPackageId,
-                ShortCode = shortCode,
-                Name = request.ViewName.Trim(),
-                ViewType = request.ViewType,
-                Description = request.ViewDescription?.Trim() ?? string.Empty
-            };
-            _db.DiagramViews.Add(targetView);
-            await _db.SaveChangesAsync(ct);
+                var editablePkgId = orderedPackageIds
+                    .Cast<Guid?>()
+                    .FirstOrDefault(id => access.CanEditPackageOwner(packageOwners.GetValueOrDefault(id!.Value)));
+
+                if (!editablePkgId.HasValue)
+                {
+                    throw new AiDraftForbiddenException("Keine Schreibberechtigung: Im Workspace existiert kein Package unter deiner Pflegehoheit.");
+                }
+
+                resolvedTargetPackageId = editablePkgId.Value;
+                targetPackageEditable = true;
+            }
+            else
+            {
+                if (!access.IsProjectOwnerEditor)
+                {
+                    throw new AiDraftForbiddenException("Nur Mitglieder des Workspace-Owner-Teams mit der Rolle Bearbeiten können neue Modelle und Top-Level-Packages anlegen.");
+                }
+
+                var inferredNotation = !string.IsNullOrWhiteSpace(request.SuggestedModelNotation) &&
+                                       ModelNotations.IsValid(request.SuggestedModelNotation)
+                    ? request.SuggestedModelNotation
+                    : AiModelContextBuilder.InferNotationFromViewType(request.ViewType);
+
+                pendingModelRoot = new ModelRoot
+                {
+                    Id = Guid.NewGuid(),
+                    ProjectId = projectId,
+                    Name = string.IsNullOrWhiteSpace(request.SuggestedModelRootName)
+                        ? $"{inferredNotation} Modell"
+                        : request.SuggestedModelRootName.Trim(),
+                    Notation = inferredNotation,
+                    SortOrder = 0
+                };
+
+                pendingPackage = new Package
+                {
+                    Id = Guid.NewGuid(),
+                    ProjectId = projectId,
+                    ModelRootId = pendingModelRoot.Id,
+                    ParentPackageId = null,
+                    Name = string.IsNullOrWhiteSpace(request.SuggestedPackageName)
+                        ? "Allgemein"
+                        : request.SuggestedPackageName.Trim(),
+                    Description = "Automatisch durch KI-Diagrammassistent angelegt.",
+                    SortOrder = 0
+                };
+
+                resolvedTargetPackageId = pendingPackage.Id;
+                targetPackageEditable = true;
+            }
         }
 
-        // 3. Create new ModelElements and map RefId -> (ElementId, ElementType)
+        // 4. Validate & authorize all new ModelElements in memory before any DB write
+        var createdModelRoots = pendingModelRoot is not null ? new List<ModelRoot> { pendingModelRoot } : new List<ModelRoot>();
+        var createdPackages = pendingPackage is not null ? new List<Package> { pendingPackage } : new List<Package>();
+        var createdElements = new List<ModelElement>();
+        var createdRelationships = new List<ModelRelationship>();
+        var createdViewNodes = new List<ViewNode>();
+        var createdViewEdges = new List<ViewEdge>();
+
         var refToElement = new Dictionary<string, (Guid ElementId, string ElementType)>(StringComparer.Ordinal);
 
         foreach (var nodeReq in request.Nodes)
@@ -449,9 +479,31 @@ public sealed class AiDiagramService
                 throw new ArgumentException("Jedes neue Element benötigt einen Titel.");
             }
 
-            var pkgId = nodeReq.PackageId.HasValue && validPackageIds.Contains(nodeReq.PackageId.Value)
-                ? nodeReq.PackageId.Value
-                : targetPackageId;
+            var trimmedTitle = nodeReq.Title.Trim();
+            Guid pkgId;
+            if (nodeReq.PackageId.HasValue)
+            {
+                if (!packageOwners.ContainsKey(nodeReq.PackageId.Value))
+                {
+                    throw new ArgumentException($"Ziel-Package '{nodeReq.PackageId.Value}' für Element „{trimmedTitle}“ wurde im Workspace nicht gefunden.");
+                }
+
+                if (!access.CanEditPackageOwner(packageOwners.GetValueOrDefault(nodeReq.PackageId.Value)))
+                {
+                    throw new AiDraftForbiddenException($"Keine Schreibberechtigung: Das Ziel-Package für Element „{trimmedTitle}“ steht unter der Pflegehoheit einer anderen Abteilung.");
+                }
+
+                pkgId = nodeReq.PackageId.Value;
+            }
+            else
+            {
+                if (!targetPackageEditable)
+                {
+                    throw new AiDraftForbiddenException($"Keine Schreibberechtigung: Das Ziel-Package für Element „{trimmedTitle}“ steht unter der Pflegehoheit einer anderen Abteilung.");
+                }
+
+                pkgId = resolvedTargetPackageId;
+            }
 
             var cleanEventDef = CleanBpmnEventDef(nodeReq.ElementType, nodeReq.BpmnEventDefinition);
             var cleanLoop = CleanBpmnLoop(nodeReq.ElementType, nodeReq.BpmnLoopCharacteristic);
@@ -479,7 +531,7 @@ public sealed class AiDiagramService
                 ProjectId = projectId,
                 PackageId = pkgId,
                 ElementType = nodeReq.ElementType,
-                Title = nodeReq.Title.Trim(),
+                Title = trimmedTitle,
                 Alias = (nodeReq.Alias ?? string.Empty).Trim(),
                 Description = (nodeReq.Description ?? string.Empty).Trim(),
                 Stereotype = string.IsNullOrWhiteSpace(nodeReq.Stereotype) ? null : Truncate(nodeReq.Stereotype.Trim(), 100),
@@ -496,17 +548,12 @@ public sealed class AiDiagramService
                 UpdatedAt = DateTime.UtcNow
             };
 
-            _db.ModelElements.Add(newElement);
             createdElements.Add(newElement);
             refToElement[nodeReq.RefId] = (newElement.Id, newElement.ElementType);
         }
 
-        if (createdElements.Count > 0)
-        {
-            await _db.SaveChangesAsync(ct);
-        }
-
-        // 4. Insert ViewNodes in topological ParentRefId order
+        // 5. Prepare ViewNodes in topological ParentRefId order in memory
+        var targetViewId = existingTargetView?.Id ?? Guid.NewGuid();
         var orderedNodes = OrderNodesTopologically(request.Nodes);
         var refToViewNodeId = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var nodeIdToElementType = new Dictionary<Guid, string>();
@@ -549,7 +596,7 @@ public sealed class AiDiagramService
             var viewNode = new ViewNode
             {
                 Id = Guid.NewGuid(),
-                ViewId = targetView.Id,
+                ViewId = targetViewId,
                 ElementId = elInfo.ElementId,
                 ParentNodeId = parentNodeId,
                 X = double.IsFinite(nodeReq.X) ? Math.Round(nodeReq.X) : 80,
@@ -558,23 +605,16 @@ public sealed class AiDiagramService
                 Height = double.IsFinite(nodeReq.Height) && nodeReq.Height > 0 ? Math.Round(nodeReq.Height) : defaultH
             };
 
-            _db.ViewNodes.Add(viewNode);
             createdViewNodes.Add(viewNode);
             refToViewNodeId[nodeReq.RefId] = viewNode.Id;
             nodeIdToElementType[viewNode.Id] = elInfo.ElementType;
         }
 
-        if (createdViewNodes.Count > 0)
-        {
-            await _db.SaveChangesAsync(ct);
-        }
-
-        var packageOwners = await new ProjectAccessService(_db).ResolveEffectivePackageOwnersAsync(projectId, ct);
+        // 6. Validate & prepare new ModelRelationships & ViewEdges in memory
         bool CanAuthorEndpoint(Guid id) =>
             !existingElementsById.TryGetValue(id, out var endpoint) ||
             access.CanAuthorRelationshipEndpoint(endpoint.CatalogEntryId, packageOwners.GetValueOrDefault(endpoint.PackageId), endpoint.OwnerUserId);
 
-        // 5. Create new ModelRelationships (deduplicating existing ones) & ViewEdges
         foreach (var edgeReq in request.Edges)
         {
             if (edgeReq.AlreadyOnTargetView)
@@ -644,7 +684,10 @@ public sealed class AiDiagramService
                 }
 
                 if (!CanAuthorEndpoint(srcEl.ElementId) && !CanAuthorEndpoint(tgtEl.ElementId))
-                    throw new ArgumentException("Keine Pflegeberechtigung für die Endpunkte dieser Beziehung.");
+                {
+                    throw new AiDraftForbiddenException("Keine Pflegeberechtigung für die Endpunkte dieser Beziehung.");
+                }
+
                 var newRel = new ModelRelationship
                 {
                     Id = Guid.NewGuid(),
@@ -666,7 +709,6 @@ public sealed class AiDiagramService
                     ConditionExpression = condExpr
                 };
 
-                _db.ModelRelationships.Add(newRel);
                 createdRelationships.Add(newRel);
                 existingRelByKey[relKey] = newRel;
                 relationshipId = newRel.Id;
@@ -677,16 +719,79 @@ public sealed class AiDiagramService
                 var viewEdge = new ViewEdge
                 {
                     Id = Guid.NewGuid(),
-                    ViewId = targetView.Id,
+                    ViewId = targetViewId,
                     RelationshipId = relationshipId,
                     SourceNodeId = srcNodeId,
                     TargetNodeId = tgtNodeId,
                     SourceHandle = EdgeHandles.IsValidOrNull(edgeReq.SourceHandle) ? edgeReq.SourceHandle : null,
                     TargetHandle = EdgeHandles.IsValidOrNull(edgeReq.TargetHandle) ? edgeReq.TargetHandle : null
                 };
-                _db.ViewEdges.Add(viewEdge);
                 createdViewEdges.Add(viewEdge);
             }
+        }
+
+        // 7. Persist atomically only after all permissions and validations passed
+        DiagramView targetView;
+        string? generatedShortCode = mode == "createView"
+            ? await ViewShortCodeGenerator.GenerateUniqueAsync(_db, ct: ct)
+            : null;
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+        if (pendingModelRoot is not null && pendingPackage is not null)
+        {
+            _db.ModelRoots.Add(pendingModelRoot);
+            _db.Packages.Add(pendingPackage);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        if (mode == "createView")
+        {
+            targetView = new DiagramView
+            {
+                Id = targetViewId,
+                ProjectId = projectId,
+                PackageId = resolvedTargetPackageId,
+                ShortCode = generatedShortCode!,
+                Name = request.ViewName.Trim(),
+                ViewType = request.ViewType,
+                Description = request.ViewDescription?.Trim() ?? string.Empty,
+                UpdatedAt = DateTime.UtcNow,
+                UpdatedByUserId = access.UserId == Guid.Empty ? null : access.UserId
+            };
+            _db.DiagramViews.Add(targetView);
+            await _db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            targetView = existingTargetView!;
+            if (createdViewNodes.Count > 0 || createdViewEdges.Count > 0)
+            {
+                targetView.UpdatedAt = DateTime.UtcNow;
+                targetView.UpdatedByUserId = access.UserId == Guid.Empty ? null : access.UserId;
+            }
+        }
+
+        if (createdElements.Count > 0)
+        {
+            _db.ModelElements.AddRange(createdElements);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        if (createdViewNodes.Count > 0)
+        {
+            _db.ViewNodes.AddRange(createdViewNodes);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        if (createdRelationships.Count > 0)
+        {
+            _db.ModelRelationships.AddRange(createdRelationships);
+        }
+
+        if (createdViewEdges.Count > 0)
+        {
+            _db.ViewEdges.AddRange(createdViewEdges);
         }
 
         await _db.SaveChangesAsync(ct);
@@ -834,14 +939,22 @@ public sealed class AiDiagramService
         return ModelNotations.ArchiMate;
     }
 
-    private static Guid? ResolveTargetPackageId(Guid? requestedPkgId, AiProjectSnapshot snapshot, string notation)
+    private static Guid? ResolveTargetPackageId(
+        Guid? requestedPkgId,
+        AiProjectSnapshot snapshot,
+        string notation,
+        IReadOnlySet<Guid>? editablePackageIds = null)
     {
-        if (snapshot.ActiveView is not null)
+        bool IsPackageAllowed(Guid pkgId) => editablePackageIds is null || editablePackageIds.Contains(pkgId);
+
+        if (snapshot.ActiveView is not null && IsPackageAllowed(snapshot.ActiveView.PackageId))
         {
             return snapshot.ActiveView.PackageId;
         }
 
-        if (requestedPkgId.HasValue && snapshot.Packages.Any(p => p.Id == requestedPkgId.Value))
+        if (requestedPkgId.HasValue &&
+            snapshot.Packages.Any(p => p.Id == requestedPkgId.Value) &&
+            IsPackageAllowed(requestedPkgId.Value))
         {
             return requestedPkgId.Value;
         }
@@ -851,13 +964,14 @@ public sealed class AiDiagramService
             .Select(r => r.Id)
             .ToHashSet();
 
-        var matchingPkg = snapshot.Packages.FirstOrDefault(p => rootIdsForNotation.Contains(p.ModelRootId));
+        var matchingPkg = snapshot.Packages.FirstOrDefault(p =>
+            rootIdsForNotation.Contains(p.ModelRootId) && IsPackageAllowed(p.Id));
         if (matchingPkg is not null)
         {
             return matchingPkg.Id;
         }
 
-        return snapshot.Packages.FirstOrDefault()?.Id;
+        return snapshot.Packages.FirstOrDefault(p => IsPackageAllowed(p.Id))?.Id;
     }
 
     private static string? GetEffectiveReasoningEffortLabel(string? requestOverride, string providerName)
@@ -1117,7 +1231,8 @@ public sealed class AiDiagramService
         string? requestedViewType,
         string? requestedViewName,
         Guid? targetPackageId,
-        bool reuseOnly)
+        bool reuseOnly,
+        IReadOnlySet<Guid>? editablePackageIds = null)
     {
         var warnings = new List<string>();
         var repairableErrors = new List<string>();
@@ -1138,7 +1253,9 @@ public sealed class AiDiagramService
         var proposedViewDesc = llmDraft.ViewDescription?.Trim() ?? string.Empty;
 
         var elementsById = snapshot.Elements.ToDictionary(e => e.Id);
-        var validPackageIds = snapshot.Packages.Select(p => p.Id).ToHashSet();
+        var validPackageIds = editablePackageIds is null
+            ? snapshot.Packages.Select(p => p.Id).ToHashSet()
+            : new HashSet<Guid>(editablePackageIds);
 
         // Active view lookup (ElementId -> ViewNode.Id)
         var activeViewNodeByElementId = new Dictionary<Guid, Guid>();

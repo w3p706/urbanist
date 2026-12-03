@@ -2328,11 +2328,13 @@ public sealed partial class AiModelChatTools : IChatToolHost
 
         _onDiagramProgress?.Invoke("Erstelle neuen View-Entwurf mit Metamodell-Prüfung …");
 
+        var access = await ResolveAccessService().GetProjectAccessAsync(_userId, _projectId, ct);
         var draft = await _diagramService.GenerateDraftAsync(
             _projectId,
             request,
             ct,
-            onProgress: update => _onDiagramProgress?.Invoke($"View-Entwurf: {update.StatusMessage}"));
+            onProgress: update => _onDiagramProgress?.Invoke($"View-Entwurf: {update.StatusMessage}"),
+            access: access);
 
         GeneratedDiagramDraft = draft;
         GeneratedDiagramPrompt = request.Prompt;
@@ -2408,11 +2410,13 @@ public sealed partial class AiModelChatTools : IChatToolHost
 
         _onDiagramProgress?.Invoke("Erzeuge Erweiterungs-Entwurf für die View …");
 
+        var access = await ResolveAccessService().GetProjectAccessAsync(_userId, _projectId, ct);
         var draft = await _diagramService.GenerateDraftAsync(
             _projectId,
             request,
             ct,
-            onProgress: update => _onDiagramProgress?.Invoke($"View-Erweiterung: {update.StatusMessage}"));
+            onProgress: update => _onDiagramProgress?.Invoke($"View-Erweiterung: {update.StatusMessage}"),
+            access: access);
 
         GeneratedDiagramDraft = draft;
         GeneratedDiagramPrompt = request.Prompt;

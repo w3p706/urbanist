@@ -16,28 +16,34 @@ public sealed class InvitationsController : ControllerBase
 {
     private readonly EaToolDbContext _db;
     private readonly IPasswordHasher<AppUser> _passwordHasher;
-    private readonly JwtTokenService _jwtTokenService;
+    private readonly AuthSessionService _authSessionService;
     private readonly ProjectAccessService _accessService;
     private readonly CollaborationNotifier _notifier;
+    private readonly TimeProvider _timeProvider;
 
     public InvitationsController(
         EaToolDbContext db,
         IPasswordHasher<AppUser> passwordHasher,
-        JwtTokenService jwtTokenService,
+        AuthSessionService authSessionService,
         ProjectAccessService accessService,
-        CollaborationNotifier notifier)
+        CollaborationNotifier notifier,
+        TimeProvider timeProvider)
     {
         _db = db;
         _passwordHasher = passwordHasher;
-        _jwtTokenService = jwtTokenService;
+        _authSessionService = authSessionService;
         _accessService = accessService;
         _notifier = notifier;
+        _timeProvider = timeProvider;
     }
 
-    [HttpGet("inspect")]
+    [HttpPost("inspect")]
     [AllowAnonymous]
-    public async Task<ActionResult<InvitationPreviewDto>> Inspect([FromQuery] string? token, CancellationToken ct)
+    public async Task<ActionResult<InvitationPreviewDto>> Inspect([FromBody] InspectTokenRequest? request, CancellationToken ct)
     {
+        Response.Headers.CacheControl = "no-store";
+
+        var token = request?.Token;
         if (string.IsNullOrWhiteSpace(token))
         {
             return BadRequest(new { message = "Invitation token is required." });
@@ -49,7 +55,7 @@ public sealed class InvitationsController : ControllerBase
             .Include(i => i.Team)
             .SingleOrDefaultAsync(i => i.TokenHash == tokenHash && _db.Tenants.Any(t => t.Id == i.Team!.TenantId && t.IsActive), ct);
 
-        var validationError = ValidateInvitationState(invitation, DateTime.UtcNow);
+        var validationError = ValidateInvitationState(invitation, _timeProvider.GetUtcNow().UtcDateTime);
         if (validationError is not null)
         {
             return validationError;
@@ -75,7 +81,7 @@ public sealed class InvitationsController : ControllerBase
             return BadRequest(new { message = "Invitation token is required." });
         }
 
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var tokenHash = InvitationTokenHelper.ComputeHash(request.Token);
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
@@ -186,8 +192,7 @@ public sealed class InvitationsController : ControllerBase
             .ThenInclude(m => m.Team)
             .SingleAsync(u => u.Id == targetUser.Id, ct);
 
-        var jwt = _jwtTokenService.GenerateToken(reloadedUser);
-        var refreshToken = _jwtTokenService.GenerateRefreshToken(reloadedUser);
+        var (jwt, refreshToken, _) = await _authSessionService.CreateSessionAsync(reloadedUser, ct);
         return Ok(new AuthResponse(jwt, reloadedUser.ToDto(), refreshToken));
     }
 

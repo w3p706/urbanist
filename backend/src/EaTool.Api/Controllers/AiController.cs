@@ -16,6 +16,7 @@ public sealed class AiController : ControllerBase
 {
     private readonly AiDiagramService _aiService;
     private readonly AiDiagramJobManager _jobManager;
+    private readonly AiJobConcurrencyLimiter _concurrencyLimiter;
     private readonly EaToolDbContext _db;
     private readonly ProjectAccessService _accessService;
     private readonly ILogger<AiController> _logger;
@@ -23,12 +24,14 @@ public sealed class AiController : ControllerBase
     public AiController(
         AiDiagramService aiService,
         AiDiagramJobManager jobManager,
+        AiJobConcurrencyLimiter concurrencyLimiter,
         EaToolDbContext db,
         ProjectAccessService accessService,
         ILogger<AiController> logger)
     {
         _aiService = aiService;
         _jobManager = jobManager;
+        _concurrencyLimiter = concurrencyLimiter;
         _db = db;
         _accessService = accessService;
         _logger = logger;
@@ -51,17 +54,37 @@ public sealed class AiController : ControllerBase
 
     [HttpPost("api/projects/{projectId:guid}/ai/generate-diagram/jobs")]
     [RequireProjectAccess(ProjectAccessLevel.Edit)]
-    public ActionResult<AiDiagramJobStatusResponse> StartGenerateDiagramJob(
+    public async Task<ActionResult<AiDiagramJobStatusResponse>> StartGenerateDiagramJob(
         Guid projectId,
-        [FromBody] GenerateAiDiagramRequest request)
+        [FromBody] GenerateAiDiagramRequest request,
+        CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Prompt))
         {
             return BadRequest(new { message = "Bitte eine Textbeschreibung für die View eingeben." });
         }
 
-        var job = _jobManager.StartJob(projectId, CurrentUserId, request);
-        return StatusCode(StatusCodes.Status202Accepted, job);
+        if (CurrentUserId is not { } userId || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult;
+        var tenantId = access?.TenantId ?? Guid.Empty;
+        if (tenantId == Guid.Empty)
+        {
+            tenantId = await _db.Projects.AsNoTracking().Where(p => p.Id == projectId).Select(p => p.TenantId).SingleOrDefaultAsync(ct);
+        }
+
+        try
+        {
+            var job = _jobManager.StartJob(projectId, tenantId, userId, request);
+            return StatusCode(StatusCodes.Status202Accepted, job);
+        }
+        catch (AiConcurrencyLimitExceededException ex)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = ex.Message });
+        }
     }
 
     [HttpGet("api/projects/{projectId:guid}/ai/generate-diagram/jobs/{jobId:guid}")]
@@ -91,17 +114,37 @@ public sealed class AiController : ControllerBase
 
     [HttpPost("api/projects/{projectId:guid}/ai/optimize-layout/jobs")]
     [RequireProjectAccess(ProjectAccessLevel.Edit)]
-    public ActionResult<AiLayoutJobStatusResponse> StartOptimizeLayoutJob(
+    public async Task<ActionResult<AiLayoutJobStatusResponse>> StartOptimizeLayoutJob(
         Guid projectId,
-        [FromBody] OptimizeAiLayoutRequest request)
+        [FromBody] OptimizeAiLayoutRequest request,
+        CancellationToken ct)
     {
         if (request.Nodes is null || request.Nodes.Count == 0)
         {
             return BadRequest(new { message = "Keine Knoten für die Layout-Optimierung übergeben." });
         }
 
-        var job = _jobManager.StartLayoutJob(projectId, CurrentUserId, request);
-        return StatusCode(StatusCodes.Status202Accepted, job);
+        if (CurrentUserId is not { } userId || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult;
+        var tenantId = access?.TenantId ?? Guid.Empty;
+        if (tenantId == Guid.Empty)
+        {
+            tenantId = await _db.Projects.AsNoTracking().Where(p => p.Id == projectId).Select(p => p.TenantId).SingleOrDefaultAsync(ct);
+        }
+
+        try
+        {
+            var job = _jobManager.StartLayoutJob(projectId, tenantId, userId, request);
+            return StatusCode(StatusCodes.Status202Accepted, job);
+        }
+        catch (AiConcurrencyLimitExceededException ex)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = ex.Message });
+        }
     }
 
     [HttpGet("api/projects/{projectId:guid}/ai/optimize-layout/jobs/{jobId:guid}")]
@@ -136,10 +179,27 @@ public sealed class AiController : ControllerBase
         [FromBody] GenerateAiDiagramRequest request,
         CancellationToken ct)
     {
+        if (CurrentUserId is not { } userId || userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
+        var tenantId = access.TenantId;
+        if (tenantId == Guid.Empty)
+        {
+            tenantId = await _db.Projects.AsNoTracking().Where(p => p.Id == projectId).Select(p => p.TenantId).SingleOrDefaultAsync(ct);
+        }
+
         try
         {
-            var draft = await _aiService.GenerateDraftAsync(projectId, request, ct);
+            using var lease = _concurrencyLimiter.Acquire(userId, tenantId);
+            var draft = await _aiService.GenerateDraftAsync(projectId, request, ct, access: access);
             return Ok(draft);
+        }
+        catch (AiConcurrencyLimitExceededException ex)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = ex.Message });
         }
         catch (KeyNotFoundException ex)
         {
@@ -171,50 +231,19 @@ public sealed class AiController : ControllerBase
         CancellationToken ct)
     {
         var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
-        var owners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
-
-        if (string.Equals(request.Mode, "extendView", StringComparison.OrdinalIgnoreCase) && request.TargetViewId.HasValue)
-        {
-            var viewInfo = await _db.DiagramViews
-                .AsNoTracking()
-                .Where(v => v.Id == request.TargetViewId.Value && v.ProjectId == projectId)
-                .Select(v => new { v.PackageId, v.IsLocked })
-                .SingleOrDefaultAsync(ct);
-
-            if (viewInfo is not null)
-            {
-                if (!access.CanEditPackageOwner(owners.GetValueOrDefault(viewInfo.PackageId)))
-                {
-                    return StatusCode(StatusCodes.Status403Forbidden, new
-                    {
-                        message = "Keine Schreibberechtigung für diese Abteilungs-View."
-                    });
-                }
-
-                if (viewInfo.IsLocked)
-                {
-                    return Conflict(new
-                    {
-                        message = "Die View ist schreibgeschützt. Bitte hebe zuerst den Schreibschutz auf."
-                    });
-                }
-            }
-        }
-        else if (request.TargetPackageId.HasValue)
-        {
-            if (!access.CanEditPackageOwner(owners.GetValueOrDefault(request.TargetPackageId.Value)))
-            {
-                return StatusCode(StatusCodes.Status403Forbidden, new
-                {
-                    message = "Keine Schreibberechtigung für das ausgewählte Ziel-Package."
-                });
-            }
-        }
 
         try
         {
             var result = await _aiService.ApplyDraftAsync(projectId, request, ct, access);
             return Ok(result);
+        }
+        catch (AiDraftForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
+        catch (AiDraftConflictException ex)
+        {
+            return Conflict(new { message = ex.Message });
         }
         catch (KeyNotFoundException ex)
         {

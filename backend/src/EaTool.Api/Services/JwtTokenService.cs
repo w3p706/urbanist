@@ -11,7 +11,8 @@ public sealed class JwtTokenService
 {
     private const string RefreshTokenUse = "refresh";
     private const string TokenUseClaim = "token_use";
-    private const string PasswordFingerprintClaim = "pwd_fp";
+    public const string SessionIdClaim = "sid";
+    public const string PasswordFingerprintClaim = "pwd_fp";
 
     private readonly IConfiguration _configuration;
     private readonly TimeProvider _timeProvider;
@@ -22,17 +23,26 @@ public sealed class JwtTokenService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public string GenerateToken(AppUser user)
+    public string GenerateToken(AppUser user, Guid sessionId) =>
+        GenerateToken(user, sessionId, out _);
+
+    public string GenerateToken(AppUser user, Guid sessionId, out DateTime expiresAtUtc)
+    {
+        var expirationMinutes = int.TryParse(_configuration["Jwt:ExpirationMinutes"], out var mins) && mins > 0 ? mins : 60;
+        return GenerateTokenWithLifetime(user, sessionId, TimeSpan.FromMinutes(expirationMinutes), out expiresAtUtc);
+    }
+
+    public string GenerateTokenWithLifetime(AppUser user, Guid sessionId, TimeSpan lifetime, out DateTime expiresAtUtc)
     {
         var secret = _configuration["Jwt:Secret"]
             ?? throw new InvalidOperationException("Jwt:Secret configuration is missing.");
         var issuer = _configuration["Jwt:Issuer"] ?? "EaTool.Api";
         var audience = _configuration["Jwt:Audience"] ?? "EaTool.Client";
-        var expirationMinutes = int.TryParse(_configuration["Jwt:ExpirationMinutes"], out var mins) && mins > 0 ? mins : 720;
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
+        expiresAtUtc = now.Add(lifetime);
 
         var claims = new[]
         {
@@ -43,6 +53,8 @@ public sealed class JwtTokenService
             new Claim(ClaimTypes.Name, user.DisplayName),
             new Claim("displayName", user.DisplayName),
             new Claim("isSuperAdmin", user.IsSuperAdmin ? "true" : "false"),
+            new Claim(SessionIdClaim, sessionId.ToString("D")),
+            new Claim(PasswordFingerprintClaim, ComputePasswordFingerprint(user.PasswordHash)),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("D"))
         };
 
@@ -51,13 +63,13 @@ public sealed class JwtTokenService
             audience: audience,
             claims: claims,
             notBefore: now,
-            expires: now.AddMinutes(expirationMinutes),
+            expires: expiresAtUtc,
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public string GenerateRefreshToken(AppUser user)
+    public string GenerateRefreshToken(AppUser user, Guid sessionId, out DateTime expiresAtUtc)
     {
         var secret = _configuration["Jwt:Secret"]
             ?? throw new InvalidOperationException("Jwt:Secret configuration is missing.");
@@ -70,11 +82,13 @@ public sealed class JwtTokenService
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
+        expiresAtUtc = now.AddMinutes(refreshExpirationMinutes);
 
         var claims = new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString("D")),
             new Claim(TokenUseClaim, RefreshTokenUse),
+            new Claim(SessionIdClaim, sessionId.ToString("D")),
             new Claim(PasswordFingerprintClaim, ComputePasswordFingerprint(user.PasswordHash)),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("D"))
         };
@@ -84,15 +98,20 @@ public sealed class JwtTokenService
             audience: audience,
             claims: claims,
             notBefore: now,
-            expires: now.AddMinutes(refreshExpirationMinutes),
+            expires: expiresAtUtc,
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    public bool TryValidateRefreshToken(string? refreshToken, out Guid userId, out string passwordFingerprint)
+    public bool TryValidateRefreshToken(
+        string? refreshToken,
+        out Guid userId,
+        out Guid sessionId,
+        out string passwordFingerprint)
     {
         userId = Guid.Empty;
+        sessionId = Guid.Empty;
         passwordFingerprint = string.Empty;
 
         if (string.IsNullOrWhiteSpace(refreshToken))
@@ -149,11 +168,15 @@ public sealed class JwtTokenService
 
             var sub = principal.FindFirstValue(JwtRegisteredClaimNames.Sub)
                 ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            var sid = principal.FindFirstValue(SessionIdClaim);
             var fp = principal.FindFirstValue(PasswordFingerprintClaim);
 
-            if (!Guid.TryParse(sub, out userId) || string.IsNullOrWhiteSpace(fp))
+            if (!Guid.TryParse(sub, out userId) || userId == Guid.Empty ||
+                !Guid.TryParse(sid, out sessionId) || sessionId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(fp))
             {
                 userId = Guid.Empty;
+                sessionId = Guid.Empty;
                 return false;
             }
 
@@ -162,6 +185,9 @@ public sealed class JwtTokenService
         }
         catch
         {
+            userId = Guid.Empty;
+            sessionId = Guid.Empty;
+            passwordFingerprint = string.Empty;
             return false;
         }
     }

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 previous=20261129171637_AddApplicationLifecycleAndSuccession
 migration=20261129185231_ScopeCommentDeliveries
-container=$(docker run --rm --network none -d -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-alpine)
+container=$(docker run --rm --network none -d -e POSTGRES_HOST_AUTH_METHOD=trust postgres:19-alpine)
 trap 'docker stop "$container" >/dev/null' EXIT
 for attempt in {1..60}; do
   if docker exec "$container" pg_isready -h localhost -U postgres >/dev/null; then break; fi

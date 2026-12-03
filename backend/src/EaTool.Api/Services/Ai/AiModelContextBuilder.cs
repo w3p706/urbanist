@@ -109,7 +109,8 @@ public sealed class AiModelContextBuilder
         string? requestedViewType,
         string? requestedViewName,
         Guid? targetPackageId,
-        string mode)
+        string mode,
+        IReadOnlySet<Guid>? editablePackageIds = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Workspace: {snapshot.ProjectName}");
@@ -132,10 +133,13 @@ public sealed class AiModelContextBuilder
         sb.AppendLine();
 
         // Packages catalog
-        if (snapshot.Packages.Count > 0)
+        var promptPackages = editablePackageIds is null
+            ? snapshot.Packages
+            : snapshot.Packages.Where(p => editablePackageIds.Contains(p.Id)).ToList();
+        if (promptPackages.Count > 0)
         {
             sb.AppendLine("### PACKAGES (packageId | pfad):");
-            foreach (var pkg in snapshot.Packages.Take(100))
+            foreach (var pkg in promptPackages.Take(100))
             {
                 var path = snapshot.PackagePaths.TryGetValue(pkg.Id, out var p) ? p : pkg.Name;
                 sb.AppendLine($"- {pkg.Id:D} | {path}");

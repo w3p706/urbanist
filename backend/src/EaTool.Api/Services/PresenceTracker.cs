@@ -10,32 +10,54 @@ public sealed class PresenceTracker
     private sealed class ConnectionPresence
     {
         public Guid UserId { get; init; }
+        public Guid SessionId { get; init; }
         public string DisplayName { get; init; } = string.Empty;
         public string Email { get; init; } = string.Empty;
+        public Action? Abort { get; init; }
         public Dictionary<Guid, Guid?> ProjectViews { get; } = new();
     }
 
-    public IReadOnlyList<PresenceUserDto> JoinProject(string connectionId, Guid userId, string displayName, string email, Guid projectId)
+    public void RegisterConnection(
+        string connectionId,
+        Guid userId,
+        Guid sessionId,
+        string displayName,
+        string email,
+        Action? abort = null)
+    {
+        lock (_lock)
+        {
+            _connections[connectionId] = new ConnectionPresence
+            {
+                UserId = userId,
+                SessionId = sessionId,
+                DisplayName = displayName,
+                Email = email,
+                Abort = abort
+            };
+        }
+    }
+
+    public IReadOnlyList<PresenceUserDto>? TryJoinProject(string connectionId, Guid projectId)
     {
         lock (_lock)
         {
             if (!_connections.TryGetValue(connectionId, out var conn))
             {
-                conn = new ConnectionPresence
-                {
-                    UserId = userId,
-                    DisplayName = displayName,
-                    Email = email
-                };
-                _connections[connectionId] = conn;
+                return null;
             }
 
-            if (!conn.ProjectViews.ContainsKey(projectId))
-            {
-                conn.ProjectViews[projectId] = null;
-            }
-
+            conn.ProjectViews.TryAdd(projectId, null);
             return GetUsersForProjectUnlocked(projectId);
+        }
+    }
+
+    public bool IsConnectionInProject(string connectionId, Guid projectId)
+    {
+        lock (_lock)
+        {
+            return _connections.TryGetValue(connectionId, out var conn) &&
+                   conn.ProjectViews.ContainsKey(projectId);
         }
     }
 
@@ -46,29 +68,19 @@ public sealed class PresenceTracker
             if (_connections.TryGetValue(connectionId, out var conn))
             {
                 conn.ProjectViews.Remove(projectId);
-                if (conn.ProjectViews.Count == 0)
-                {
-                    _connections.Remove(connectionId);
-                }
             }
 
             return GetUsersForProjectUnlocked(projectId);
         }
     }
 
-    public IReadOnlyList<PresenceUserDto> SetActiveView(string connectionId, Guid userId, string displayName, string email, Guid projectId, Guid? viewId)
+    public IReadOnlyList<PresenceUserDto>? TrySetActiveView(string connectionId, Guid projectId, Guid? viewId)
     {
         lock (_lock)
         {
             if (!_connections.TryGetValue(connectionId, out var conn))
             {
-                conn = new ConnectionPresence
-                {
-                    UserId = userId,
-                    DisplayName = displayName,
-                    Email = email
-                };
-                _connections[connectionId] = conn;
+                return null;
             }
 
             conn.ProjectViews[projectId] = viewId;
@@ -135,12 +147,86 @@ public sealed class PresenceTracker
         }
     }
 
+    public sealed record RevokedSessionResult(
+        IReadOnlyList<string> ConnectionIds,
+        IReadOnlyList<Action> AbortActions,
+        IReadOnlyList<RevokedConnectionInfo> ProjectRevocations);
+
+    public RevokedSessionResult RemoveSession(Guid userId, Guid sessionId)
+    {
+        lock (_lock)
+        {
+            var matchingIds = _connections
+                .Where(kvp => kvp.Value.UserId == userId && kvp.Value.SessionId == sessionId)
+                .Select(kvp => kvp.Key)
+                .ToList();
+
+            return RemoveConnectionsUnlocked(matchingIds);
+        }
+    }
+
+    public RevokedSessionResult RemoveAllUserConnections(Guid userId)
+    {
+        lock (_lock)
+        {
+            var matchingIds = _connections
+                .Where(kvp => kvp.Value.UserId == userId)
+                .Select(kvp => kvp.Key)
+                .ToList();
+
+            return RemoveConnectionsUnlocked(matchingIds);
+        }
+    }
+
+    private RevokedSessionResult RemoveConnectionsUnlocked(IReadOnlyList<string> connectionIds)
+    {
+        if (connectionIds.Count == 0)
+        {
+            return new RevokedSessionResult(
+                Array.Empty<string>(),
+                Array.Empty<Action>(),
+                Array.Empty<RevokedConnectionInfo>());
+        }
+
+        var abortActions = new List<Action>(connectionIds.Count);
+        var revoked = new List<(string ConnectionId, Guid ProjectId)>();
+        foreach (var connectionId in connectionIds)
+        {
+            if (_connections.Remove(connectionId, out var conn))
+            {
+                if (conn.Abort is not null)
+                {
+                    abortActions.Add(conn.Abort);
+                }
+
+                foreach (var projectId in conn.ProjectViews.Keys)
+                {
+                    revoked.Add((connectionId, projectId));
+                }
+            }
+        }
+
+        var presenceByProject = new Dictionary<Guid, IReadOnlyList<PresenceUserDto>>();
+        var results = new List<RevokedConnectionInfo>(revoked.Count);
+        foreach (var (connectionId, projectId) in revoked)
+        {
+            if (!presenceByProject.TryGetValue(projectId, out var presence))
+            {
+                presence = GetUsersForProjectUnlocked(projectId);
+                presenceByProject[projectId] = presence;
+            }
+
+            results.Add(new RevokedConnectionInfo(connectionId, projectId, presence));
+        }
+
+        return new RevokedSessionResult(connectionIds, abortActions, results);
+    }
+
     public IReadOnlyList<RevokedConnectionInfo> RemoveUserFromProjects(Guid userId, IReadOnlySet<Guid>? projectIds = null)
     {
         lock (_lock)
         {
             var revoked = new List<(string ConnectionId, Guid ProjectId)>();
-            var emptyConnections = new List<string>();
 
             foreach (var (connectionId, conn) in _connections)
             {
@@ -158,16 +244,6 @@ public sealed class PresenceTracker
                     conn.ProjectViews.Remove(pid);
                     revoked.Add((connectionId, pid));
                 }
-
-                if (conn.ProjectViews.Count == 0)
-                {
-                    emptyConnections.Add(connectionId);
-                }
-            }
-
-            foreach (var connectionId in emptyConnections)
-            {
-                _connections.Remove(connectionId);
             }
 
             var presenceByProject = new Dictionary<Guid, IReadOnlyList<PresenceUserDto>>();

@@ -762,9 +762,10 @@ public sealed class McpToolCatalogService
 
         var baseUrl = PublicBaseUrl;
         var studioUrl = $"{baseUrl}/v/{Uri.EscapeDataString(matchedView.ShortCode.Trim().ToLowerInvariant())}";
-        var exportUrl = $"{baseUrl}/export/view/{Uri.EscapeDataString(grant.Token)}";
-        var pngExportUrl = $"{exportUrl}?autoExport=png";
-        var pdfExportUrl = $"{exportUrl}?autoExport=pdf";
+        var encodedToken = Uri.EscapeDataString(grant.Token);
+        var exportUrl = $"{baseUrl}/export/view#token={encodedToken}";
+        var pngExportUrl = $"{baseUrl}/export/view?autoExport=png#token={encodedToken}";
+        var pdfExportUrl = $"{baseUrl}/export/view?autoExport=pdf#token={encodedToken}";
 
         var format = (GetStringArg(arguments, "format") ?? "view").Trim().ToLowerInvariant();
         var selectedUrl = format switch

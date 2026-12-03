@@ -423,6 +423,18 @@ export const api = {
     })
   },
 
+  async logout(accessToken?: string | null, refreshToken?: string | null): Promise<void> {
+    const headers = new Headers({ 'Content-Type': 'application/json' })
+    if (accessToken) {
+      headers.set('Authorization', `Bearer ${accessToken}`)
+    }
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ refreshToken: refreshToken || null }),
+    })
+  },
+
   refreshSessionIfNeeded,
 
   getMe(): Promise<UserDto> {
@@ -436,6 +448,12 @@ export const api = {
     })
   },
 
+  createHubTicket(): Promise<{ ticket: string; expiresAtUtc: string }> {
+    return request<{ ticket: string; expiresAtUtc: string }>('/auth/hub-ticket', {
+      method: 'POST',
+    })
+  },
+
   forgotPassword(email: string): Promise<{ message: string }> {
     return request<{ message: string }>('/auth/forgot-password', {
       method: 'POST',
@@ -444,9 +462,10 @@ export const api = {
   },
 
   inspectResetPasswordToken(token: string): Promise<ResetPasswordPreviewDto> {
-    return request<ResetPasswordPreviewDto>(
-      `/auth/reset-password/inspect?token=${encodeURIComponent(token)}`,
-    )
+    return request<ResetPasswordPreviewDto>('/auth/reset-password/inspect', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    })
   },
 
   resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
@@ -458,7 +477,10 @@ export const api = {
 
   // Invitations (public accept flow)
   inspectInvitation(token: string): Promise<InvitationPreviewDto> {
-    return request<InvitationPreviewDto>(`/invitations/inspect?token=${encodeURIComponent(token)}`)
+    return request<InvitationPreviewDto>('/invitations/inspect', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    })
   },
 
   acceptInvitation(payload: {
@@ -1412,9 +1434,13 @@ export const api = {
 
   // Ephemeral Passwordless Read-Only View Export Snapshot
   async getMcpViewExportSnapshot(exportToken: string): Promise<McpViewExportSnapshotDto> {
-    const response = await fetch(`/api/mcp/view-exports/${encodeURIComponent(exportToken)}`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
+    const response = await fetch('/api/mcp/view-exports/snapshot', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ token: exportToken }),
     })
     const text = await response.text()
     let parsed: unknown = null

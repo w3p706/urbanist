@@ -193,4 +193,17 @@ describe('JWT expiry helpers and silent session refresh', () => {
       cleanup()
     }
   })
+
+  it('calls POST /api/auth/logout directly with Bearer and refreshToken without triggering refresh', async () => {
+    mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await api.logout('access-token-abc', 'refresh-token-xyz')
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/auth/logout')
+    expect(init.method).toBe('POST')
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer access-token-abc')
+    expect(JSON.parse(String(init.body))).toEqual({ refreshToken: 'refresh-token-xyz' })
+  })
 })

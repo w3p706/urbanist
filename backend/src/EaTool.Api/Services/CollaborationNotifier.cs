@@ -33,10 +33,56 @@ public sealed class CollaborationNotifier
     public Task InboxInvalidatedAsync(Guid userId, CancellationToken ct = default) =>
         _hubContext.Clients.Group(UserGroup(userId)).SendAsync("InboxInvalidated", ct);
 
+    public async Task RevokeSessionAccessAsync(Guid userId, Guid sessionId, CancellationToken ct = default)
+    {
+        var result = _presence.RemoveSession(userId, sessionId);
+        await EvictConnectionsAsync(userId, result, ct);
+    }
+
     public async Task RevokeUserAccessAsync(Guid userId, IReadOnlySet<Guid>? projectIds = null, CancellationToken ct = default)
     {
+        if (projectIds is null)
+        {
+            var result = _presence.RemoveAllUserConnections(userId);
+            await EvictConnectionsAsync(userId, result, ct);
+            return;
+        }
+
         await InboxInvalidatedAsync(userId, ct);
         var revoked = _presence.RemoveUserFromProjects(userId, projectIds);
+        await EvictProjectConnectionsAsync(revoked, ct);
+    }
+
+    private async Task EvictConnectionsAsync(
+        Guid userId,
+        PresenceTracker.RevokedSessionResult result,
+        CancellationToken ct)
+    {
+        var userGroup = UserGroup(userId);
+        foreach (var connectionId in result.ConnectionIds)
+        {
+            await _hubContext.Groups.RemoveFromGroupAsync(connectionId, userGroup, ct);
+        }
+
+        await EvictProjectConnectionsAsync(result.ProjectRevocations, ct);
+
+        foreach (var abort in result.AbortActions)
+        {
+            try
+            {
+                abort();
+            }
+            catch
+            {
+                // Connection may already be closed or disposed.
+            }
+        }
+    }
+
+    private async Task EvictProjectConnectionsAsync(
+        IReadOnlyList<PresenceTracker.RevokedConnectionInfo> revoked,
+        CancellationToken ct)
+    {
         if (revoked.Count == 0)
         {
             return;

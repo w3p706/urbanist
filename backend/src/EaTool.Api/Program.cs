@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -14,7 +15,9 @@ using EaTool.Api.Services.Governance;
 using EaTool.Api.Services.Inbox;
 using EaTool.Api.Services.Mcp;
 using EaTool.Api.Services.Portfolio;
+using EaTool.Api.Services.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -27,9 +30,11 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<EaToolDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddSingleton<SignalRTicketManager>();
+builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<ProjectAccessService>();
 builder.Services.AddScoped<WorkspaceCatalogService>();
 builder.Services.AddScoped<ProjectCreationService>();
@@ -49,6 +54,24 @@ builder.Services.AddScoped<TenantDashboardService>();
 builder.Services.AddHostedService<InboxCleanupWorker>();
 builder.Services.AddHttpClient();
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
+builder.Services.Configure<AuthRateLimitOptions>(builder.Configuration.GetSection(AuthRateLimitOptions.SectionName));
+builder.Services.AddSingleton<AuthRateLimiter>();
+builder.Services.AddSingleton<AiJobConcurrencyLimiter>();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownProxies.Clear();
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Add(IPAddress.Loopback);
+    options.KnownProxies.Add(IPAddress.IPv6Loopback);
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("127.0.0.0/8"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/8"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("192.168.0.0/16"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("::1/128"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("fc00::/7"));
+});
 builder.Services.AddSingleton<AiSecretProtector>();
 builder.Services.AddSingleton<IAiModelCatalogService, AiModelCatalogService>();
 builder.Services.AddSingleton<IAiChatClientProvider, AiChatClientProvider>();
@@ -96,33 +119,7 @@ else
 
 builder.Services.AddHostedService<EmailOutboxWorker>();
 
-const string DevJwtSecretFallback = "collaborative-ea-tool-super-secret-jwt-signing-key-2026-min-32-bytes!";
-const string DockerDevJwtSecretFallback = "collaborative-ea-tool-docker-jwt-signing-secret-2026-min-32-chars!";
-
-var jwtSecret = builder.Configuration["Jwt:Secret"] ?? DevJwtSecretFallback;
-if (builder.Environment.IsProduction())
-{
-    var isInsecureJwtSecret = string.IsNullOrWhiteSpace(jwtSecret)
-        || Encoding.UTF8.GetByteCount(jwtSecret) < 32
-        || string.Equals(jwtSecret, DevJwtSecretFallback, StringComparison.Ordinal)
-        || string.Equals(jwtSecret, DockerDevJwtSecretFallback, StringComparison.Ordinal)
-        || jwtSecret.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase);
-
-    if (isInsecureJwtSecret)
-    {
-        throw new InvalidOperationException(
-            "In Production, Jwt:Secret (env: Jwt__Secret / JWT_SECRET) must be explicitly configured to a strong random value of at least 32 bytes and must not use a development or placeholder default.");
-    }
-
-    var configuredAdminPassword = builder.Configuration["Admin:Password"];
-    if (!string.IsNullOrWhiteSpace(configuredAdminPassword)
-        && (string.Equals(configuredAdminPassword, "Admin1234!", StringComparison.Ordinal)
-            || configuredAdminPassword.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase)))
-    {
-        throw new InvalidOperationException(
-            "In Production, Admin:Password (env: Admin__Password / ADMIN_PASSWORD) must not use the default development password or a placeholder value.");
-    }
-}
+var jwtSecret = StartupSecretsValidator.ValidateAndResolveJwtSecret(builder.Configuration, builder.Environment);
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "EaTool.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "EaTool.Client";
@@ -147,36 +144,58 @@ builder.Services
         {
             OnMessageReceived = context =>
             {
-                var accessToken = context.Request.Query["access_token"];
                 var path = context.HttpContext.Request.Path;
-                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/collaboration"))
+                if (path.StartsWithSegments("/hubs/collaboration"))
                 {
-                    context.Token = accessToken;
+                    var tickets = context.HttpContext.RequestServices.GetRequiredService<SignalRTicketManager>();
+                    var queryToken = context.Request.Query["access_token"].ToString();
+                    if (!string.IsNullOrEmpty(queryToken))
+                    {
+                        if (tickets.TryConsumeQueryTicket(queryToken, out var resolvedQueryJwt) && !string.IsNullOrEmpty(resolvedQueryJwt))
+                        {
+                            context.Token = resolvedQueryJwt;
+                        }
+                        else
+                        {
+                            context.Fail("Invalid or expired SignalR hub ticket.");
+                        }
+
+                        return Task.CompletedTask;
+                    }
+
+                    var authHeader = context.Request.Headers.Authorization.ToString();
+                    if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var bearerValue = authHeader["Bearer ".Length..].Trim();
+                        if (bearerValue.StartsWith(SignalRTicketManager.TicketPrefix, StringComparison.Ordinal))
+                        {
+                            if (tickets.TryResolveHeaderTicket(bearerValue, out var resolvedHeaderJwt) && !string.IsNullOrEmpty(resolvedHeaderJwt))
+                            {
+                                context.Token = resolvedHeaderJwt;
+                            }
+                            else
+                            {
+                                context.Fail("Invalid or expired SignalR hub ticket.");
+                            }
+                        }
+                    }
                 }
 
                 return Task.CompletedTask;
             },
             OnTokenValidated = async context =>
             {
-                var userIdStr = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
-                    ?? context.Principal?.FindFirstValue("sub");
-
-                if (!Guid.TryParse(userIdStr, out var userId))
-                {
-                    context.Fail("Invalid user identifier claim.");
-                    return;
-                }
-
                 var db = context.HttpContext.RequestServices.GetRequiredService<EaToolDbContext>();
-                var userState = await db.Users
-                    .AsNoTracking()
-                    .Where(u => u.Id == userId)
-                    .Select(u => new { u.IsActive, u.IsSuperAdmin })
-                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                var timeProvider = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>();
+                var sessionCheck = await AuthSessionService.ValidateActivePrincipalSessionAsync(
+                    db,
+                    timeProvider,
+                    context.Principal,
+                    context.HttpContext.RequestAborted);
 
-                if (userState is null || !userState.IsActive)
+                if (!sessionCheck.IsValid)
                 {
-                    context.Fail("User account is inactive or no longer exists.");
+                    context.Fail("Session or user credentials are no longer valid.");
                     return;
                 }
 
@@ -188,7 +207,7 @@ builder.Services
                         identity.RemoveClaim(claim);
                     }
 
-                    identity.AddClaim(new Claim("isSuperAdmin", userState.IsSuperAdmin ? "true" : "false"));
+                    identity.AddClaim(new Claim("isSuperAdmin", sessionCheck.IsSuperAdmin ? "true" : "false"));
                 }
             }
         };
@@ -286,6 +305,7 @@ var app = builder.Build();
 
 await DatabaseInitializer.InitializeAsync(app);
 
+app.UseForwardedHeaders();
 app.UseCors("FrontendPolicy");
 app.UseAuthentication();
 app.UseAuthorization();

@@ -25,6 +25,9 @@ public sealed record AuthResponse(
 public sealed record RefreshTokenRequest(
     string RefreshToken);
 
+public sealed record LogoutRequest(
+    string? RefreshToken = null);
+
 public sealed record LoginRequest(
     string Email,
     string Password);
@@ -53,3 +56,10 @@ public sealed record ResetPasswordPreviewDto(
 public sealed record ResetPasswordRequest(
     string Token,
     string NewPassword);
+
+public sealed record HubTicketResponse(
+    string Ticket,
+    DateTime ExpiresAtUtc);
+
+public sealed record InspectTokenRequest(
+    string Token);

@@ -1935,6 +1935,42 @@ namespace EaTool.Api.Migrations
                     b.ToTable("UserInvitations");
                 });
 
+            modelBuilder.Entity("EaTool.Api.Domain.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastRefreshedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RefreshTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RefreshTokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserSessions");
+                });
+
             modelBuilder.Entity("EaTool.Api.Domain.ViewEdge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2824,6 +2860,17 @@ namespace EaTool.Api.Migrations
                     b.Navigation("InvitedByUser");
 
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("EaTool.Api.Domain.UserSession", b =>
+                {
+                    b.HasOne("EaTool.Api.Domain.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("EaTool.Api.Domain.ViewEdge", b =>

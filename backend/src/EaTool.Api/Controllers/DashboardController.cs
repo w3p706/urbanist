@@ -20,18 +20,21 @@ public sealed class DashboardController : ControllerBase
 {
     private readonly TenantDashboardService _dashboard;
     private readonly TenantDashboardBriefingService _briefing;
+    private readonly AiJobConcurrencyLimiter _concurrencyLimiter;
     private readonly ILogger<DashboardController> _logger;
     private readonly EaToolDbContext _db;
 
     public DashboardController(
         TenantDashboardService dashboard,
         TenantDashboardBriefingService briefing,
+        AiJobConcurrencyLimiter concurrencyLimiter,
         EaToolDbContext db,
         ILogger<DashboardController> logger)
     {
         _db = db;
         _dashboard = dashboard;
         _briefing = briefing;
+        _concurrencyLimiter = concurrencyLimiter;
         _logger = logger;
     }
 
@@ -80,10 +83,16 @@ public sealed class DashboardController : ControllerBase
 
         try
         {
+            var tenantId = _db.ActiveTenantId ?? Guid.Empty;
+            using var lease = _concurrencyLimiter.Acquire(userId, tenantId);
             var effectiveAudience = string.IsNullOrWhiteSpace(audience)
                 ? await _db.Users.Where(u => u.Id == userId).Select(u => u.AiAudience).SingleOrDefaultAsync(ct)
                 : audience.Trim();
             return Ok(await _briefing.GenerateAsync(result.Value!, effectiveAudience, ct));
+        }
+        catch (AiConcurrencyLimitExceededException ex)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = ex.Message });
         }
         catch (AiNotConfiguredException ex)
         {

@@ -252,10 +252,14 @@ public sealed class MultiTenancyAndRbacTests
         var rawToken = ExtractTokenFromText(mailFile.Record.TextBody);
         Assert.False(string.IsNullOrWhiteSpace(rawToken));
 
-        // 2. Inspect invitation publicly
+        // 2. Inspect invitation publicly via POST body (GET query route is disabled to avoid URL token leaks)
         var anon = factory.CreateClient();
-        var preview = (await anon.GetFromJsonAsync<InvitationPreviewDto>(
-            $"/api/invitations/inspect?token={Uri.EscapeDataString(rawToken)}", JsonOptions))!;
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,
+            (await anon.GetAsync($"/api/invitations/inspect?token={Uri.EscapeDataString(rawToken)}")).StatusCode);
+
+        var inspectResp = await anon.PostAsJsonAsync("/api/invitations/inspect", new InspectTokenRequest(rawToken));
+        Assert.Equal(HttpStatusCode.OK, inspectResp.StatusCode);
+        var preview = (await inspectResp.Content.ReadFromJsonAsync<InvitationPreviewDto>(JsonOptions))!;
         Assert.Equal("clara@example.com", preview.Email);
         Assert.Equal(teamAlpha.Name, preview.TeamName);
         Assert.Equal(TeamRoles.Editor, preview.Role);
@@ -272,7 +276,7 @@ public sealed class MultiTenancyAndRbacTests
         Assert.Equal(TeamRoles.Editor, claraAuth.User.Memberships[0].Role);
 
         // 4. Reusing an already accepted token returns 410 Gone
-        var reuseResp = await anon.GetAsync($"/api/invitations/inspect?token={Uri.EscapeDataString(rawToken)}");
+        var reuseResp = await anon.PostAsJsonAsync("/api/invitations/inspect", new InspectTokenRequest(rawToken));
         Assert.Equal(HttpStatusCode.Gone, reuseResp.StatusCode);
 
         // 5. Invite existing user Clara into Team Beta as Viewer
@@ -283,8 +287,9 @@ public sealed class MultiTenancyAndRbacTests
         var mailFile2 = await WaitForMailFileAsync(factory.MailDropDirectory, "clara@example.com", teamBeta.Name);
         var rawToken2 = ExtractTokenFromText(mailFile2.Record.TextBody);
 
-        var preview2 = (await anon.GetFromJsonAsync<InvitationPreviewDto>(
-            $"/api/invitations/inspect?token={Uri.EscapeDataString(rawToken2)}", JsonOptions))!;
+        var preview2Resp = await anon.PostAsJsonAsync("/api/invitations/inspect", new InspectTokenRequest(rawToken2));
+        Assert.Equal(HttpStatusCode.OK, preview2Resp.StatusCode);
+        var preview2 = (await preview2Resp.Content.ReadFromJsonAsync<InvitationPreviewDto>(JsonOptions))!;
         Assert.True(preview2.UserAlreadyExists);
 
         // Wrong password for existing account must fail with 401
@@ -308,7 +313,7 @@ public sealed class MultiTenancyAndRbacTests
         var rawToken3 = ExtractTokenFromText(mailFile3.Record.TextBody);
 
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/admin/invitations/{inv3.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Gone, (await anon.GetAsync($"/api/invitations/inspect?token={Uri.EscapeDataString(rawToken3)}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await anon.PostAsJsonAsync("/api/invitations/inspect", new InspectTokenRequest(rawToken3))).StatusCode);
     }
 
     [Fact]
@@ -362,6 +367,366 @@ public sealed class MultiTenancyAndRbacTests
         // Viewer in Team A can join and set active view
         await connViewerA.InvokeAsync("JoinProject", projA.Id.ToString("D"));
         await connViewerA.InvokeAsync("SetActiveView", projA.Id.ToString("D"), null);
+    }
+
+    [Fact]
+    public async Task DeactivatedUser_OpenSignalRConnectionsAreTerminated_AndCannotRejoinWorkspaceOrCommentGroups()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var (admin, _) = await LoginAsync(factory, "admin@example.com", "Admin1234!");
+
+        var team = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("Deactivate SignalR Team"))).Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+
+        var ownerResp = await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("sr.owner@example.com", "SR Owner", "Password123!", false, team.Id, TeamRoles.Editor));
+        ownerResp.EnsureSuccessStatusCode();
+        var targetResp = await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("sr.target@example.com", "SR Target", "Password123!", false, team.Id, TeamRoles.Editor));
+        targetResp.EnsureSuccessStatusCode();
+        var targetUser = (await targetResp.Content.ReadFromJsonAsync<AdminUserDto>(JsonOptions))!;
+
+        var outOfBandResp = await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("sr.oob@example.com", "SR OutOfBand", "Password123!", false, team.Id, TeamRoles.Editor));
+        outOfBandResp.EnsureSuccessStatusCode();
+        var outOfBandUser = (await outOfBandResp.Content.ReadFromJsonAsync<AdminUserDto>(JsonOptions))!;
+
+        var (ownerClient, ownerAuth) = await LoginAsync(factory, "sr.owner@example.com", "Password123!");
+        var (_, targetAuth) = await LoginAsync(factory, "sr.target@example.com", "Password123!");
+        var (_, outOfBandAuth) = await LoginAsync(factory, "sr.oob@example.com", "Password123!");
+
+        var project = (await (await ownerClient.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("Deactivate SignalR Projekt", null, team.Id))).Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+        var root = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/model-roots",
+            new CreateModelRootRequest("ArchiMate", ModelNotations.ArchiMate))).Content.ReadFromJsonAsync<ModelRootDto>(JsonOptions))!;
+        var pkg = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/packages",
+            new CreatePackageRequest(root.Id, null, "Core"))).Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+        var view = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/views",
+            new CreateViewRequest(pkg.Id, "Main View", ViewTypes.ArchiMateApplication))).Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+        var element = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/elements",
+            new CreateElementRequest(pkg.Id, ElementTypes.ArchiMateApplicationComponent, "Core App"))).Content.ReadFromJsonAsync<ModelElementDto>(JsonOptions))!;
+
+        var hubUri = new Uri(factory.Server.BaseAddress, "/hubs/collaboration");
+        var serverHandler = factory.Server.CreateHandler();
+
+        HubConnection BuildHub(string token) =>
+            new HubConnectionBuilder()
+                .WithUrl(hubUri, options =>
+                {
+                    options.HttpMessageHandlerFactory = _ => serverHandler;
+                    options.AccessTokenProvider = () => Task.FromResult<string?>(token);
+                    options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
+                    options.WebSocketFactory = async (context, ct) =>
+                    {
+                        var wsClient = factory.Server.CreateWebSocketClient();
+                        wsClient.ConfigureRequest = req =>
+                        {
+                            req.Headers.Authorization = $"Bearer {token}";
+                        };
+                        return await wsClient.ConnectAsync(context.Uri, ct);
+                    };
+                })
+                .Build();
+
+        await using var ownerHub = BuildHub(ownerAuth.Token);
+        await using var joinedTargetHub = BuildHub(targetAuth.Token);
+        await using var idleTargetHub = BuildHub(targetAuth.Token);
+        await using var oobHub = BuildHub(outOfBandAuth.Token);
+
+        var timeout = TimeSpan.FromSeconds(5);
+        var joinedClosedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var idleClosedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var targetEventsAfterDeactivate = System.Threading.Channels.Channel.CreateUnbounded<string>();
+        var ownerPresence = System.Threading.Channels.Channel.CreateUnbounded<IReadOnlyList<PresenceUserDto>>();
+
+        joinedTargetHub.Closed += _ =>
+        {
+            joinedClosedTcs.TrySetResult();
+            return Task.CompletedTask;
+        };
+        idleTargetHub.Closed += _ =>
+        {
+            idleClosedTcs.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        var targetElementBeforeTcs = new TaskCompletionSource<ModelElementDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var targetCommentBeforeTcs = new TaskCompletionSource<CommentDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var trackTargetAfter = false;
+
+        joinedTargetHub.On<ModelElementDto>("ElementUpdated", el =>
+        {
+            if (Volatile.Read(ref trackTargetAfter))
+            {
+                targetEventsAfterDeactivate.Writer.TryWrite($"ElementUpdated:{el.Title}");
+            }
+            else
+            {
+                targetElementBeforeTcs.TrySetResult(el);
+            }
+        });
+        joinedTargetHub.On<CommentDto>("CommentCreated", c =>
+        {
+            if (Volatile.Read(ref trackTargetAfter))
+            {
+                targetEventsAfterDeactivate.Writer.TryWrite($"CommentCreated:{c.Body}");
+            }
+            else
+            {
+                targetCommentBeforeTcs.TrySetResult(c);
+            }
+        });
+        ownerHub.On<IReadOnlyList<PresenceUserDto>>("PresenceUpdated", users => ownerPresence.Writer.TryWrite(users));
+
+        await ownerHub.StartAsync();
+        await joinedTargetHub.StartAsync();
+        await idleTargetHub.StartAsync();
+        await oobHub.StartAsync();
+
+        var projectKey = project.Id.ToString("D");
+        await ownerHub.InvokeAsync("JoinProject", projectKey);
+        await joinedTargetHub.InvokeAsync("JoinProject", projectKey);
+
+        // Verify live model and comment delivery before deactivation
+        (await ownerClient.PatchAsJsonAsync($"/api/projects/{project.Id}/elements/{element.Id}",
+            new PatchElementRequest(Title: "Core App v1"))).EnsureSuccessStatusCode();
+        Assert.Equal("Core App v1", (await targetElementBeforeTcs.Task.WaitAsync(timeout)).Title);
+
+        (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/comments",
+            new CreateCommentRequest(CommentTargetTypes.View, view.Id, "Before deactivate"))).EnsureSuccessStatusCode();
+        Assert.Equal("Before deactivate", (await targetCommentBeforeTcs.Task.WaitAsync(timeout)).Body);
+
+        while (ownerPresence.Reader.TryRead(out _)) { }
+        Volatile.Write(ref trackTargetAfter, true);
+
+        // 1. Admin deactivates targetUser -> both open connections are aborted immediately
+        (await admin.PatchAsJsonAsync($"/api/admin/users/{targetUser.Id}",
+            new UpdateUserRequest(IsActive: false))).EnsureSuccessStatusCode();
+
+        await joinedClosedTcs.Task.WaitAsync(timeout);
+        await idleClosedTcs.Task.WaitAsync(timeout);
+        Assert.Equal(HubConnectionState.Disconnected, joinedTargetHub.State);
+        Assert.Equal(HubConnectionState.Disconnected, idleTargetHub.State);
+
+        // Remaining owner receives PresenceUpdated excluding deactivated user
+        var latestPresence = await ownerPresence.Reader.ReadAsync().AsTask().WaitAsync(timeout);
+        Assert.DoesNotContain(latestPresence, u => u.UserId == targetUser.Id);
+
+        // Reconnecting with the existing token is rejected
+        await using var reconnectHub = BuildHub(targetAuth.Token);
+        await Assert.ThrowsAnyAsync<Exception>(() => reconnectHub.StartAsync());
+
+        // 2. Out-of-band deactivation while oobHub is still open (connected, not yet joined to workspace)
+        var oobEvents = System.Threading.Channels.Channel.CreateUnbounded<string>();
+        oobHub.On<ModelElementDto>("ElementUpdated", el => oobEvents.Writer.TryWrite($"ElementUpdated:{el.Title}"));
+        oobHub.On<CommentDto>("CommentCreated", c => oobEvents.Writer.TryWrite($"CommentCreated:{c.Body}"));
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
+            await db.Users.Where(u => u.Id == outOfBandUser.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false));
+
+            var accessService = scope.ServiceProvider.GetRequiredService<EaTool.Api.Services.ProjectAccessService>();
+            var directAccess = await accessService.GetProjectAccessAsync(outOfBandUser.Id, project.Id);
+            Assert.False(directAccess.HasAccess);
+        }
+
+        // Open connection cannot join workspace or comment groups, nor set active view
+        await Assert.ThrowsAsync<HubException>(() => oobHub.InvokeAsync("JoinProject", projectKey));
+        await Assert.ThrowsAsync<HubException>(() => oobHub.InvokeAsync("SetActiveView", projectKey, view.Id.ToString("D")));
+
+        // Subsequent model & comment broadcasts reach owner, never deactivated users
+        var ownerAfterElTcs = new TaskCompletionSource<ModelElementDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ownerHub.On<ModelElementDto>("ElementUpdated", el => ownerAfterElTcs.TrySetResult(el));
+
+        (await ownerClient.PatchAsJsonAsync($"/api/projects/{project.Id}/elements/{element.Id}",
+            new PatchElementRequest(Title: "Core App v2"))).EnsureSuccessStatusCode();
+        (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/comments",
+            new CreateCommentRequest(CommentTargetTypes.View, view.Id, "After deactivate"))).EnsureSuccessStatusCode();
+
+        Assert.Equal("Core App v2", (await ownerAfterElTcs.Task.WaitAsync(timeout)).Title);
+        await Task.Delay(150);
+        Assert.False(targetEventsAfterDeactivate.Reader.TryRead(out _));
+        Assert.False(oobEvents.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task DeleteTeam_EvictsMembersFromSharedWorkspaceAndCommentGroups_AndDowngradesDualTeamMembers()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var (admin, _) = await LoginAsync(factory, "admin@example.com", "Admin1234!");
+
+        var ownerTeam = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("DeleteTeam Owner"))).Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+        var sharedEditorTeam = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("DeleteTeam Shared Editor"))).Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+        var sharedViewerTeam = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("DeleteTeam Shared Viewer"))).Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+
+        (await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("dt.owner@example.com", "DT Owner", "Password123!", false, ownerTeam.Id, TeamRoles.Editor))).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("dt.sole@example.com", "DT Sole", "Password123!", false, sharedEditorTeam.Id, TeamRoles.Editor))).EnsureSuccessStatusCode();
+        var dualUser = (await (await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("dt.dual@example.com", "DT Dual", "Password123!", false, sharedEditorTeam.Id, TeamRoles.Editor)))
+            .Content.ReadFromJsonAsync<AdminUserDto>(JsonOptions))!;
+        (await admin.PutAsJsonAsync($"/api/admin/teams/{sharedViewerTeam.Id}/members/{dualUser.Id}",
+            new UpsertTeamMemberRequest(TeamRoles.Viewer))).EnsureSuccessStatusCode();
+
+        var (ownerClient, ownerAuth) = await LoginAsync(factory, "dt.owner@example.com", "Password123!");
+        var (_, soleAuth) = await LoginAsync(factory, "dt.sole@example.com", "Password123!");
+        var (_, dualAuth) = await LoginAsync(factory, "dt.dual@example.com", "Password123!");
+
+        var project = (await (await ownerClient.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("Shared Team Delete Projekt", null, ownerTeam.Id))).Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+        var root = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/model-roots",
+            new CreateModelRootRequest("ArchiMate", ModelNotations.ArchiMate))).Content.ReadFromJsonAsync<ModelRootDto>(JsonOptions))!;
+        var pkg = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/packages",
+            new CreatePackageRequest(root.Id, null, "Core"))).Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+        var view = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/views",
+            new CreateViewRequest(pkg.Id, "Main View", ViewTypes.ArchiMateApplication))).Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+        var element = (await (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/elements",
+            new CreateElementRequest(pkg.Id, ElementTypes.ArchiMateApplicationComponent, "Shared App"))).Content.ReadFromJsonAsync<ModelElementDto>(JsonOptions))!;
+
+        (await ownerClient.PutAsJsonAsync($"/api/projects/{project.Id}/shares/{sharedEditorTeam.Id}",
+            new UpsertProjectTeamShareRequest(TeamRoles.Editor))).EnsureSuccessStatusCode();
+        (await ownerClient.PutAsJsonAsync($"/api/projects/{project.Id}/shares/{sharedViewerTeam.Id}",
+            new UpsertProjectTeamShareRequest(TeamRoles.Viewer))).EnsureSuccessStatusCode();
+
+        var hubUri = new Uri(factory.Server.BaseAddress, "/hubs/collaboration");
+        var serverHandler = factory.Server.CreateHandler();
+
+        HubConnection BuildHub(string token) =>
+            new HubConnectionBuilder()
+                .WithUrl(hubUri, options =>
+                {
+                    options.HttpMessageHandlerFactory = _ => serverHandler;
+                    options.AccessTokenProvider = () => Task.FromResult<string?>(token);
+                    options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets;
+                    options.WebSocketFactory = async (context, ct) =>
+                    {
+                        var wsClient = factory.Server.CreateWebSocketClient();
+                        wsClient.ConfigureRequest = req =>
+                        {
+                            req.Headers.Authorization = $"Bearer {token}";
+                        };
+                        return await wsClient.ConnectAsync(context.Uri, ct);
+                    };
+                })
+                .Build();
+
+        await using var ownerHub = BuildHub(ownerAuth.Token);
+        await using var soleHub = BuildHub(soleAuth.Token);
+        await using var dualHub = BuildHub(dualAuth.Token);
+
+        var timeout = TimeSpan.FromSeconds(5);
+        var soleAccessRevokedTcs = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dualAccessChangedTcs = new TaskCompletionSource<ProjectAccessChangedEventDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ownerSharesUpdated = System.Threading.Channels.Channel.CreateUnbounded<ProjectSharesUpdatedEventDto>();
+        var ownerPresence = System.Threading.Channels.Channel.CreateUnbounded<IReadOnlyList<PresenceUserDto>>();
+
+        var soleBeforeElTcs = new TaskCompletionSource<ModelElementDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var soleBeforeCommentTcs = new TaskCompletionSource<CommentDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dualBeforeElTcs = new TaskCompletionSource<ModelElementDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dualBeforeCommentTcs = new TaskCompletionSource<CommentDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var trackAfter = false;
+        var soleAfterEvents = System.Threading.Channels.Channel.CreateUnbounded<string>();
+        var dualAfterComments = System.Threading.Channels.Channel.CreateUnbounded<CommentDto>();
+        var dualAfterElements = System.Threading.Channels.Channel.CreateUnbounded<ModelElementDto>();
+
+        soleHub.On<JsonElement>("AccessRevoked", payload =>
+        {
+            if (payload.TryGetProperty("projectId", out var prop) && Guid.TryParse(prop.GetString(), out var pid))
+            {
+                soleAccessRevokedTcs.TrySetResult(pid);
+            }
+        });
+        soleHub.On<ModelElementDto>("ElementUpdated", el =>
+        {
+            if (Volatile.Read(ref trackAfter)) soleAfterEvents.Writer.TryWrite($"ElementUpdated:{el.Title}");
+            else soleBeforeElTcs.TrySetResult(el);
+        });
+        soleHub.On<CommentDto>("CommentCreated", c =>
+        {
+            if (Volatile.Read(ref trackAfter)) soleAfterEvents.Writer.TryWrite($"CommentCreated:{c.Body}");
+            else soleBeforeCommentTcs.TrySetResult(c);
+        });
+
+        dualHub.On<ProjectAccessChangedEventDto>("ProjectAccessChanged", evt => dualAccessChangedTcs.TrySetResult(evt));
+        dualHub.On<ModelElementDto>("ElementUpdated", el =>
+        {
+            if (Volatile.Read(ref trackAfter)) dualAfterElements.Writer.TryWrite(el);
+            else dualBeforeElTcs.TrySetResult(el);
+        });
+        dualHub.On<CommentDto>("CommentCreated", c =>
+        {
+            if (Volatile.Read(ref trackAfter)) dualAfterComments.Writer.TryWrite(c);
+            else dualBeforeCommentTcs.TrySetResult(c);
+        });
+
+        ownerHub.On<ProjectSharesUpdatedEventDto>("ProjectSharesUpdated", evt => ownerSharesUpdated.Writer.TryWrite(evt));
+        ownerHub.On<IReadOnlyList<PresenceUserDto>>("PresenceUpdated", users => ownerPresence.Writer.TryWrite(users));
+
+        await ownerHub.StartAsync();
+        await soleHub.StartAsync();
+        await dualHub.StartAsync();
+
+        var projectKey = project.Id.ToString("D");
+        await ownerHub.InvokeAsync("JoinProject", projectKey);
+        await soleHub.InvokeAsync("JoinProject", projectKey);
+        await dualHub.InvokeAsync("JoinProject", projectKey);
+
+        // Both shared members initially receive model and comment updates
+        (await ownerClient.PatchAsJsonAsync($"/api/projects/{project.Id}/elements/{element.Id}",
+            new PatchElementRequest(Title: "Shared App v1"))).EnsureSuccessStatusCode();
+        (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/comments",
+            new CreateCommentRequest(CommentTargetTypes.View, view.Id, "Initial shared comment"))).EnsureSuccessStatusCode();
+
+        Assert.Equal("Shared App v1", (await soleBeforeElTcs.Task.WaitAsync(timeout)).Title);
+        Assert.Equal("Initial shared comment", (await soleBeforeCommentTcs.Task.WaitAsync(timeout)).Body);
+        Assert.Equal("Shared App v1", (await dualBeforeElTcs.Task.WaitAsync(timeout)).Title);
+        Assert.Equal("Initial shared comment", (await dualBeforeCommentTcs.Task.WaitAsync(timeout)).Body);
+
+        while (ownerSharesUpdated.Reader.TryRead(out _)) { }
+        while (ownerPresence.Reader.TryRead(out _)) { }
+        Volatile.Write(ref trackAfter, true);
+
+        // Delete SharedEditorTeam -> soleMember loses all access; dualMember is downgraded to Viewer
+        var deleteResp = await admin.DeleteAsync($"/api/admin/teams/{sharedEditorTeam.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+
+        Assert.Equal(project.Id, await soleAccessRevokedTcs.Task.WaitAsync(timeout));
+        var dualAccessEvt = await dualAccessChangedTcs.Task.WaitAsync(timeout);
+        Assert.Equal(project.Id, dualAccessEvt.ProjectId);
+        Assert.Equal(TeamRoles.Viewer, dualAccessEvt.Role);
+
+        var sharesEvt = await ownerSharesUpdated.Reader.ReadAsync().AsTask().WaitAsync(timeout);
+        Assert.DoesNotContain(sharesEvt.Shares, s => s.TeamId == sharedEditorTeam.Id);
+        Assert.Contains(sharesEvt.Shares, s => s.TeamId == sharedViewerTeam.Id);
+
+        var presenceAfterDelete = await ownerPresence.Reader.ReadAsync().AsTask().WaitAsync(timeout);
+        Assert.DoesNotContain(presenceAfterDelete, u => u.Email == "dt.sole@example.com");
+        Assert.Contains(presenceAfterDelete, u => u.Email == "dt.dual@example.com");
+
+        // soleHub cannot re-join the workspace
+        var rejoinEx = await Assert.ThrowsAsync<HubException>(() => soleHub.InvokeAsync("JoinProject", projectKey));
+        Assert.Contains("Project not found", rejoinEx.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Post new comment & model update:
+        // - soleHub receives neither
+        // - dualHub receives ElementUpdated (still Viewer) but NO CommentCreated (removed from comments group)
+        (await ownerClient.PostAsJsonAsync($"/api/projects/{project.Id}/comments",
+            new CreateCommentRequest(CommentTargetTypes.View, view.Id, "Post team delete comment"))).EnsureSuccessStatusCode();
+        (await ownerClient.PatchAsJsonAsync($"/api/projects/{project.Id}/elements/{element.Id}",
+            new PatchElementRequest(Title: "Shared App v2"))).EnsureSuccessStatusCode();
+
+        var dualEl = await dualAfterElements.Reader.ReadAsync().AsTask().WaitAsync(timeout);
+        Assert.Equal("Shared App v2", dualEl.Title);
+        await Task.Delay(150);
+        Assert.False(dualAfterComments.Reader.TryRead(out _));
+        Assert.False(soleAfterEvents.Reader.TryRead(out _));
     }
 
     [Fact]
@@ -603,12 +968,16 @@ public sealed class MultiTenancyAndRbacTests
             new ForgotPasswordRequest("reset.me@example.com"));
         Assert.Equal(HttpStatusCode.OK, forgotResp.StatusCode);
 
-        var resetMail = await WaitForMailFileAsync(factory.MailDropDirectory, "reset.me@example.com", "reset-password?token=");
-        var resetToken = ExtractQueryToken(resetMail.Record.TextBody, "reset-password");
+        var resetMail = await WaitForMailFileAsync(factory.MailDropDirectory, "reset.me@example.com", "reset-password#token=");
+        var resetToken = ExtractFragmentToken(resetMail.Record.TextBody, "reset-password");
 
-        // Inspect succeeds
-        var preview = (await anon.GetFromJsonAsync<ResetPasswordPreviewDto>(
-            $"/api/auth/reset-password/inspect?token={Uri.EscapeDataString(resetToken)}", JsonOptions))!;
+        // GET ?token=... is disabled; Inspect succeeds via POST body
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,
+            (await anon.GetAsync($"/api/auth/reset-password/inspect?token={Uri.EscapeDataString(resetToken)}")).StatusCode);
+
+        var inspectResp = await anon.PostAsJsonAsync("/api/auth/reset-password/inspect", new InspectTokenRequest(resetToken));
+        Assert.Equal(HttpStatusCode.OK, inspectResp.StatusCode);
+        var preview = (await inspectResp.Content.ReadFromJsonAsync<ResetPasswordPreviewDto>(JsonOptions))!;
         Assert.Equal("reset.me@example.com", preview.Email);
         Assert.Equal("Rita Reset", preview.DisplayName);
 
@@ -623,7 +992,7 @@ public sealed class MultiTenancyAndRbacTests
         Assert.Equal(HttpStatusCode.OK,
             (await anon.PostAsJsonAsync("/api/auth/login", new LoginRequest("reset.me@example.com", "BrandNewPass2!"))).StatusCode);
         Assert.Equal(HttpStatusCode.Gone,
-            (await anon.GetAsync($"/api/auth/reset-password/inspect?token={Uri.EscapeDataString(resetToken)}")).StatusCode);
+            (await anon.PostAsJsonAsync("/api/auth/reset-password/inspect", new InspectTokenRequest(resetToken))).StatusCode);
 
         // 2. Admin-triggered password reset email works identically
         var adminResetResp = await admin.PostAsync($"/api/admin/users/{user.Id}/send-password-reset", content: null);
@@ -632,9 +1001,9 @@ public sealed class MultiTenancyAndRbacTests
         var adminResetMail = await WaitForMailFileAsync(
             factory.MailDropDirectory,
             "reset.me@example.com",
-            "reset-password?token=",
+            "reset-password#token=",
             excludeFilePath: resetMail.FilePath);
-        var adminResetToken = ExtractQueryToken(adminResetMail.Record.TextBody, "reset-password");
+        var adminResetToken = ExtractFragmentToken(adminResetMail.Record.TextBody, "reset-password");
 
         Assert.Equal(HttpStatusCode.OK,
             (await anon.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(adminResetToken, "AdminResetPass3!"))).StatusCode);
@@ -682,12 +1051,12 @@ public sealed class MultiTenancyAndRbacTests
     }
 
     private static string ExtractTokenFromText(string textBody) =>
-        ExtractQueryToken(textBody, "accept-invite");
+        ExtractFragmentToken(textBody, "accept-invite");
 
-    private static string ExtractQueryToken(string textBody, string routeSegment)
+    private static string ExtractFragmentToken(string textBody, string routeSegment)
     {
-        var match = Regex.Match(textBody, Regex.Escape(routeSegment) + @"\?token=([^\s""<>]+)");
-        Assert.True(match.Success, $"URL with '{routeSegment}?token=...' not found in email body:\n{textBody}");
+        var match = Regex.Match(textBody, Regex.Escape(routeSegment) + @"#token=([^\s""<>]+)");
+        Assert.True(match.Success, $"URL with '{routeSegment}#token=...' not found in email body:\n{textBody}");
         return Uri.UnescapeDataString(match.Groups[1].Value);
     }
 

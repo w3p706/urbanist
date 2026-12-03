@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Security.Claims;
 using EaTool.Api.Contracts;
 using EaTool.Api.Data;
 using EaTool.Api.Domain;
 using EaTool.Api.Services;
 using EaTool.Api.Services.Email;
+using EaTool.Api.Services.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -17,31 +19,55 @@ public sealed class AuthController : ControllerBase
 {
     private readonly EaToolDbContext _db;
     private readonly IPasswordHasher<AppUser> _passwordHasher;
-    private readonly JwtTokenService _jwtTokenService;
+    private readonly AuthSessionService _authSessionService;
     private readonly EmailOutboxService _emailOutbox;
+    private readonly CollaborationNotifier _notifier;
+    private readonly TimeProvider _timeProvider;
+    private readonly AuthRateLimiter _rateLimiter;
+    private readonly JwtTokenService _jwtTokenService;
+    private readonly SignalRTicketManager _hubTickets;
 
     public AuthController(
         EaToolDbContext db,
         IPasswordHasher<AppUser> passwordHasher,
+        AuthSessionService authSessionService,
+        EmailOutboxService emailOutbox,
+        CollaborationNotifier notifier,
+        TimeProvider timeProvider,
+        AuthRateLimiter rateLimiter,
         JwtTokenService jwtTokenService,
-        EmailOutboxService emailOutbox)
+        SignalRTicketManager hubTickets)
     {
         _db = db;
         _passwordHasher = passwordHasher;
-        _jwtTokenService = jwtTokenService;
+        _authSessionService = authSessionService;
         _emailOutbox = emailOutbox;
+        _notifier = notifier;
+        _timeProvider = timeProvider;
+        _rateLimiter = rateLimiter;
+        _jwtTokenService = jwtTokenService;
+        _hubTickets = hubTickets;
     }
 
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
+        var normalizedEmail = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim().ToLowerInvariant();
+        var rateCheck = _rateLimiter.TryAcquireLogin(HttpContext, normalizedEmail);
+        if (!rateCheck.Allowed)
+        {
+            Response.Headers.RetryAfter = rateCheck.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(
+                StatusCodes.Status429TooManyRequests,
+                new { message = "Zu viele Anmeldeversuche. Bitte warte einen Moment und versuche es erneut." });
+        }
+
+        if (normalizedEmail is null || string.IsNullOrEmpty(request.Password))
         {
             return BadRequest(new { message = "Email and password are required." });
         }
 
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var user = await _db.Users
             .AsNoTracking()
             .Include(u => u.TeamMemberships)
@@ -64,8 +90,7 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { message = "Invalid email or password." });
         }
 
-        var token = _jwtTokenService.GenerateToken(user);
-        var refreshToken = _jwtTokenService.GenerateRefreshToken(user);
+        var (token, refreshToken, _) = await _authSessionService.CreateSessionAsync(user, ct);
         return Ok(new AuthResponse(token, user.ToDto(), refreshToken));
     }
 
@@ -73,31 +98,39 @@ public sealed class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Refresh([FromBody] RefreshTokenRequest? request, CancellationToken ct)
     {
-        if (request is null || !_jwtTokenService.TryValidateRefreshToken(request.RefreshToken, out var userId, out var passwordFingerprint))
+        var (status, error, response) = await _authSessionService.RefreshSessionAsync(request?.RefreshToken, ct);
+        if (response is not null)
+        {
+            return Ok(response);
+        }
+
+        return StatusCode(status, new { message = error });
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Logout(CancellationToken ct)
+    {
+        LogoutRequest? body = null;
+        if (Request.ContentLength is > 0 || Request.HasJsonContentType())
+        {
+            try
+            {
+                body = await Request.ReadFromJsonAsync<LogoutRequest>(cancellationToken: ct);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Ignore malformed optional body and fall back to Bearer principal if present.
+            }
+        }
+
+        var revoked = await _authSessionService.RevokeSessionAsync(User, body?.RefreshToken, ct);
+        if (!revoked)
         {
             return Unauthorized(new { message = "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an." });
         }
 
-        var user = await _db.Users
-            .AsNoTracking()
-            .Include(u => u.TeamMemberships)
-            .ThenInclude(m => m.Team)
-            .SingleOrDefaultAsync(u => u.Id == userId, ct);
-
-        if (user is null || !user.IsActive)
-        {
-            return Unauthorized(new { message = "Dieses Benutzerkonto ist nicht aktiv." });
-        }
-
-        var expectedFingerprint = JwtTokenService.ComputePasswordFingerprint(user.PasswordHash);
-        if (!string.Equals(passwordFingerprint, expectedFingerprint, StringComparison.Ordinal))
-        {
-            return Unauthorized(new { message = "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an." });
-        }
-
-        var token = _jwtTokenService.GenerateToken(user);
-        var refreshToken = _jwtTokenService.GenerateRefreshToken(user);
-        return Ok(new AuthResponse(token, user.ToDto(), refreshToken));
+        return NoContent();
     }
 
     [HttpGet("me")]
@@ -122,6 +155,38 @@ public sealed class AuthController : ControllerBase
         }
 
         return Ok(user.ToDto());
+    }
+
+    [HttpPost("hub-ticket")]
+    [Authorize]
+    public async Task<ActionResult<HubTicketResponse>> CreateHubTicket(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        var sessionIdStr = User.FindFirstValue(JwtTokenService.SessionIdClaim);
+        if (!Guid.TryParse(userIdStr, out var userId) || !Guid.TryParse(sessionIdStr, out var sessionId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _db.Users
+            .AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Id == userId && u.IsActive, ct);
+
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var internalJwt = _jwtTokenService.GenerateTokenWithLifetime(
+            user,
+            sessionId,
+            SignalRTicketManager.DefaultTicketTtl,
+            out _);
+
+        var grant = _hubTickets.IssueTicket(user.Id, sessionId, internalJwt, SignalRTicketManager.DefaultTicketTtl);
+        return Ok(new HubTicketResponse(grant.Ticket, grant.ExpiresAtUtc));
     }
 
     /// <summary>
@@ -162,18 +227,28 @@ public sealed class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
+        var hasValidShape = !string.IsNullOrWhiteSpace(request.Email) && request.Email.Contains('@');
+        var normalizedEmail = hasValidShape ? request.Email.Trim().ToLowerInvariant() : null;
+        var rateCheck = _rateLimiter.TryAcquirePasswordResetRequest(HttpContext, normalizedEmail);
+        if (!rateCheck.Allowed)
+        {
+            Response.Headers.RetryAfter = rateCheck.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(
+                StatusCodes.Status429TooManyRequests,
+                new { message = "Zu viele Anfragen zum Zurücksetzen des Passworts. Bitte warte einen Moment und versuche es erneut." });
+        }
+
+        if (normalizedEmail is null)
         {
             return BadRequest(new { message = "A valid email address is required." });
         }
 
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var user = await _db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
         // Always return 200 OK to prevent email enumeration
         if (user is not null && user.IsActive)
         {
-            var now = DateTime.UtcNow;
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
             var expiresAt = now.AddHours(1);
             var rawToken = InvitationTokenHelper.GenerateRawToken();
             var tokenHash = InvitationTokenHelper.ComputeHash(rawToken);
@@ -212,10 +287,22 @@ public sealed class AuthController : ControllerBase
         });
     }
 
-    [HttpGet("reset-password/inspect")]
+    [HttpPost("reset-password/inspect")]
     [AllowAnonymous]
-    public async Task<ActionResult<ResetPasswordPreviewDto>> InspectResetToken([FromQuery] string? token, CancellationToken ct)
+    public async Task<ActionResult<ResetPasswordPreviewDto>> InspectResetToken([FromBody] InspectTokenRequest? request, CancellationToken ct)
     {
+        Response.Headers.CacheControl = "no-store";
+
+        var rateCheck = _rateLimiter.TryAcquirePasswordResetVerification(HttpContext);
+        if (!rateCheck.Allowed)
+        {
+            Response.Headers.RetryAfter = rateCheck.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(
+                StatusCodes.Status429TooManyRequests,
+                new { message = "Zu viele Anfragen zum Zurücksetzen des Passworts. Bitte warte einen Moment und versuche es erneut." });
+        }
+
+        var token = request?.Token;
         if (string.IsNullOrWhiteSpace(token))
         {
             return BadRequest(new { message = "Reset token is required." });
@@ -227,7 +314,7 @@ public sealed class AuthController : ControllerBase
             .Include(t => t.User)
             .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
 
-        var error = ValidateResetTokenState(record, DateTime.UtcNow);
+        var error = ValidateResetTokenState(record, _timeProvider.GetUtcNow().UtcDateTime);
         if (error is not null)
         {
             return error;
@@ -243,6 +330,15 @@ public sealed class AuthController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken ct)
     {
+        var rateCheck = _rateLimiter.TryAcquirePasswordResetVerification(HttpContext);
+        if (!rateCheck.Allowed)
+        {
+            Response.Headers.RetryAfter = rateCheck.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(
+                StatusCodes.Status429TooManyRequests,
+                new { message = "Zu viele Anfragen zum Zurücksetzen des Passworts. Bitte warte einen Moment und versuche es erneut." });
+        }
+
         if (string.IsNullOrWhiteSpace(request.Token))
         {
             return BadRequest(new { message = "Reset token is required." });
@@ -253,7 +349,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Password must be at least 8 characters long." });
         }
 
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var tokenHash = InvitationTokenHelper.ComputeHash(request.Token);
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
@@ -272,7 +368,10 @@ public sealed class AuthController : ControllerBase
         record.UsedAt = now;
 
         await _db.SaveChangesAsync(ct);
+        await _authSessionService.RevokeAllUserSessionsAsync(record.User.Id, now, ct);
         await tx.CommitAsync(ct);
+
+        await _notifier.RevokeUserAccessAsync(record.User.Id, projectIds: null, ct);
 
         return Ok(new { message = "Password has been updated successfully." });
     }

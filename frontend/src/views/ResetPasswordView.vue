@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { AlertTriangle, ArrowLeft, CheckCircle2, KeyRound } from 'lucide-vue-next'
 import { api } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
+import { consumeLocationToken } from '@/utils/urlToken'
 import type { ResetPasswordPreviewDto } from '@/types/models'
 
-const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
 
-const token = computed(() => (typeof route.query.token === 'string' ? route.query.token.trim() : ''))
+const token = ref('')
 
 const loading = ref(true)
 const loadError = ref('')
@@ -23,6 +23,7 @@ const submitError = ref('')
 const done = ref(false)
 
 onMounted(async () => {
+  token.value = consumeLocationToken()
   if (!token.value) {
     loadError.value = 'Kein Reset-Token in der URL gefunden.'
     loading.value = false

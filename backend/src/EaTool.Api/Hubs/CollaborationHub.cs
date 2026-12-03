@@ -12,23 +12,57 @@ public sealed class CollaborationHub : Hub
 {
     private readonly PresenceTracker _presence;
     private readonly ProjectAccessService _projectAccess;
-
     private readonly EaToolDbContext _db;
+    private readonly TimeProvider _timeProvider;
 
-    public CollaborationHub(PresenceTracker presence, ProjectAccessService projectAccess, EaToolDbContext db)
+    public CollaborationHub(
+        PresenceTracker presence,
+        ProjectAccessService projectAccess,
+        EaToolDbContext db,
+        TimeProvider timeProvider)
     {
         _db = db;
         _presence = presence;
         _projectAccess = projectAccess;
+        _timeProvider = timeProvider;
     }
 
     public override async Task OnConnectedAsync()
     {
-        // Personal group for inbox events: works on every page, independent of an open workspace.
-        var idStr = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
-        if (Guid.TryParse(idStr, out var userId))
+        var sessionCheck = await AuthSessionService.ValidateActivePrincipalSessionAsync(
+            _db,
+            _timeProvider,
+            Context.User,
+            Context.ConnectionAborted);
+
+        if (!sessionCheck.IsValid)
         {
-            await Groups.AddToGroupAsync(Context.ConnectionId, CollaborationNotifier.UserGroup(userId));
+            Context.Abort();
+            return;
+        }
+
+        var (_, _, displayName, email) = GetCurrentUser();
+        _presence.RegisterConnection(
+            Context.ConnectionId,
+            sessionCheck.UserId,
+            sessionCheck.SessionId,
+            displayName,
+            email,
+            Context.Abort);
+        await Groups.AddToGroupAsync(Context.ConnectionId, CollaborationNotifier.UserGroup(sessionCheck.UserId));
+
+        // Re-check after registration in case account deactivation / session revocation raced with connect.
+        var postCheck = await AuthSessionService.ValidateActivePrincipalSessionAsync(
+            _db,
+            _timeProvider,
+            Context.User,
+            Context.ConnectionAborted);
+        if (!postCheck.IsValid)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, CollaborationNotifier.UserGroup(sessionCheck.UserId));
+            _presence.Disconnect(Context.ConnectionId);
+            Context.Abort();
+            return;
         }
 
         await base.OnConnectedAsync();
@@ -41,12 +75,29 @@ public sealed class CollaborationHub : Hub
             throw new HubException("Invalid projectId.");
         }
 
-        var (userId, displayName, email) = GetCurrentUser();
+        var sessionCheck = await AuthSessionService.ValidateActivePrincipalSessionAsync(
+            _db,
+            _timeProvider,
+            Context.User,
+            Context.ConnectionAborted);
+        if (!sessionCheck.IsValid)
+        {
+            await CleanupInvalidConnectionAsync();
+            throw new HubException("Deine Sitzung ist abgelaufen.");
+        }
+
+        var (userId, _, _, _) = GetCurrentUser();
         await BindTenantAsync(userId);
         var access = await _projectAccess.GetProjectAccessAsync(userId, parsedProjectId, Context.ConnectionAborted);
         if (!access.CanRead)
         {
             throw new HubException("Project not found.");
+        }
+
+        var users = _presence.TryJoinProject(Context.ConnectionId, parsedProjectId);
+        if (users is null)
+        {
+            throw new HubException("Deine Sitzung ist abgelaufen.");
         }
 
         var groupName = CollaborationNotifier.ProjectGroup(parsedProjectId);
@@ -61,7 +112,14 @@ public sealed class CollaborationHub : Hub
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, CollaborationNotifier.ProjectCommentsGroup(parsedProjectId));
         }
 
-        var users = _presence.JoinProject(Context.ConnectionId, userId, displayName, email, parsedProjectId);
+        // Guard against concurrent eviction or team deletion while groups were updated.
+        if (!_presence.IsConnectionInProject(Context.ConnectionId, parsedProjectId))
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, CollaborationNotifier.ProjectCommentsGroup(parsedProjectId));
+            throw new HubException("Project not found.");
+        }
+
         await Clients.Group(groupName).SendAsync("PresenceUpdated", users);
     }
 
@@ -97,7 +155,18 @@ public sealed class CollaborationHub : Hub
             parsedViewId = vid;
         }
 
-        var (userId, displayName, email) = GetCurrentUser();
+        var sessionCheck = await AuthSessionService.ValidateActivePrincipalSessionAsync(
+            _db,
+            _timeProvider,
+            Context.User,
+            Context.ConnectionAborted);
+        if (!sessionCheck.IsValid)
+        {
+            await CleanupInvalidConnectionAsync();
+            throw new HubException("Deine Sitzung ist abgelaufen.");
+        }
+
+        var (userId, _, _, _) = GetCurrentUser();
         await BindTenantAsync(userId);
         var access = await _projectAccess.GetProjectAccessAsync(userId, parsedProjectId, Context.ConnectionAborted);
         if (!access.CanRead)
@@ -107,8 +176,31 @@ public sealed class CollaborationHub : Hub
 
         var groupName = CollaborationNotifier.ProjectGroup(parsedProjectId);
 
-        var users = _presence.SetActiveView(Context.ConnectionId, userId, displayName, email, parsedProjectId, parsedViewId);
+        var users = _presence.TrySetActiveView(Context.ConnectionId, parsedProjectId, parsedViewId);
+        if (users is null)
+        {
+            throw new HubException("Deine Sitzung ist abgelaufen.");
+        }
+
         await Clients.Group(groupName).SendAsync("PresenceUpdated", users);
+    }
+
+    private async Task CleanupInvalidConnectionAsync()
+    {
+        var idStr = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
+        if (Guid.TryParse(idStr, out var userId))
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, CollaborationNotifier.UserGroup(userId));
+        }
+
+        var updates = _presence.Disconnect(Context.ConnectionId);
+        foreach (var (projectId, users) in updates)
+        {
+            var groupName = CollaborationNotifier.ProjectGroup(projectId);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, CollaborationNotifier.ProjectCommentsGroup(projectId));
+            await Clients.Group(groupName).SendAsync("PresenceUpdated", users);
+        }
     }
 
     private async Task BindTenantAsync(Guid userId)
@@ -139,13 +231,19 @@ public sealed class CollaborationHub : Hub
         await base.OnDisconnectedAsync(exception);
     }
 
-    private (Guid UserId, string DisplayName, string Email) GetCurrentUser()
+    private (Guid UserId, Guid SessionId, string DisplayName, string Email) GetCurrentUser()
     {
         var user = Context.User ?? throw new HubException("Unauthenticated connection.");
         var idStr = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
         if (!Guid.TryParse(idStr, out var userId))
         {
             throw new HubException("Invalid user identifier claim.");
+        }
+
+        var sidStr = user.FindFirstValue(JwtTokenService.SessionIdClaim);
+        if (!Guid.TryParse(sidStr, out var sessionId) || sessionId == Guid.Empty)
+        {
+            throw new HubException("Invalid session identifier claim.");
         }
 
         var displayName = user.FindFirstValue("displayName")
@@ -155,6 +253,6 @@ public sealed class CollaborationHub : Hub
             ?? user.FindFirstValue("email")
             ?? string.Empty;
 
-        return (userId, displayName, email);
+        return (userId, sessionId, displayName, email);
     }
 }

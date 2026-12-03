@@ -452,6 +452,179 @@ public sealed class TenantChatTests
         Assert.Contains("**Geschäftsleitung**", prompts[1]);
     }
 
+    [Fact]
+    public async Task Jobs_CannotBeReadFromAnotherTenant_OrAfterMembershipRevocation()
+    {
+        using var factory = new TestWebApplicationFactory(new ScriptedToolChatClient((_, _) => Text("Antwort in Mandant A.")));
+        var fx = await SetupAsync(factory);
+        var (admin, _) = await LoginAsync(factory, "admin@example.com", "Admin1234!");
+
+        var createTenantResp = await admin.PostAsJsonAsync("/api/tenants",
+            new { name = "Mandant B", administratorUserId = fx.MixedAuth.User.Id });
+        createTenantResp.EnsureSuccessStatusCode();
+        var tenantB = (await createTenantResp.Content.ReadFromJsonAsync<JsonElement>(JsonOptions)).GetProperty("id").GetGuid();
+
+        var createdThread = await SendWithTenantAsync(
+            fx.Mixed, HttpMethod.Post, "/api/me/ai/chat/threads", Tenant.InitialTenantId, new CreateAiChatThreadRequest());
+        Assert.Equal(HttpStatusCode.Created, createdThread.StatusCode);
+        var threadId = (await createdThread.Content.ReadFromJsonAsync<AiChatThreadDetailDto>(JsonOptions))!.Id;
+
+        var sent = await SendWithTenantAsync(
+            fx.Mixed, HttpMethod.Post, $"/api/me/ai/chat/threads/{threadId}/messages", Tenant.InitialTenantId, new SendAiChatMessageRequest("Hallo"));
+        Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
+        var jobId = (await sent.Content.ReadFromJsonAsync<AiChatJobStatusResponse>(JsonOptions))!.JobId;
+
+        var completed = await WaitForJobAsync(fx.Mixed, jobId, Tenant.InitialTenantId);
+        Assert.Equal("completed", completed.Status);
+
+        // Same user in Tenant B must not read the job from InitialTenantId.
+        var inTenantB = await SendWithTenantAsync(fx.Mixed, HttpMethod.Get, $"/api/me/ai/chat/jobs/{jobId}", tenantB);
+        Assert.Equal(HttpStatusCode.NotFound, inTenantB.StatusCode);
+
+        // Revoke membership in InitialTenantId.
+        var removeResp = await admin.DeleteAsync($"/api/tenants/{Tenant.InitialTenantId}/members/{fx.MixedAuth.User.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, removeResp.StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await SendWithTenantAsync(fx.Mixed, HttpMethod.Get, $"/api/me/ai/chat/jobs/{jobId}", Tenant.InitialTenantId)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await SendWithTenantAsync(fx.Mixed, HttpMethod.Get, $"/api/me/ai/chat/jobs/{jobId}", tenantB)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await SendWithTenantAsync(fx.Mixed, HttpMethod.Get, $"/api/me/ai/chat/jobs/{jobId}", tenantId: null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task RunningJob_CannotBeCancelledFromAnotherTenant_OnlyFromOwningTenant()
+    {
+        var blockingClient = new BlockingChatClient();
+        using var factory = new TestWebApplicationFactory(blockingClient);
+        var fx = await SetupAsync(factory);
+        var (admin, _) = await LoginAsync(factory, "admin@example.com", "Admin1234!");
+
+        var createTenantResp = await admin.PostAsJsonAsync("/api/tenants",
+            new { name = "Mandant B", administratorUserId = fx.MixedAuth.User.Id });
+        createTenantResp.EnsureSuccessStatusCode();
+        var tenantB = (await createTenantResp.Content.ReadFromJsonAsync<JsonElement>(JsonOptions)).GetProperty("id").GetGuid();
+
+        var createdThread = await SendWithTenantAsync(
+            fx.Mixed, HttpMethod.Post, "/api/me/ai/chat/threads", Tenant.InitialTenantId, new CreateAiChatThreadRequest());
+        Assert.Equal(HttpStatusCode.Created, createdThread.StatusCode);
+        var threadId = (await createdThread.Content.ReadFromJsonAsync<AiChatThreadDetailDto>(JsonOptions))!.Id;
+
+        // Job 1: running in InitialTenantId; Tenant B cannot view or cancel it.
+        var sent1 = await SendWithTenantAsync(
+            fx.Mixed, HttpMethod.Post, $"/api/me/ai/chat/threads/{threadId}/messages", Tenant.InitialTenantId, new SendAiChatMessageRequest("Laufender Auftrag 1"));
+        Assert.Equal(HttpStatusCode.Accepted, sent1.StatusCode);
+        var job1Id = (await sent1.Content.ReadFromJsonAsync<AiChatJobStatusResponse>(JsonOptions))!.JobId;
+
+        await blockingClient.WaitUntilEnteredAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await SendWithTenantAsync(fx.Mixed, HttpMethod.Get, $"/api/me/ai/chat/jobs/{job1Id}", tenantB)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await SendWithTenantAsync(fx.Mixed, HttpMethod.Delete, $"/api/me/ai/chat/jobs/{job1Id}", tenantB)).StatusCode);
+
+        var stillRunning = await SendWithTenantAsync(fx.Mixed, HttpMethod.Get, $"/api/me/ai/chat/jobs/{job1Id}", Tenant.InitialTenantId);
+        Assert.Equal(HttpStatusCode.OK, stillRunning.StatusCode);
+        Assert.Equal("running", (await stillRunning.Content.ReadFromJsonAsync<AiChatJobStatusResponse>(JsonOptions))!.Status);
+
+        blockingClient.Release();
+        var job1Done = await WaitForJobAsync(fx.Mixed, job1Id, Tenant.InitialTenantId);
+        Assert.Equal("completed", job1Done.Status);
+
+        // Job 2: running in InitialTenantId; cancelling from InitialTenantId succeeds.
+        blockingClient.Reset();
+        var sent2 = await SendWithTenantAsync(
+            fx.Mixed, HttpMethod.Post, $"/api/me/ai/chat/threads/{threadId}/messages", Tenant.InitialTenantId, new SendAiChatMessageRequest("Laufender Auftrag 2"));
+        Assert.Equal(HttpStatusCode.Accepted, sent2.StatusCode);
+        var job2Id = (await sent2.Content.ReadFromJsonAsync<AiChatJobStatusResponse>(JsonOptions))!.JobId;
+
+        await blockingClient.WaitUntilEnteredAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await SendWithTenantAsync(fx.Mixed, HttpMethod.Delete, $"/api/me/ai/chat/jobs/{job2Id}", Tenant.InitialTenantId)).StatusCode);
+        var job2Done = await WaitForJobAsync(fx.Mixed, job2Id, Tenant.InitialTenantId);
+        Assert.Equal("cancelled", job2Done.Status);
+    }
+
+    private static async Task<HttpResponseMessage> SendWithTenantAsync(
+        HttpClient client,
+        HttpMethod method,
+        string url,
+        Guid? tenantId,
+        object? body = null)
+    {
+        using var req = new HttpRequestMessage(method, url);
+        if (tenantId.HasValue)
+        {
+            req.Headers.Add("X-Tenant-Id", tenantId.Value.ToString());
+        }
+        if (body is not null)
+        {
+            req.Content = JsonContent.Create(body);
+        }
+        return await client.SendAsync(req);
+    }
+
+    private static async Task<AiChatJobStatusResponse> WaitForJobAsync(HttpClient client, Guid jobId, Guid tenantId)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var resp = await SendWithTenantAsync(client, HttpMethod.Get, $"/api/me/ai/chat/jobs/{jobId}", tenantId);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var status = (await resp.Content.ReadFromJsonAsync<AiChatJobStatusResponse>(JsonOptions))!;
+            if (status.Status is "completed" or "failed" or "cancelled")
+            {
+                return status;
+            }
+            await Task.Delay(50);
+        }
+
+        throw new TimeoutException("Tenant chat job did not finish in time.");
+    }
+
+    private sealed class BlockingChatClient : IChatClient
+    {
+        private volatile TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Reset()
+        {
+            _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public Task WaitUntilEnteredAsync() => _entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        public void Release() => _release.TrySetResult();
+
+        public async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            _entered.TrySetResult();
+            await _release.Task.WaitAsync(cancellationToken);
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "Fertig."));
+        }
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var resp = await GetResponseAsync(messages, options, cancellationToken);
+            foreach (var msg in resp.Messages)
+            {
+                yield return new ChatResponseUpdate { Role = msg.Role, Contents = msg.Contents.ToList() };
+            }
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
     private static async Task SendAndWaitAsync(HttpClient http, Guid threadId, string message)
     {
         var sent = await http.PostAsJsonAsync($"/api/me/ai/chat/threads/{threadId}/messages", new SendAiChatMessageRequest(message));

@@ -1,5 +1,6 @@
 using System.Data;
 using EaTool.Api.Domain;
+using EaTool.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,8 @@ public static class DatabaseInitializer
         const int maxAttempts = 10;
         var logger = app.Services.GetRequiredService<ILoggerFactory>()
             .CreateLogger("EaTool.Api.Data.DatabaseInitializer");
+
+        StartupSecretsValidator.ValidateAdminPassword(app.Configuration["Admin:Password"], app.Environment);
 
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
@@ -47,8 +50,9 @@ public static class DatabaseInitializer
                     await db.Database.EnsureCreatedAsync(ct);
                 }
 
-                var seedDemoUsers = configuration.GetValue("SeedDemoUsers", !app.Environment.IsProduction());
-                await DbSeeder.SeedAsync(db, hasher, configuration, seedDemoUsers, ct);
+                var seedDemoUsers = configuration.GetValue("SeedDemoUsers", app.Environment.IsDevelopment());
+                var allowInsecureAdminPassword = !StartupSecretsValidator.RequiresStrictSecrets(app.Environment);
+                await DbSeeder.SeedAsync(db, hasher, configuration, seedDemoUsers, allowInsecureAdminPassword, ct);
                 return;
             }
             catch (Exception ex) when (attempt < maxAttempts && !ct.IsCancellationRequested)

@@ -124,7 +124,7 @@ const router = createRouter({
       meta: { area: 'settings', requires: 'manage' },
     },
     {
-      path: '/export/view/:token',
+      path: '/export/view/:token?',
       name: 'view-export',
       component: ViewExportView,
       props: true,

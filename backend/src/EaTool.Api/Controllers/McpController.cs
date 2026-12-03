@@ -97,13 +97,14 @@ public sealed class McpController : ControllerBase
     // Ephemeral Passwordless Read-Only View Export Snapshot
     // =========================================================================
 
-    [HttpGet("api/mcp/view-exports/{exportToken}")]
+    [HttpPost("api/mcp/view-exports/snapshot")]
     public async Task<ActionResult<McpViewExportSnapshotDto>> GetViewExportSnapshot(
-        string exportToken,
+        [FromBody] InspectTokenRequest? request,
         CancellationToken ct)
     {
         Response.Headers["Cache-Control"] = "no-store";
 
+        var exportToken = request?.Token;
         if (!_viewExportTokens.TryGetValidGrant(exportToken, out var grant) || grant is null)
         {
             return NotFound(new { message = "Export-Link ist ungültig oder abgelaufen." });

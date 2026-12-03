@@ -17,10 +17,12 @@ Object.defineProperty(globalThis, 'sessionStorage', {
 })
 
 const mockUpdatePreferences = vi.fn()
+const mockLogout = vi.fn()
 
 vi.mock('@/services/api', () => ({
   api: {
     updateMyPreferences: (...args: unknown[]) => mockUpdatePreferences(...args),
+    logout: (...args: unknown[]) => mockLogout(...args),
   },
 }))
 
@@ -41,6 +43,7 @@ describe('auth store: AI audience', () => {
   beforeEach(() => {
     sessionStorage.clear()
     mockUpdatePreferences.mockReset()
+    mockLogout.mockReset()
     setActivePinia(createPinia())
   })
 
@@ -74,5 +77,39 @@ describe('auth store: AI audience', () => {
     await auth.setAiAudience('EnterpriseArchitect')
 
     expect(mockUpdatePreferences).not.toHaveBeenCalled()
+  })
+
+  it('clears local session immediately and revokes session server-side on logout', async () => {
+    const auth = useAuthStore()
+    auth.applyAuthResponse({
+      token: 'access-jwt-1',
+      refreshToken: 'refresh-jwt-1',
+      user: baseUser,
+    })
+    mockLogout.mockResolvedValue(undefined)
+
+    const promise = auth.logout()
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.token).toBe('')
+    expect(auth.refreshToken).toBe('')
+    expect(sessionStorage.getItem('ea_auth_token')).toBeNull()
+    expect(sessionStorage.getItem('ea_refresh_token')).toBeNull()
+
+    await promise
+    expect(mockLogout).toHaveBeenCalledWith('access-jwt-1', 'refresh-jwt-1')
+  })
+
+  it('keeps local session cleared even when server logout request fails', async () => {
+    const auth = useAuthStore()
+    auth.applyAuthResponse({
+      token: 'access-jwt-2',
+      refreshToken: 'refresh-jwt-2',
+      user: baseUser,
+    })
+    mockLogout.mockRejectedValue(new Error('Network down'))
+
+    await expect(auth.logout()).resolves.toBeUndefined()
+    expect(auth.isAuthenticated).toBe(false)
+    expect(mockLogout).toHaveBeenCalledWith('access-jwt-2', 'refresh-jwt-2')
   })
 })

@@ -9,20 +9,15 @@ namespace EaTool.Api.Services.Ai;
 /// </summary>
 public sealed class AiSecretProtector
 {
-    private const string DevJwtSecretFallback = "collaborative-ea-tool-super-secret-jwt-signing-key-2026-min-32-bytes!";
     private const string Prefix = "v1:";
     private static readonly byte[] HkdfSalt = Encoding.UTF8.GetBytes("Urbanist.AiSecretProtector.Salt.v1");
     private static readonly byte[] HkdfInfo = Encoding.UTF8.GetBytes("Urbanist.AiProviderApiKey.Aes256Gcm");
 
     private readonly byte[] _key;
 
-    public AiSecretProtector(IConfiguration configuration)
+    public AiSecretProtector(IConfiguration configuration, IHostEnvironment environment)
     {
-        var masterSecret = configuration["Jwt:Secret"];
-        if (string.IsNullOrWhiteSpace(masterSecret))
-        {
-            masterSecret = DevJwtSecretFallback;
-        }
+        var masterSecret = StartupSecretsValidator.ValidateAndResolveJwtSecret(configuration, environment);
 
         _key = HKDF.DeriveKey(
             HashAlgorithmName.SHA256,

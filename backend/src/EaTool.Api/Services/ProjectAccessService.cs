@@ -1,3 +1,4 @@
+using EaTool.Api.Contracts;
 using EaTool.Api.Data;
 using EaTool.Api.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,8 @@ public sealed record ProjectAccessResult(
     bool IsProjectOwnerEditor = false,
     IReadOnlySet<Guid>? EditableTeamIds = null,
     IReadOnlySet<Guid>? MemberTeamIds = null,
-    Guid UserId = default)
+    Guid UserId = default,
+    Guid TenantId = default)
 {
     private static readonly IReadOnlySet<Guid> EmptySet = new HashSet<Guid>();
 
@@ -90,8 +92,10 @@ public sealed class ProjectAccessService
         var projectInfo = await (
             from p in _db.Projects.AsNoTracking()
             join t in _db.Teams.AsNoTracking() on p.TeamId equals t.Id
-            where p.Id == projectId && _db.ActiveTenantMemberships.Any(m => m.UserId == userId && m.TenantId == p.TenantId)
-            select new { p.TeamId, TeamName = t.Name }
+            where p.Id == projectId
+                  && _db.Users.Any(u => u.Id == userId && u.IsActive)
+                  && _db.ActiveTenantMemberships.Any(m => m.UserId == userId && m.TenantId == p.TenantId)
+            select new { p.TenantId, p.TeamId, TeamName = t.Name }
         ).SingleOrDefaultAsync(ct);
 
         if (projectInfo is null)
@@ -168,7 +172,8 @@ public sealed class ProjectAccessService
             IsProjectOwnerEditor: isOwnerEditor,
             EditableTeamIds: editableTeamIds,
             MemberTeamIds: memberTeamIds,
-            UserId: userId);
+            UserId: userId,
+            TenantId: projectInfo.TenantId);
     }
 
     public async Task<string?> GetTeamRoleAsync(Guid userId, Guid teamId, CancellationToken ct = default)
@@ -361,5 +366,47 @@ public sealed class ProjectAccessService
         {
             await notifier.MentionableUsersChangedAsync(projectId, ct);
         }
+    }
+
+    public async Task<IReadOnlyList<ProjectTeamShareDto>> GetProjectTeamSharesAsync(
+        Guid projectId,
+        CancellationToken ct = default)
+    {
+        return await (
+            from s in _db.ProjectTeamShares.AsNoTracking()
+            join t in _db.Teams.AsNoTracking() on s.TeamId equals t.Id
+            where s.ProjectId == projectId
+            orderby t.Name
+            select new ProjectTeamShareDto(s.TeamId, t.Name, s.Role, s.CreatedAt)
+        ).ToListAsync(ct);
+    }
+
+    public async Task BroadcastProjectSharesUpdatedAsync(
+        Guid projectId,
+        CollaborationNotifier notifier,
+        CancellationToken ct = default)
+    {
+        var owner = await (
+            from p in _db.Projects.AsNoTracking()
+            join t in _db.Teams.AsNoTracking() on p.TeamId equals t.Id
+            where p.Id == projectId
+            select new ProjectTeamOptionDto(t.Id, t.Name)
+        ).SingleOrDefaultAsync(ct);
+
+        var shares = await GetProjectTeamSharesAsync(projectId, ct);
+        var participating = new List<ProjectTeamOptionDto>();
+        if (owner is not null)
+        {
+            participating.Add(owner);
+        }
+        participating.AddRange(shares.Select(s => new ProjectTeamOptionDto(s.TeamId, s.TeamName)));
+        participating = participating
+            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        await notifier.ProjectSharesUpdatedAsync(
+            projectId,
+            new ProjectSharesUpdatedEventDto(projectId, shares, participating),
+            ct);
     }
 }

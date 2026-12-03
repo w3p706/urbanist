@@ -84,6 +84,7 @@ public sealed class DepartmentCollaborationTests
         Guid OutsiderTeamId,
         Guid ProjectId,
         Guid ModelRootId,
+        Guid SalesUserId,
         HttpClient EaEditor,
         HttpClient SalesEditor,
         HttpClient ItEditor,
@@ -117,7 +118,7 @@ public sealed class DepartmentCollaborationTests
             new CreateUserRequest("out.ed@example.com", "Otto Extern", "Password123!", false, outsiderTeam.Id, TeamRoles.Editor));
 
         var (eaClient, _) = await LoginAsync(factory, "ea.lead@example.com", "Password123!");
-        var (salesClient, _) = await LoginAsync(factory, "sales.ed@example.com", "Password123!");
+        var (salesClient, salesAuth) = await LoginAsync(factory, "sales.ed@example.com", "Password123!");
         var (itClient, _) = await LoginAsync(factory, "it.ed@example.com", "Password123!");
         var (auditClient, _) = await LoginAsync(factory, "audit.ed@example.com", "Password123!");
         var (outsiderClient, _) = await LoginAsync(factory, "out.ed@example.com", "Password123!");
@@ -149,6 +150,7 @@ public sealed class DepartmentCollaborationTests
             outsiderTeam.Id,
             project.Id,
             root.Id,
+            salesAuth.User.Id,
             eaClient,
             salesClient,
             itClient,
@@ -385,5 +387,186 @@ public sealed class DepartmentCollaborationTests
             $"/api/projects/{fx.ProjectId}/views/{view.Id}/nodes/{placed.Node.Id}/position",
             new { x = 300, y = 200 });
         Assert.Equal(HttpStatusCode.OK, moveUnlockedResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task AiApplyDiagram_EnforcesPackageStewardship_PersonalViewOwnership_And_ViewWriteLock()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupDepartmentsAsync(factory);
+
+        var salesPkg = (await (await fx.EaEditor.PostAsJsonAsync($"/api/projects/{fx.ProjectId}/packages",
+            new CreatePackageRequest(fx.ModelRootId, null, "Vertrieb", OwnerTeamId: fx.SalesTeamId)))
+            .Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+        var itPkg = (await (await fx.EaEditor.PostAsJsonAsync($"/api/projects/{fx.ProjectId}/packages",
+            new CreatePackageRequest(fx.ModelRootId, null, "IT-Systeme", OwnerTeamId: fx.ItTeamId)))
+            .Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+
+        var itEl = (await (await fx.ItEditor.PostAsJsonAsync($"/api/projects/{fx.ProjectId}/elements",
+            new CreateElementRequest(itPkg.Id, ElementTypes.ArchiMateApplicationComponent, "SAP Core")))
+            .Content.ReadFromJsonAsync<ModelElementDto>(JsonOptions))!;
+
+        var salesView = (await (await fx.SalesEditor.PostAsJsonAsync($"/api/projects/{fx.ProjectId}/views",
+            new CreateViewRequest(salesPkg.Id, "Vertriebs-View", ViewTypes.ArchiMateLayered)))
+            .Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+        var itView = (await (await fx.ItEditor.PostAsJsonAsync($"/api/projects/{fx.ProjectId}/views",
+            new CreateViewRequest(itPkg.Id, "IT-View", ViewTypes.ArchiMateApplication)))
+            .Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+        var ownedItView = (await (await fx.ItEditor.PostAsJsonAsync($"/api/projects/{fx.ProjectId}/views",
+            new CreateViewRequest(itPkg.Id, "Geteilte IT-View", ViewTypes.ArchiMateApplication, OwnerUserId: fx.SalesUserId)))
+            .Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+
+        // 1. createView with allowed TargetPackageId, but one new node targeting foreign itPkg -> 403 and nothing persisted
+        var foreignNodeInCreateResp = await fx.SalesEditor.PostAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "createView",
+                TargetViewId: null,
+                ViewName: "Schmuggel-View",
+                ViewType: ViewTypes.ArchiMateLayered,
+                ViewDescription: "",
+                TargetPackageId: salesPkg.Id,
+                SuggestedModelRootName: null,
+                SuggestedModelNotation: null,
+                SuggestedPackageName: null,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("n1", false, null, false, null, null, salesPkg.Id, ElementTypes.ArchiMateBusinessProcess, "Vertriebsprozess", "", "", 100, 100, 220, 100),
+                    new ApplyAiNodeRequest("n2", false, null, false, null, null, itPkg.Id, ElementTypes.ArchiMateApplicationComponent, "Fremdes IT-System", "", "", 400, 100, 220, 100)
+                ],
+                Edges: []));
+        Assert.Equal(HttpStatusCode.Forbidden, foreignNodeInCreateResp.StatusCode);
+
+        // 2. extendView on own salesView with new node targeting foreign itPkg -> 403
+        var foreignNodeInExtendResp = await fx.SalesEditor.PostAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "extendView",
+                TargetViewId: salesView.Id,
+                ViewName: salesView.Name,
+                ViewType: salesView.ViewType,
+                ViewDescription: "",
+                TargetPackageId: salesPkg.Id,
+                SuggestedModelRootName: null,
+                SuggestedModelNotation: null,
+                SuggestedPackageName: null,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("n1", false, null, false, null, null, itPkg.Id, ElementTypes.ArchiMateApplicationComponent, "Fremdes IT-System 2", "", "", 100, 100, 220, 100)
+                ],
+                Edges: []));
+        Assert.Equal(HttpStatusCode.Forbidden, foreignNodeInExtendResp.StatusCode);
+
+        // 3. extendView on own salesView with foreign TargetPackageId and node.PackageId == null -> 403
+        var foreignTargetPkgInExtendResp = await fx.SalesEditor.PostAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "extendView",
+                TargetViewId: salesView.Id,
+                ViewName: salesView.Name,
+                ViewType: salesView.ViewType,
+                ViewDescription: "",
+                TargetPackageId: itPkg.Id,
+                SuggestedModelRootName: null,
+                SuggestedModelNotation: null,
+                SuggestedPackageName: null,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("n1", false, null, false, null, null, null, ElementTypes.ArchiMateApplicationComponent, "Fremdes IT-System 3", "", "", 100, 100, 220, 100)
+                ],
+                Edges: []));
+        Assert.Equal(HttpStatusCode.Forbidden, foreignTargetPkgInExtendResp.StatusCode);
+
+        // 4. extendView on foreign itView -> 403
+        var foreignViewExtendResp = await fx.SalesEditor.PostAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "extendView",
+                TargetViewId: itView.Id,
+                ViewName: itView.Name,
+                ViewType: itView.ViewType,
+                ViewDescription: "",
+                TargetPackageId: null,
+                SuggestedModelRootName: null,
+                SuggestedModelNotation: null,
+                SuggestedPackageName: null,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("e1", true, itEl.Id, false, null, null, itEl.PackageId, itEl.ElementType, itEl.Title, "", "", 100, 100, 220, 100)
+                ],
+                Edges: []));
+        Assert.Equal(HttpStatusCode.Forbidden, foreignViewExtendResp.StatusCode);
+
+        // 5. Personal View Owner can extend ownedItView with existing element + new element in salesPkg,
+        //    but gets 403 when trying to create a new element in foreign itPkg (explicit or fallback)
+        var ownedViewForbiddenNewElResp = await fx.SalesEditor.PostAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "extendView",
+                TargetViewId: ownedItView.Id,
+                ViewName: ownedItView.Name,
+                ViewType: ownedItView.ViewType,
+                ViewDescription: "",
+                TargetPackageId: null,
+                SuggestedModelRootName: null,
+                SuggestedModelNotation: null,
+                SuggestedPackageName: null,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("n1", false, null, false, null, null, null, ElementTypes.ArchiMateApplicationComponent, "Unerlaubt in IT-Package", "", "", 100, 100, 220, 100)
+                ],
+                Edges: []));
+        Assert.Equal(HttpStatusCode.Forbidden, ownedViewForbiddenNewElResp.StatusCode);
+
+        var ownedViewAllowedResp = await fx.SalesEditor.PostAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "extendView",
+                TargetViewId: ownedItView.Id,
+                ViewName: ownedItView.Name,
+                ViewType: ownedItView.ViewType,
+                ViewDescription: "",
+                TargetPackageId: null,
+                SuggestedModelRootName: null,
+                SuggestedModelNotation: null,
+                SuggestedPackageName: null,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("e1", true, itEl.Id, false, null, null, itEl.PackageId, itEl.ElementType, itEl.Title, "", "", 100, 100, 220, 100),
+                    new ApplyAiNodeRequest("n1", false, null, false, null, null, salesPkg.Id, ElementTypes.ArchiMateBusinessProcess, "Vertriebs-Nutzung", "", "", 400, 100, 220, 100)
+                ],
+                Edges: []));
+        Assert.Equal(HttpStatusCode.OK, ownedViewAllowedResp.StatusCode);
+
+        // 6. Locked view cannot be extended via apply-diagram -> 409 Conflict
+        Assert.Equal(HttpStatusCode.OK, (await fx.SalesEditor.PatchAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/views/{salesView.Id}",
+            new PatchViewRequest(IsLocked: true))).StatusCode);
+
+        var lockedExtendResp = await fx.SalesEditor.PostAsJsonAsync(
+            $"/api/projects/{fx.ProjectId}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "extendView",
+                TargetViewId: salesView.Id,
+                ViewName: salesView.Name,
+                ViewType: salesView.ViewType,
+                ViewDescription: "",
+                TargetPackageId: salesPkg.Id,
+                SuggestedModelRootName: null,
+                SuggestedModelNotation: null,
+                SuggestedPackageName: null,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("n1", false, null, false, null, null, salesPkg.Id, ElementTypes.ArchiMateBusinessProcess, "Nach Lock blockiert", "", "", 100, 100, 220, 100)
+                ],
+                Edges: []));
+        Assert.Equal(HttpStatusCode.Conflict, lockedExtendResp.StatusCode);
+
+        // Atomicity check: none of the rejected elements/views were created
+        var ws = (await (await fx.EaEditor.GetAsync($"/api/projects/{fx.ProjectId}/workspace"))
+            .Content.ReadFromJsonAsync<ProjectWorkspaceDto>(JsonOptions))!;
+        Assert.DoesNotContain(ws.Views, v => v.Name == "Schmuggel-View");
+        Assert.DoesNotContain(ws.Elements, e => e.Title is "Vertriebsprozess" or "Fremdes IT-System" or "Fremdes IT-System 2" or "Fremdes IT-System 3" or "Unerlaubt in IT-Package" or "Nach Lock blockiert");
+        Assert.Empty(ws.Views.Single(v => v.Id == salesView.Id).Nodes);
     }
 }

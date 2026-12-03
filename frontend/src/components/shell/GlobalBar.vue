@@ -239,7 +239,7 @@ async function handleLogout() {
   if (!confirmDiscardInspector()) return
   await inbox.stop()
   await workspace.unloadProject()
-  auth.logout()
+  await auth.logout()
   await router.push({ name: 'login' })
 }
 

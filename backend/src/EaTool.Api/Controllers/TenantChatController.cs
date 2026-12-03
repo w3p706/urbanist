@@ -18,15 +18,18 @@ public sealed class TenantChatController : ControllerBase
 {
     private readonly AiModelChatService _chatService;
     private readonly AiModelChatJobManager _jobManager;
+    private readonly AiJobConcurrencyLimiter _concurrencyLimiter;
     private readonly EaToolDbContext _db;
 
     public TenantChatController(
         AiModelChatService chatService,
         AiModelChatJobManager jobManager,
+        AiJobConcurrencyLimiter concurrencyLimiter,
         EaToolDbContext db)
     {
         _chatService = chatService;
         _jobManager = jobManager;
+        _concurrencyLimiter = concurrencyLimiter;
         _db = db;
     }
 
@@ -115,28 +118,45 @@ public sealed class TenantChatController : ControllerBase
     {
         var userId = CurrentUserId;
         if (userId == Guid.Empty) return Unauthorized();
-        if (_db.ActiveTenantId is not { } tenantId) return NotFound(new { message = "Kein Mandant ausgewählt." });
+        if (_db.ActiveTenantId is not { } tenantId || tenantId == Guid.Empty) return NotFound(new { message = "Kein Mandant ausgewählt." });
 
         try
         {
-            var (userMessage, threadTitle, effectiveAllowMutations) = await _chatService.AppendUserMessageAsync(
-                null, threadId, userId, null, request, ct);
+            await _chatService.EnsureCanAppendMessageAsync(null, threadId, userId, request, ct);
 
-            var job = _jobManager.StartJob(
-                null,
-                tenantId,
-                threadId,
-                userId,
-                null,
-                effectiveAllowMutations,
-                userMessage,
-                threadTitle,
-                request.Context,
-                request.ReasoningEffort,
-                request.Provider,
-                request.ModelId);
+            var lease = _concurrencyLimiter.Acquire(userId, tenantId);
+            try
+            {
+                var (userMessage, threadTitle, effectiveAllowMutations) = await _chatService.AppendUserMessageAsync(
+                    null, threadId, userId, null, request, ct);
 
-            return StatusCode(StatusCodes.Status202Accepted, job);
+                var job = _jobManager.StartJob(
+                    null,
+                    tenantId,
+                    threadId,
+                    userId,
+                    null,
+                    effectiveAllowMutations,
+                    userMessage,
+                    threadTitle,
+                    request.Context,
+                    request.ReasoningEffort,
+                    request.Provider,
+                    request.ModelId,
+                    effectiveTenantId: tenantId,
+                    preAcquiredLease: lease);
+
+                return StatusCode(StatusCodes.Status202Accepted, job);
+            }
+            catch
+            {
+                lease.Dispose();
+                throw;
+            }
+        }
+        catch (AiConcurrencyLimitExceededException ex)
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { message = ex.Message });
         }
         catch (KeyNotFoundException ex)
         {
@@ -153,8 +173,9 @@ public sealed class TenantChatController : ControllerBase
     {
         var userId = CurrentUserId;
         if (userId == Guid.Empty) return Unauthorized();
+        if (_db.ActiveTenantId is not { } tenantId || tenantId == Guid.Empty) return NotFound(new { message = "Kein Mandant ausgewählt." });
 
-        var job = _jobManager.GetJob(null, jobId, userId);
+        var job = _jobManager.GetJob(null, tenantId, jobId, userId);
         return job is null
             ? NotFound(new { message = "Chat-Job wurde nicht gefunden oder ist abgelaufen." })
             : Ok(job);
@@ -165,8 +186,9 @@ public sealed class TenantChatController : ControllerBase
     {
         var userId = CurrentUserId;
         if (userId == Guid.Empty) return Unauthorized();
+        if (_db.ActiveTenantId is not { } tenantId || tenantId == Guid.Empty) return NotFound(new { message = "Kein Mandant ausgewählt." });
 
-        _jobManager.CancelJob(null, jobId, userId);
+        _jobManager.CancelJob(null, tenantId, jobId, userId);
         return NoContent();
     }
 }

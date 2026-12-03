@@ -158,7 +158,7 @@ When adding or changing element/relationship/view properties:
 - **Vue & TypeScript:** Use `<script setup lang="ts">`, `@/` imports, and Pinia Setup Stores. `tsconfig.json` enforces `strict: true`, `noUnusedLocals: true`, and `noUnusedParameters: true` — remove unused imports/variables or `npm run build` will fail.
 - **Styling:** Use semantic CSS custom properties from `frontend/src/styles/main.css` and scoped component styles; use `lucide-vue-next` for UI icons and `ArchiMateIcon.vue` / `BpmnIcon.vue` / `BpmnNodeShape.vue` for notation symbols.
 - **XSS Safety:** Always render Markdown (element notes, comments, AI chat responses) through `frontend/src/utils/markdown.ts` — never bind unsanitized HTML to `v-html`.
-- **Production Secrets Guard:** `Program.cs` intentionally refuses to start in `Production` if `Jwt:Secret` (< 32 bytes or dev fallback) or `Admin:Password` uses default/placeholder values. Never weaken these startup checks.
+- **Production & Staging Secrets Guard:** `Program.cs` (via `StartupSecretsValidator`) intentionally refuses to start in all non-`Development`/`Testing` environments (including `Production` and `Staging`) if `Jwt:Secret` (< 32 bytes or dev fallback) or `Admin:Password` uses default/placeholder values. Never weaken these startup checks.
 
 ---
 

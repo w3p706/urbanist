@@ -972,16 +972,16 @@ public sealed class McpServerTests
             var root = linkDoc.RootElement;
             Assert.StartsWith("http://localhost:8080/v/", root.GetProperty("studioUrl").GetString());
             var exportUrl = root.GetProperty("exportUrl").GetString()!;
-            Assert.StartsWith("http://localhost:8080/export/view/exp_", exportUrl);
-            Assert.Equal($"{exportUrl}?autoExport=png", root.GetProperty("pngExportUrl").GetString());
-            Assert.Equal($"{exportUrl}?autoExport=pdf", root.GetProperty("pdfExportUrl").GetString());
-            Assert.Equal($"{exportUrl}?autoExport=pdf", root.GetProperty("selectedUrl").GetString());
-            exportToken = exportUrl.Split("/export/view/")[1];
+            Assert.StartsWith("http://localhost:8080/export/view#token=exp_", exportUrl);
+            exportToken = exportUrl.Split("#token=")[1];
+            Assert.Equal($"http://localhost:8080/export/view?autoExport=png#token={exportToken}", root.GetProperty("pngExportUrl").GetString());
+            Assert.Equal($"http://localhost:8080/export/view?autoExport=pdf#token={exportToken}", root.GetProperty("pdfExportUrl").GetString());
+            Assert.Equal($"http://localhost:8080/export/view?autoExport=pdf#token={exportToken}", root.GetProperty("selectedUrl").GetString());
         }
 
-        // Anonymous browser fetches snapshot without any Authorization header
+        // Anonymous browser fetches snapshot via POST body without any Authorization header
         var anonBrowser = factory.CreateClient();
-        var snapResp = await anonBrowser.GetAsync($"/api/mcp/view-exports/{exportToken}");
+        var snapResp = await anonBrowser.PostAsJsonAsync("/api/mcp/view-exports/snapshot", new InspectTokenRequest(exportToken));
         Assert.Equal(HttpStatusCode.OK, snapResp.StatusCode);
         Assert.Contains("no-store", snapResp.Headers.CacheControl?.ToString() ?? string.Empty);
 
@@ -994,7 +994,7 @@ public sealed class McpServerTests
 
         // Advance clock past 3 minutes -> export link expires immediately (404)
         clock.Advance(TimeSpan.FromMinutes(4));
-        var expiredSnapResp = await anonBrowser.GetAsync($"/api/mcp/view-exports/{exportToken}");
+        var expiredSnapResp = await anonBrowser.PostAsJsonAsync("/api/mcp/view-exports/snapshot", new InspectTokenRequest(exportToken));
         Assert.Equal(HttpStatusCode.NotFound, expiredSnapResp.StatusCode);
 
         // Issue a fresh link, then revoke the PAT -> export link immediately invalidates (404)
@@ -1004,13 +1004,13 @@ public sealed class McpServerTests
         using (linkDoc2)
         {
             Assert.False(linkErr2);
-            exportToken2 = linkDoc2.RootElement.GetProperty("exportUrl").GetString()!.Split("/export/view/")[1];
+            exportToken2 = linkDoc2.RootElement.GetProperty("exportUrl").GetString()!.Split("#token=")[1];
         }
 
         var revokeResp = await fx.ViewerClient.DeleteAsync($"/api/mcp/tokens/{viewerPat.Token.Id}");
         Assert.Equal(HttpStatusCode.NoContent, revokeResp.StatusCode);
 
-        var revokedSnapResp = await anonBrowser.GetAsync($"/api/mcp/view-exports/{exportToken2}");
+        var revokedSnapResp = await anonBrowser.PostAsJsonAsync("/api/mcp/view-exports/snapshot", new InspectTokenRequest(exportToken2));
         Assert.Equal(HttpStatusCode.NotFound, revokedSnapResp.StatusCode);
 
         // Outsider cannot request export link for foreign project -> neutral error
@@ -1023,6 +1023,143 @@ public sealed class McpServerTests
         {
             Assert.True(foreignErr);
             Assert.Contains("Workspace nicht gefunden", foreignPayload.RootElement.GetProperty("error").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task CreateOrExtendDiagramView_EnforcesPackageStewardship_And_ViewWriteLock()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupFixtureAsync(factory);
+
+        // Share ProjectA with TeamB (OutsiderClient) as Editor so OutsiderClient has Edit role in the workspace
+        // but NO package stewardship over TeamA packages
+        var shareResp = await fx.EditorClient.PutAsJsonAsync(
+            $"/api/projects/{fx.ProjectAId}/shares/{fx.TeamBId}",
+            new UpsertProjectTeamShareRequest(TeamRoles.Editor));
+        Assert.Equal(HttpStatusCode.OK, shareResp.StatusCode);
+
+        var teamAPkg = (await (await fx.EditorClient.PostAsJsonAsync($"/api/projects/{fx.ProjectAId}/packages",
+            new CreatePackageRequest(fx.ModelRootId, null, "Team A Bereich", OwnerTeamId: fx.TeamAId)))
+            .Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+        var teamBPkg = (await (await fx.EditorClient.PostAsJsonAsync($"/api/projects/{fx.ProjectAId}/packages",
+            new CreatePackageRequest(fx.ModelRootId, null, "Team B Bereich", OwnerTeamId: fx.TeamBId)))
+            .Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+
+        var teamAView = (await (await fx.EditorClient.PostAsJsonAsync($"/api/projects/{fx.ProjectAId}/views",
+            new CreateViewRequest(teamAPkg.Id, "Team A View", ViewTypes.ArchiMateApplication)))
+            .Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+        var teamBView = (await (await fx.OutsiderClient.PostAsJsonAsync($"/api/projects/{fx.ProjectAId}/views",
+            new CreateViewRequest(teamBPkg.Id, "Team B View", ViewTypes.ArchiMateApplication)))
+            .Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+
+        var patResp = await fx.OutsiderClient.PostAsJsonAsync("/api/mcp/tokens",
+            new CreatePersonalAccessTokenRequest("Team B MCP", [McpScopes.Read, McpScopes.Write]));
+        patResp.EnsureSuccessStatusCode();
+        var pat = (await patResp.Content.ReadFromJsonAsync<CreatePersonalAccessTokenResponse>(JsonOptions))!;
+        var teamBMcp = CreatePatClient(factory, pat.RawToken);
+
+        // 1. createView into foreign teamAPkg -> isError == true
+        var (pkgErr, pkgDoc) = await CallMcpToolAsync(teamBMcp, "create_or_extend_diagram_view", new
+        {
+            projectId = fx.ProjectAId,
+            mode = "createView",
+            viewName = "Fremde View",
+            viewType = ViewTypes.ArchiMateApplication,
+            targetPackageId = teamAPkg.Id,
+            nodes = new object[]
+            {
+                new { refId = "n1", elementType = ElementTypes.ArchiMateApplicationComponent, title = "Verbotenes Element" }
+            }
+        });
+        using (pkgDoc)
+        {
+            Assert.True(pkgErr);
+        }
+
+        // 2. createView into own teamBPkg, but second new node tries to write into foreign teamAPkg -> isError == true and atomic rollback
+        var (nodePkgErr, nodePkgDoc) = await CallMcpToolAsync(teamBMcp, "create_or_extend_diagram_view", new
+        {
+            projectId = fx.ProjectAId,
+            mode = "createView",
+            viewName = "Gemischte View",
+            viewType = ViewTypes.ArchiMateApplication,
+            targetPackageId = teamBPkg.Id,
+            nodes = new object[]
+            {
+                new { refId = "n1", elementType = ElementTypes.ArchiMateApplicationComponent, title = "Eigenes Element Abgebrochen" },
+                new { refId = "n2", packageId = teamAPkg.Id.ToString(), elementType = ElementTypes.ArchiMateApplicationComponent, title = "Fremdes Node Element" }
+            }
+        });
+        using (nodePkgDoc)
+        {
+            Assert.True(nodePkgErr);
+        }
+
+        // 3. extendView on foreign teamAView -> isError == true
+        var (foreignViewErr, foreignViewDoc) = await CallMcpToolAsync(teamBMcp, "create_or_extend_diagram_view", new
+        {
+            projectId = fx.ProjectAId,
+            mode = "extendView",
+            targetViewId = teamAView.Id,
+            nodes = new object[]
+            {
+                new { refId = "n1", existingElementId = fx.ElementAId.ToString() }
+            }
+        });
+        using (foreignViewDoc)
+        {
+            Assert.True(foreignViewErr);
+        }
+
+        // 4. extendView on own, but locked teamBView -> isError == true (write-lock enforced)
+        Assert.Equal(HttpStatusCode.OK, (await fx.OutsiderClient.PatchAsJsonAsync(
+            $"/api/projects/{fx.ProjectAId}/views/{teamBView.Id}",
+            new PatchViewRequest(IsLocked: true))).StatusCode);
+
+        var (lockedErr, lockedDoc) = await CallMcpToolAsync(teamBMcp, "create_or_extend_diagram_view", new
+        {
+            projectId = fx.ProjectAId,
+            mode = "extendView",
+            targetViewId = teamBView.Id,
+            nodes = new object[]
+            {
+                new { refId = "n1", elementType = ElementTypes.ArchiMateApplicationComponent, title = "Gesperrtes Element" }
+            }
+        });
+        using (lockedDoc)
+        {
+            Assert.True(lockedErr);
+            Assert.Contains("schreibgeschützt", lockedDoc.RootElement.GetProperty("error").GetString());
+        }
+
+        // Verify nothing leaked into the workspace
+        var wsBeforeUnlock = (await (await fx.EditorClient.GetAsync($"/api/projects/{fx.ProjectAId}/workspace"))
+            .Content.ReadFromJsonAsync<ProjectWorkspaceDto>(JsonOptions))!;
+        Assert.DoesNotContain(wsBeforeUnlock.Views, v => v.Name is "Fremde View" or "Gemischte View");
+        Assert.DoesNotContain(wsBeforeUnlock.Elements, e => e.Title is "Verbotenes Element" or "Eigenes Element Abgebrochen" or "Fremdes Node Element" or "Gesperrtes Element");
+        Assert.Empty(wsBeforeUnlock.Views.Single(v => v.Id == teamBView.Id).Nodes);
+
+        // 5. Unlock teamBView -> extendView succeeds
+        Assert.Equal(HttpStatusCode.OK, (await fx.OutsiderClient.PatchAsJsonAsync(
+            $"/api/projects/{fx.ProjectAId}/views/{teamBView.Id}",
+            new PatchViewRequest(IsLocked: false))).StatusCode);
+
+        var (unlockedErr, unlockedDoc) = await CallMcpToolAsync(teamBMcp, "create_or_extend_diagram_view", new
+        {
+            projectId = fx.ProjectAId,
+            mode = "extendView",
+            targetViewId = teamBView.Id,
+            nodes = new object[]
+            {
+                new { refId = "portal", existingElementId = fx.ElementAId.ToString() },
+                new { refId = "intake", elementType = ElementTypes.ArchiMateApplicationComponent, title = "Order Intake" }
+            }
+        });
+        using (unlockedDoc)
+        {
+            Assert.False(unlockedErr, unlockedDoc.RootElement.ToString());
+            Assert.Equal(2, unlockedDoc.RootElement.GetProperty("addedViewNodeCount").GetInt32());
         }
     }
 }

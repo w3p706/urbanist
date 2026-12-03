@@ -63,7 +63,7 @@ Im Kern trennt Urbanist strikt zwischen dem **semantischen Architekturmodell** (
 | **Frontend** | Vue 3, TypeScript, Vite, Pinia, Vue Router, **Vue Flow**, **ELK.js** | Mandanten-Cockpit, Studio mit 6 Bereichen (*Modell*, *Portfolio*, *Transformation*, *Qualität*, *Kommentare*, *Einstellungen*), KI-Chat, Admin-Konsole |
 | **Reverse Proxy** | Nginx 1.27 (Alpine) | Auslieferung der SPA (`/`), Proxy für REST-API (`/api/*`), MCP (`/api/mcp`) und SignalR WebSockets (`/hubs/*`) |
 | **Backend** | ASP.NET Core (.NET 10), EF Core, **SignalR**, `JsonSchema.Net`, `Microsoft.Extensions.AI`, MailKit | REST-API, Streamable-HTTP-MCP-Server, JWT-/Refresh-Token-Auth & PATs, Mandanten-RBAC, JSON-Import/Export, KI-Pipeline, Transactional-Email-Outbox |
-| **Datenbank** | PostgreSQL 16 (Alpine) | Persistente Datenhaltung mit EF-Core-Migrationen und benanntem Docker-Volume (`postgres_data`) |
+| **Datenbank** | PostgreSQL 19 (Alpine) | Persistente Datenhaltung mit EF-Core-Migrationen und benanntem Docker-Volume (`postgres_data`) |
 | **Deployment** | Docker Compose | Entwicklungs-Setup (`docker-compose.yml` + Override) und gehärtetes Produktions-Setup (`docker-compose.prod.yml`) |
 
 ---
@@ -79,7 +79,7 @@ Im Kern trennt Urbanist strikt zwischen dem **semantischen Architekturmodell** (
 docker compose up --build -d
 ```
 
-Sobald alle Dienste gesund gestartet sind:
+Sobald alle Dienste gesund gestartet sind (über `docker-compose.override.yml` ausschliesslich lokal an `127.0.0.1` gebunden):
 - **Web-Oberfläche:** [http://localhost:8080](http://localhost:8080)
 - **Backend-API Healthcheck (direkt):** [http://localhost:5080/api/health](http://localhost:5080/api/health)
 - **Backend-API Healthcheck (über Nginx):** [http://localhost:8080/api/health](http://localhost:8080/api/health)
@@ -107,9 +107,9 @@ Im Entwicklungsmodus (`docker-compose.override.yml` setzt `ASPNETCORE_ENVIRONMEN
 
 ---
 
-## Produktions-Deployment (Docker Compose)
+## Produktions- und Staging-Deployment (Docker Compose)
 
-Für den produktiven Betrieb werden explizit `docker-compose.yml` und `docker-compose.prod.yml` kombiniert (ohne `docker-compose.override.yml`):
+Für den produktiven Betrieb und Staging-Instanzen werden explizit `docker-compose.yml` und `docker-compose.prod.yml` kombiniert (ohne `docker-compose.override.yml`):
 
 1. `.env.example` kopieren und alle Platzhalter durch starke Zufallswerte ersetzen:
 
@@ -121,7 +121,7 @@ openssl rand -base64 48
 ```
 
 2. Pflichtwerte `POSTGRES_PASSWORD`, `JWT_SECRET` (mind. 32 Zeichen), `PUBLIC_ORIGIN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` sowie die gewünschten E-Mail-Variablen (`Smtp` oder `Scaleway`) in `.env` konfigurieren.
-   > **Sicherheitshinweis:** Im Modus `Production` verweigert das Backend bewusst den Start, falls `JWT_SECRET` oder `ADMIN_PASSWORD` leer, zu kurz oder auf bekannten Entwicklungs-/Platzhalter-Werten belassen wurden. Demo-Konten werden in Produktion nicht angelegt.
+   > **Sicherheitshinweis:** Ausserhalb von `Development` und `Testing` (also insbesondere in `Production` und `Staging`) verweigert das Backend bewusst den Start, falls `JWT_SECRET` oder `ADMIN_PASSWORD` leer, zu kurz oder auf bekannten Entwicklungs-/Platzhalter-Werten belassen wurden. Demo-Konten werden nur im Modus `Development` automatisch angelegt.
    >
    > **KI-Anbieter einrichten:** API-Schlüssel und freigeschaltete Modelle für **OpenAI**, **Anthropic** und **Google Gemini** werden nicht in `.env`, sondern nach dem Start direkt in der Web-Administration (`/admin` → *KI-Anbieter & Modelle*) hinterlegt und mit AES-256-GCM verschlüsselt in PostgreSQL gespeichert.
 
@@ -156,7 +156,7 @@ Modellinhalte inkl. Views, Layout, Portfolio-Bewertungen, Lebenszyklusdaten, Arc
 ### Voraussetzungen
 - **.NET 10 SDK**
 - **Node.js 20+** (empfohlen: Node 22)
-- Laufende **PostgreSQL 16**-Instanz (z. B. `docker compose up -d postgres`)
+- Laufende **PostgreSQL 19**-Instanz (z. B. `docker compose up -d postgres`)
 
 ### Backend & Frontend starten
 
@@ -221,6 +221,7 @@ Für weitere Läufe genügt `npm --prefix frontend run test:e2e`. Das Skript bau
 
 - **Mandanten-Kontext im Browser & per API:** Benutzer mit Mitgliedschaften in mehreren Mandanten wählen ihren aktiven Mandanten pro Browser-Tab in der Kopfleiste. REST-Clients rufen ihre Mandanten über `GET /api/tenants` ab und übergeben bei mehreren Mitgliedschaften den Header `X-Tenant-Id` (bei genau einer Mitgliedschaft wird dieser automatisch aufgelöst). MCP-Clients arbeiten im Mandanten, für den das persönliche Token (PAT) ausgestellt wurde.
 - **In-place-Upgrade bestehender Instanzen:** Beim Update einer älteren Einzelmandanten-Datenbank ordnen die EF-Core-Migrationen vorhandene Teams, Workspaces, Teammitglieder und bestehende MCP-Tokens verlustfrei dem **Standard-Mandanten** zu; Konten, Passwörter, Modellinhalte und Kurzlinks bleiben vollständig erhalten. Vor dem Update Datenbank sichern, alte Instanz stoppen und neue Version mit `Database__AutoMigrate=true` starten (optional vorab testbar per `bash scripts/test-tenant-migration.sh`). Anschliessend kann unter `/admin` eine verantwortliche Person für den Standard-Mandanten benannt sowie jeder weitere Mandant mit eigenem Mandantenadministrator angelegt werden.
+- **PostgreSQL-Upgrade (16 → 19):** `postgres:19-alpine` bindet das Docker-Volume neu unter `/var/lib/postgresql` ein (`PGDATA=/var/lib/postgresql/19/docker`) statt wie bisher unter `/var/lib/postgresql/data`. Bestehende PostgreSQL-16-Instanzen lassen sich deshalb nicht direkt über einen Image-Tausch auf demselben Volume hochziehen, sondern müssen per `pg_dump -Fc` gesichert, auf ein frisches Volume eingespielt (`pg_restore` ohne `--create` auf die Zieldatenbank plus `ANALYZE;`) und danach gestartet werden.
 
 ---
 

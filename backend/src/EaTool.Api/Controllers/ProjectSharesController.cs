@@ -192,42 +192,11 @@ public sealed class ProjectSharesController : ControllerBase
         return NoContent();
     }
 
-    private async Task<IReadOnlyList<ProjectTeamShareDto>> LoadShareDtosAsync(Guid projectId, CancellationToken ct)
-    {
-        return await (
-            from s in _db.ProjectTeamShares.AsNoTracking()
-            join t in _db.Teams.AsNoTracking() on s.TeamId equals t.Id
-            where s.ProjectId == projectId
-            orderby t.Name
-            select new ProjectTeamShareDto(s.TeamId, t.Name, s.Role, s.CreatedAt)
-        ).ToListAsync(ct);
-    }
+    private Task<IReadOnlyList<ProjectTeamShareDto>> LoadShareDtosAsync(Guid projectId, CancellationToken ct) =>
+        _accessService.GetProjectTeamSharesAsync(projectId, ct);
 
-    private async Task BroadcastSharesUpdatedAsync(Guid projectId, CancellationToken ct)
-    {
-        var owner = await (
-            from p in _db.Projects.AsNoTracking()
-            join t in _db.Teams.AsNoTracking() on p.TeamId equals t.Id
-            where p.Id == projectId
-            select new ProjectTeamOptionDto(t.Id, t.Name)
-        ).SingleOrDefaultAsync(ct);
-
-        var shares = await LoadShareDtosAsync(projectId, ct);
-        var participating = new List<ProjectTeamOptionDto>();
-        if (owner is not null)
-        {
-            participating.Add(owner);
-        }
-        participating.AddRange(shares.Select(s => new ProjectTeamOptionDto(s.TeamId, s.TeamName)));
-        participating = participating
-            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        await _notifier.ProjectSharesUpdatedAsync(
-            projectId,
-            new ProjectSharesUpdatedEventDto(projectId, shares, participating),
-            ct);
-    }
+    private Task BroadcastSharesUpdatedAsync(Guid projectId, CancellationToken ct) =>
+        _accessService.BroadcastProjectSharesUpdatedAsync(projectId, _notifier, ct);
 
     private Guid GetCurrentUserId()
     {

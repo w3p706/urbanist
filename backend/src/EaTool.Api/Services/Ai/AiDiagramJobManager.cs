@@ -19,86 +19,107 @@ public sealed class AiDiagramJobManager
     private static readonly TimeSpan JobTtl = TimeSpan.FromMinutes(30);
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly AiJobConcurrencyLimiter _concurrencyLimiter;
     private readonly ILogger<AiDiagramJobManager> _logger;
     private readonly ConcurrentDictionary<Guid, JobState> _jobs = new();
     private readonly ConcurrentDictionary<Guid, LayoutJobState> _layoutJobs = new();
 
     public AiDiagramJobManager(
         IServiceScopeFactory scopeFactory,
+        AiJobConcurrencyLimiter concurrencyLimiter,
         ILogger<AiDiagramJobManager> logger)
     {
         _scopeFactory = scopeFactory;
+        _concurrencyLimiter = concurrencyLimiter;
         _logger = logger;
     }
 
     public AiDiagramJobStatusResponse StartJob(
         Guid projectId,
-        Guid? ownerUserId,
+        Guid tenantId,
+        Guid ownerUserId,
         GenerateAiDiagramRequest request)
     {
         CleanupExpiredJobs();
 
-        var now = DateTime.UtcNow;
-        var state = new JobState
+        var lease = _concurrencyLimiter.Acquire(ownerUserId, tenantId);
+        JobState state;
+        try
         {
-            JobId = Guid.NewGuid(),
-            ProjectId = projectId,
-            OwnerUserId = ownerUserId,
-            Status = "running",
-            Stage = "queued",
-            StatusMessage = "Anfrage angenommen – starte KI-Generierung …",
-            StartedAtUtc = now,
-            UpdatedAtUtc = now,
-            Cts = new CancellationTokenSource()
-        };
-        state.AddStep("queued", state.StatusMessage, now);
+            var now = DateTime.UtcNow;
+            state = new JobState
+            {
+                JobId = Guid.NewGuid(),
+                ProjectId = projectId,
+                OwnerUserId = ownerUserId,
+                Status = "running",
+                Stage = "queued",
+                StatusMessage = "Anfrage angenommen – starte KI-Generierung …",
+                StartedAtUtc = now,
+                UpdatedAtUtc = now,
+                Cts = new CancellationTokenSource()
+            };
+            state.AddStep("queued", state.StatusMessage, now);
 
-        _jobs[state.JobId] = state;
+            _jobs[state.JobId] = state;
 
-        _ = Task.Run(async () =>
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
+                    db.ActiveTenantId = await db.Projects.Where(p => p.Id == projectId).Select(p => p.TenantId).SingleAsync(state.Cts.Token);
+                    var access = await scope.ServiceProvider.GetRequiredService<ProjectAccessService>()
+                        .GetProjectAccessAsync(ownerUserId, projectId, state.Cts.Token);
+                    if (!access.CanEdit) throw new InvalidOperationException("Die Bearbeitungsberechtigung wurde entzogen.");
+
+                    var aiService = scope.ServiceProvider.GetRequiredService<AiDiagramService>();
+
+                    var draft = await aiService.GenerateDraftAsync(
+                        projectId,
+                        request,
+                        state.Cts.Token,
+                        update => state.ApplyProgress(update),
+                        access);
+
+                    lease.Dispose();
+                    state.MarkCompleted(draft);
+                }
+                catch (OperationCanceledException) when (state.Cts.IsCancellationRequested)
+                {
+                    lease.Dispose();
+                    state.MarkCancelled();
+                }
+                catch (OperationCanceledException)
+                {
+                    lease.Dispose();
+                    state.MarkFailed("Zeitüberschreitung beim KI-Anbieter. Bitte ggf. eine kürzere Beschreibung oder niedrigere Denktiefe wählen.");
+                }
+                catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException)
+                {
+                    _logger.LogWarning(ex, "AI background job {JobId} failed for project {ProjectId}.", state.JobId, projectId);
+                    lease.Dispose();
+                    state.MarkFailed(ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Unexpected failure in AI background job {JobId} for project {ProjectId}.", state.JobId, projectId);
+                    lease.Dispose();
+                    state.MarkFailed($"Unerwarteter Fehler bei der KI-Generierung: {ex.Message}");
+                }
+                finally
+                {
+                    lease.Dispose();
+                    state.Cts.Dispose();
+                }
+            });
+        }
+        catch
         {
-            try
-            {
-                using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
-                db.ActiveTenantId = await db.Projects.Where(p => p.Id == projectId).Select(p => p.TenantId).SingleAsync(state.Cts.Token);
-                var access = await scope.ServiceProvider.GetRequiredService<ProjectAccessService>()
-                    .GetProjectAccessAsync(ownerUserId ?? Guid.Empty, projectId, state.Cts.Token);
-                if (!access.CanEdit) throw new InvalidOperationException("Die Bearbeitungsberechtigung wurde entzogen.");
-
-                var aiService = scope.ServiceProvider.GetRequiredService<AiDiagramService>();
-
-                var draft = await aiService.GenerateDraftAsync(
-                    projectId,
-                    request,
-                    state.Cts.Token,
-                    update => state.ApplyProgress(update));
-
-                state.MarkCompleted(draft);
-            }
-            catch (OperationCanceledException) when (state.Cts.IsCancellationRequested)
-            {
-                state.MarkCancelled();
-            }
-            catch (OperationCanceledException)
-            {
-                state.MarkFailed("Zeitüberschreitung beim KI-Anbieter. Bitte ggf. eine kürzere Beschreibung oder niedrigere Denktiefe wählen.");
-            }
-            catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException)
-            {
-                _logger.LogWarning(ex, "AI background job {JobId} failed for project {ProjectId}.", state.JobId, projectId);
-                state.MarkFailed(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Unexpected failure in AI background job {JobId} for project {ProjectId}.", state.JobId, projectId);
-                state.MarkFailed($"Unerwarteter Fehler bei der KI-Generierung: {ex.Message}");
-            }
-            finally
-            {
-                state.Cts.Dispose();
-            }
-        });
+            lease.Dispose();
+            throw;
+        }
 
         return state.ToResponse();
     }
@@ -142,71 +163,88 @@ public sealed class AiDiagramJobManager
 
     public AiLayoutJobStatusResponse StartLayoutJob(
         Guid projectId,
-        Guid? ownerUserId,
+        Guid tenantId,
+        Guid ownerUserId,
         OptimizeAiLayoutRequest request)
     {
         CleanupExpiredJobs();
 
-        var now = DateTime.UtcNow;
-        var state = new LayoutJobState
+        var lease = _concurrencyLimiter.Acquire(ownerUserId, tenantId);
+        LayoutJobState state;
+        try
         {
-            JobId = Guid.NewGuid(),
-            ProjectId = projectId,
-            OwnerUserId = ownerUserId,
-            Status = "running",
-            Stage = "queued",
-            StatusMessage = "Starte KI-Layout-Optimierung …",
-            StartedAtUtc = now,
-            UpdatedAtUtc = now,
-            Cts = new CancellationTokenSource()
-        };
-        state.AddStep("queued", state.StatusMessage, now);
+            var now = DateTime.UtcNow;
+            state = new LayoutJobState
+            {
+                JobId = Guid.NewGuid(),
+                ProjectId = projectId,
+                OwnerUserId = ownerUserId,
+                Status = "running",
+                Stage = "queued",
+                StatusMessage = "Starte KI-Layout-Optimierung …",
+                StartedAtUtc = now,
+                UpdatedAtUtc = now,
+                Cts = new CancellationTokenSource()
+            };
+            state.AddStep("queued", state.StatusMessage, now);
 
-        _layoutJobs[state.JobId] = state;
+            _layoutJobs[state.JobId] = state;
 
-        _ = Task.Run(async () =>
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
+                    db.ActiveTenantId = await db.Projects.Where(p => p.Id == projectId).Select(p => p.TenantId).SingleAsync(state.Cts.Token);
+                    var access = await scope.ServiceProvider.GetRequiredService<ProjectAccessService>()
+                        .GetProjectAccessAsync(ownerUserId, projectId, state.Cts.Token);
+                    if (!access.CanEdit) throw new InvalidOperationException("Die Bearbeitungsberechtigung wurde entzogen.");
+
+                    var layoutService = scope.ServiceProvider.GetRequiredService<AiLayoutService>();
+
+                    var plan = await layoutService.OptimizeLayoutAsync(
+                        request,
+                        state.Cts.Token,
+                        update => state.ApplyProgress(update));
+
+                    lease.Dispose();
+                    state.MarkCompleted(plan);
+                }
+                catch (OperationCanceledException) when (state.Cts.IsCancellationRequested)
+                {
+                    lease.Dispose();
+                    state.MarkCancelled();
+                }
+                catch (OperationCanceledException)
+                {
+                    lease.Dispose();
+                    state.MarkFailed("Zeitüberschreitung bei der KI-Layout-Optimierung.");
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                {
+                    _logger.LogWarning(ex, "AI layout job {JobId} failed for project {ProjectId}.", state.JobId, projectId);
+                    lease.Dispose();
+                    state.MarkFailed(ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Unexpected failure in AI layout job {JobId} for project {ProjectId}.", state.JobId, projectId);
+                    lease.Dispose();
+                    state.MarkFailed($"Unerwarteter Fehler bei der Layout-Optimierung: {ex.Message}");
+                }
+                finally
+                {
+                    lease.Dispose();
+                    state.Cts.Dispose();
+                }
+            });
+        }
+        catch
         {
-            try
-            {
-                using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
-                db.ActiveTenantId = await db.Projects.Where(p => p.Id == projectId).Select(p => p.TenantId).SingleAsync(state.Cts.Token);
-                var access = await scope.ServiceProvider.GetRequiredService<ProjectAccessService>()
-                    .GetProjectAccessAsync(ownerUserId ?? Guid.Empty, projectId, state.Cts.Token);
-                if (!access.CanEdit) throw new InvalidOperationException("Die Bearbeitungsberechtigung wurde entzogen.");
-
-                var layoutService = scope.ServiceProvider.GetRequiredService<AiLayoutService>();
-
-                var plan = await layoutService.OptimizeLayoutAsync(
-                    request,
-                    state.Cts.Token,
-                    update => state.ApplyProgress(update));
-
-                state.MarkCompleted(plan);
-            }
-            catch (OperationCanceledException) when (state.Cts.IsCancellationRequested)
-            {
-                state.MarkCancelled();
-            }
-            catch (OperationCanceledException)
-            {
-                state.MarkFailed("Zeitüberschreitung bei der KI-Layout-Optimierung.");
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-            {
-                _logger.LogWarning(ex, "AI layout job {JobId} failed for project {ProjectId}.", state.JobId, projectId);
-                state.MarkFailed(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Unexpected failure in AI layout job {JobId} for project {ProjectId}.", state.JobId, projectId);
-                state.MarkFailed($"Unerwarteter Fehler bei der Layout-Optimierung: {ex.Message}");
-            }
-            finally
-            {
-                state.Cts.Dispose();
-            }
-        });
+            lease.Dispose();
+            throw;
+        }
 
         return state.ToResponse();
     }

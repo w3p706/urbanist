@@ -11,14 +11,17 @@ public sealed class AiModelChatJobManager
     private static readonly TimeSpan JobTtl = TimeSpan.FromMinutes(30);
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly AiJobConcurrencyLimiter _concurrencyLimiter;
     private readonly ILogger<AiModelChatJobManager> _logger;
     private readonly ConcurrentDictionary<Guid, ChatJobState> _jobs = new();
 
     public AiModelChatJobManager(
         IServiceScopeFactory scopeFactory,
+        AiJobConcurrencyLimiter concurrencyLimiter,
         ILogger<AiModelChatJobManager> logger)
     {
         _scopeFactory = scopeFactory;
+        _concurrencyLimiter = concurrencyLimiter;
         _logger = logger;
     }
 
@@ -35,112 +38,143 @@ public sealed class AiModelChatJobManager
         AiChatUiContextDto? uiContext,
         string? reasoningEffort,
         string? provider = null,
-        string? modelId = null)
+        string? modelId = null,
+        Guid? effectiveTenantId = null,
+        AiJobConcurrencyLease? preAcquiredLease = null)
     {
         CleanupExpiredJobs();
 
-        var now = DateTime.UtcNow;
-        var state = new ChatJobState
+        var scopedTenantId = projectId.HasValue
+            ? (Guid?)null
+            : (tenantId is { } tid && tid != Guid.Empty
+                ? tid
+                : throw new InvalidOperationException("Kein aktiver Mandant ausgewählt."));
+
+        var limiterTenantId = effectiveTenantId ?? scopedTenantId ?? throw new InvalidOperationException("Kein aktiver Mandant ausgewählt.");
+        var lease = preAcquiredLease ?? _concurrencyLimiter.Acquire(ownerUserId, limiterTenantId);
+
+        ChatJobState state;
+        try
         {
-            JobId = Guid.NewGuid(),
-            ProjectId = projectId,
-            ThreadId = threadId,
-            OwnerUserId = ownerUserId,
-            Status = "running",
-            Stage = "queued",
-            StatusMessage = "Anfrage angenommen – KI startet …",
-            StartedAtUtc = now,
-            UpdatedAtUtc = now,
-            UserMessage = userMessage,
-            ThreadTitle = initialThreadTitle,
-            Cts = new CancellationTokenSource()
-        };
-        state.AddStep("queued", state.StatusMessage, now);
+            var now = DateTime.UtcNow;
+            state = new ChatJobState
+            {
+                JobId = Guid.NewGuid(),
+                ProjectId = projectId,
+                TenantId = scopedTenantId,
+                ThreadId = threadId,
+                OwnerUserId = ownerUserId,
+                Status = "running",
+                Stage = "queued",
+                StatusMessage = "Anfrage angenommen – KI startet …",
+                StartedAtUtc = now,
+                UpdatedAtUtc = now,
+                UserMessage = userMessage,
+                ThreadTitle = initialThreadTitle,
+                Cts = new CancellationTokenSource()
+            };
+            state.AddStep("queued", state.StatusMessage, now);
 
-        _jobs[state.JobId] = state;
+            _jobs[state.JobId] = state;
 
-        _ = Task.Run(async () =>
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
+                    if (projectId.HasValue)
+                    {
+                        db.ActiveTenantId = await db.Projects.Where(p => p.Id == projectId.Value).Select(p => p.TenantId).SingleAsync(state.Cts.Token);
+                        var access = await scope.ServiceProvider.GetRequiredService<ProjectAccessService>()
+                            .GetProjectAccessAsync(ownerUserId, projectId.Value, state.Cts.Token);
+                        if (!access.CanRead) throw new InvalidOperationException("Die Leseberechtigung wurde entzogen.");
+                        userRole = access.Role!;
+                    }
+                    else
+                    {
+                        // Tenant job: there is no single project role; the tool host checks the role per workspace call.
+                        db.ActiveTenantId = scopedTenantId!.Value;
+                        var stillMember = await db.ActiveTenantMemberships
+                            .AnyAsync(m => m.UserId == ownerUserId && m.TenantId == db.ActiveTenantId, state.Cts.Token);
+                        if (!stillMember) throw new InvalidOperationException("Die Mandanten-Mitgliedschaft wurde entzogen.");
+                        userRole = null;
+                    }
+
+                    var chatService = scope.ServiceProvider.GetRequiredService<AiModelChatService>();
+
+                    var result = await chatService.RunAssistantTurnAsync(
+                        projectId,
+                        threadId,
+                        ownerUserId,
+                        userRole,
+                        allowMutations,
+                        uiContext,
+                        reasoningEffort,
+                        provider,
+                        modelId,
+                        state.Cts.Token,
+                        update => state.ApplyProgress(update));
+
+                    lease.Dispose();
+                    state.MarkCompleted(
+                        result.AssistantMessage,
+                        result.ThreadTitle,
+                        result.StagedDiagramDraft,
+                        result.StagedDiagramPrompt);
+                }
+                catch (OperationCanceledException) when (state.Cts.IsCancellationRequested)
+                {
+                    lease.Dispose();
+                    state.MarkCancelled();
+                }
+                catch (OperationCanceledException)
+                {
+                    lease.Dispose();
+                    state.MarkFailed("Zeitüberschreitung beim KI-Anbieter. Bitte erneut versuchen.");
+                }
+                catch (ClientResultException ex)
+                {
+                    var rawBody = ex.GetRawResponse()?.Content?.ToString();
+                    var detail = string.IsNullOrWhiteSpace(rawBody)
+                        ? ex.Message
+                        : $"{ex.Message} – {rawBody[..Math.Min(rawBody.Length, 400)]}";
+                    _logger.LogWarning(ex, "AI provider returned HTTP {Status} in model chat job {JobId}: {Body}", ex.Status, state.JobId, rawBody);
+                    lease.Dispose();
+                    state.MarkFailed($"KI-Anbieter-Fehler (HTTP {ex.Status}): {detail}");
+                }
+                catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException)
+                {
+                    _logger.LogWarning(ex, "AI model chat job {JobId} failed for project {ProjectId}.", state.JobId, projectId);
+                    lease.Dispose();
+                    state.MarkFailed(ex.Message);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Unexpected failure in AI model chat job {JobId} for project {ProjectId}.", state.JobId, projectId);
+                    lease.Dispose();
+                    state.MarkFailed($"Unerwarteter Fehler im Modell-Chat: {ex.Message}");
+                }
+                finally
+                {
+                    lease.Dispose();
+                    state.Cts.Dispose();
+                }
+            });
+        }
+        catch
         {
-            try
+            if (preAcquiredLease is null)
             {
-                using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
-                if (projectId.HasValue)
-                {
-                    db.ActiveTenantId = await db.Projects.Where(p => p.Id == projectId.Value).Select(p => p.TenantId).SingleAsync(state.Cts.Token);
-                    var access = await scope.ServiceProvider.GetRequiredService<ProjectAccessService>()
-                        .GetProjectAccessAsync(ownerUserId, projectId.Value, state.Cts.Token);
-                    if (!access.CanRead) throw new InvalidOperationException("Die Leseberechtigung wurde entzogen.");
-                    userRole = access.Role!;
-                }
-                else
-                {
-                    // Tenant job: there is no single project role; the tool host checks the role per workspace call.
-                    db.ActiveTenantId = tenantId ?? throw new InvalidOperationException("Kein aktiver Mandant ausgewählt.");
-                    var stillMember = await db.ActiveTenantMemberships
-                        .AnyAsync(m => m.UserId == ownerUserId && m.TenantId == db.ActiveTenantId, state.Cts.Token);
-                    if (!stillMember) throw new InvalidOperationException("Die Mandanten-Mitgliedschaft wurde entzogen.");
-                    userRole = null;
-                }
-
-                var chatService = scope.ServiceProvider.GetRequiredService<AiModelChatService>();
-
-                var result = await chatService.RunAssistantTurnAsync(
-                    projectId,
-                    threadId,
-                    ownerUserId,
-                    userRole,
-                    allowMutations,
-                    uiContext,
-                    reasoningEffort,
-                    provider,
-                    modelId,
-                    state.Cts.Token,
-                    update => state.ApplyProgress(update));
-
-                state.MarkCompleted(
-                    result.AssistantMessage,
-                    result.ThreadTitle,
-                    result.StagedDiagramDraft,
-                    result.StagedDiagramPrompt);
+                lease.Dispose();
             }
-            catch (OperationCanceledException) when (state.Cts.IsCancellationRequested)
-            {
-                state.MarkCancelled();
-            }
-            catch (OperationCanceledException)
-            {
-                state.MarkFailed("Zeitüberschreitung beim KI-Anbieter. Bitte erneut versuchen.");
-            }
-            catch (ClientResultException ex)
-            {
-                var rawBody = ex.GetRawResponse()?.Content?.ToString();
-                var detail = string.IsNullOrWhiteSpace(rawBody)
-                    ? ex.Message
-                    : $"{ex.Message} – {rawBody[..Math.Min(rawBody.Length, 400)]}";
-                _logger.LogWarning(ex, "AI provider returned HTTP {Status} in model chat job {JobId}: {Body}", ex.Status, state.JobId, rawBody);
-                state.MarkFailed($"KI-Anbieter-Fehler (HTTP {ex.Status}): {detail}");
-            }
-            catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException)
-            {
-                _logger.LogWarning(ex, "AI model chat job {JobId} failed for project {ProjectId}.", state.JobId, projectId);
-                state.MarkFailed(ex.Message);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Unexpected failure in AI model chat job {JobId} for project {ProjectId}.", state.JobId, projectId);
-                state.MarkFailed($"Unerwarteter Fehler im Modell-Chat: {ex.Message}");
-            }
-            finally
-            {
-                state.Cts.Dispose();
-            }
-        });
+            throw;
+        }
 
         return state.ToResponse();
     }
 
-    public AiChatJobStatusResponse? GetJob(Guid? projectId, Guid jobId, Guid ownerUserId)
+    public AiChatJobStatusResponse? GetJob(Guid? projectId, Guid? tenantId, Guid jobId, Guid ownerUserId)
     {
         CleanupExpiredJobs();
         if (!_jobs.TryGetValue(jobId, out var state))
@@ -148,7 +182,7 @@ public sealed class AiModelChatJobManager
             return null;
         }
 
-        if (state.ProjectId != projectId || state.OwnerUserId != ownerUserId)
+        if (!MatchesScope(state, projectId, tenantId, ownerUserId))
         {
             return null;
         }
@@ -156,11 +190,10 @@ public sealed class AiModelChatJobManager
         return state.ToResponse();
     }
 
-    public bool CancelJob(Guid? projectId, Guid jobId, Guid ownerUserId)
+    public bool CancelJob(Guid? projectId, Guid? tenantId, Guid jobId, Guid ownerUserId)
     {
         if (!_jobs.TryGetValue(jobId, out var state) ||
-            state.ProjectId != projectId ||
-            state.OwnerUserId != ownerUserId)
+            !MatchesScope(state, projectId, tenantId, ownerUserId))
         {
             return false;
         }
@@ -168,6 +201,11 @@ public sealed class AiModelChatJobManager
         state.RequestCancel();
         return true;
     }
+
+    private static bool MatchesScope(ChatJobState state, Guid? projectId, Guid? tenantId, Guid ownerUserId) =>
+        state.ProjectId == projectId &&
+        state.TenantId == tenantId &&
+        state.OwnerUserId == ownerUserId;
 
     private void CleanupExpiredJobs()
     {
@@ -189,6 +227,7 @@ public sealed class AiModelChatJobManager
 
         public required Guid JobId { get; init; }
         public required Guid? ProjectId { get; init; }
+        public required Guid? TenantId { get; init; }
         public required Guid ThreadId { get; init; }
         public required Guid OwnerUserId { get; init; }
         public required DateTime StartedAtUtc { get; init; }

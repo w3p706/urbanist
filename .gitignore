@@ -38,3 +38,6 @@ docs/specs/
 
 # Local-only notes (e.g. demo credentials) – never commit
 *.local.md
+
+# Local database dumps & snapshots – never commit
+backups/

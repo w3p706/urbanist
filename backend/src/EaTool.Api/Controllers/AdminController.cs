@@ -34,6 +34,7 @@ public sealed class AdminController : ControllerBase
     private readonly IAiChatClientProvider _aiClientProvider;
     private readonly TimeProvider _timeProvider;
     private readonly ProjectAccessService _accessService;
+    private readonly AuthSessionService _authSessionService;
 
     public AdminController(
         EaToolDbContext db,
@@ -44,7 +45,8 @@ public sealed class AdminController : ControllerBase
         IAiModelCatalogService aiModelCatalog,
         IAiChatClientProvider aiClientProvider,
         TimeProvider timeProvider,
-        ProjectAccessService accessService)
+        ProjectAccessService accessService,
+        AuthSessionService authSessionService)
     {
         _db = db;
         _passwordHasher = passwordHasher;
@@ -55,6 +57,7 @@ public sealed class AdminController : ControllerBase
         _aiClientProvider = aiClientProvider;
         _timeProvider = timeProvider;
         _accessService = accessService;
+        _authSessionService = authSessionService;
     }
 
     // -------------------------------------------------------------------------
@@ -198,8 +201,48 @@ public sealed class AdminController : ControllerBase
             return Conflict(new { message = "Cannot delete a team that still owns projects. Delete its projects first." });
         }
 
+        var sharedProjectIds = await _db.ProjectTeamShares
+            .AsNoTracking()
+            .Where(s => s.TeamId == teamId)
+            .Select(s => s.ProjectId)
+            .Distinct()
+            .ToListAsync(ct);
+        var packageProjectIds = await _db.Packages
+            .AsNoTracking()
+            .Where(p => p.OwnerTeamId == teamId)
+            .Select(p => p.ProjectId)
+            .Distinct()
+            .ToListAsync(ct);
+        var memberUserIds = await _db.TeamMembers
+            .AsNoTracking()
+            .Where(m => m.TeamId == teamId)
+            .Select(m => m.UserId)
+            .Distinct()
+            .ToListAsync(ct);
+
         _db.Teams.Remove(team);
         await _db.SaveChangesAsync(ct);
+
+        if (sharedProjectIds.Count > 0)
+        {
+            foreach (var memberUserId in memberUserIds)
+            {
+                await _accessService.SyncUserSignalRAccessAsync(memberUserId, sharedProjectIds, _notifier, ct);
+            }
+        }
+        else
+        {
+            foreach (var memberUserId in memberUserIds)
+            {
+                await _notifier.InboxInvalidatedAsync(memberUserId, ct);
+            }
+        }
+
+        foreach (var projectId in sharedProjectIds.Union(packageProjectIds).Distinct())
+        {
+            await _accessService.BroadcastProjectSharesUpdatedAsync(projectId, _notifier, ct);
+        }
+
         return NoContent();
     }
 
@@ -556,6 +599,7 @@ public sealed class AdminController : ControllerBase
             user.IsActive = request.IsActive.Value;
         }
 
+        var passwordChanged = false;
         if (request.NewPassword is not null)
         {
             if (request.NewPassword.Length < 8)
@@ -564,6 +608,7 @@ public sealed class AdminController : ControllerBase
             }
 
             user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
+            passwordChanged = true;
         }
 
         if (deactivated)
@@ -582,8 +627,9 @@ public sealed class AdminController : ControllerBase
 
         await _db.SaveChangesAsync(ct);
 
-        if (deactivated)
+        if (deactivated || passwordChanged)
         {
+            await _authSessionService.RevokeAllUserSessionsAsync(user.Id, _timeProvider.GetUtcNow().UtcDateTime, ct);
             await _notifier.RevokeUserAccessAsync(user.Id, projectIds: null, ct);
         }
 

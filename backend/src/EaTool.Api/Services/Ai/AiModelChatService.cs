@@ -324,6 +324,34 @@ public sealed class AiModelChatService
         return true;
     }
 
+    public async Task EnsureCanAppendMessageAsync(
+        Guid? projectId,
+        Guid threadId,
+        Guid userId,
+        SendAiChatMessageRequest request,
+        CancellationToken ct)
+    {
+        var trimmed = request.Message?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            throw new ArgumentException("Bitte eine Frage oder Anweisung eingeben.");
+        }
+
+        if (trimmed.Length > MaxMessageLength)
+        {
+            throw new ArgumentException($"Die Nachricht darf maximal {MaxMessageLength} Zeichen enthalten.");
+        }
+
+        var exists = await _db.ModelChatThreads
+            .AsNoTracking()
+            .AnyAsync(t => t.Id == threadId && t.ProjectId == projectId && t.UserId == userId, ct);
+
+        if (!exists)
+        {
+            throw new KeyNotFoundException("Chat-Thread wurde nicht gefunden.");
+        }
+    }
+
     public async Task<(AiChatMessageDto UserMessage, string ThreadTitle, bool EffectiveAllowMutations)> AppendUserMessageAsync(
         Guid? projectId,
         Guid threadId,

@@ -22,6 +22,7 @@ public sealed class EaToolDbContext : DbContext
     public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
     public DbSet<UserInvitation> UserInvitations => Set<UserInvitation>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectTeamShare> ProjectTeamShares => Set<ProjectTeamShare>();
@@ -144,6 +145,19 @@ public sealed class EaToolDbContext : DbContext
             entity.HasKey(x => x.Id);
             entity.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
             entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => x.UserId);
+
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.RefreshTokenHash).HasMaxLength(128).IsRequired();
+            entity.HasIndex(x => x.RefreshTokenHash).IsUnique();
             entity.HasIndex(x => x.UserId);
 
             entity.HasOne(x => x.User)

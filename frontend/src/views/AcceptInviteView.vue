@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { MailCheck, AlertTriangle, ArrowLeft, Shield } from 'lucide-vue-next'
 import { api } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { consumeLocationToken } from '@/utils/urlToken'
 import { TEAM_ROLE_LABELS, type InvitationPreviewDto } from '@/types/models'
 
-const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const toast = useToastStore()
 
-const token = computed(() => (typeof route.query.token === 'string' ? route.query.token.trim() : ''))
+const token = ref('')
 
 const loading = ref(true)
 const loadError = ref('')
@@ -34,6 +34,7 @@ const isSignedInAsInvitedUser = computed(
 )
 
 onMounted(async () => {
+  token.value = consumeLocationToken()
   if (!token.value) {
     loadError.value = 'Kein Einladungs-Token in der URL gefunden.'
     loading.value = false

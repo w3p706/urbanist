@@ -68,7 +68,7 @@ public sealed class EmailOutboxService
         DateTime expiresAtUtc)
     {
         var baseUrl = (_configuration["App:PublicBaseUrl"] ?? "http://localhost:8080").TrimEnd('/');
-        var inviteUrl = $"{baseUrl}/accept-invite?token={Uri.EscapeDataString(rawToken)}";
+        var inviteUrl = $"{baseUrl}/accept-invite#token={Uri.EscapeDataString(rawToken)}";
 
         var safeTeam = WebUtility.HtmlEncode(teamName);
         var safeInviter = WebUtility.HtmlEncode(invitedByDisplayName);
@@ -123,7 +123,7 @@ public sealed class EmailOutboxService
         DateTime expiresAtUtc)
     {
         var baseUrl = (_configuration["App:PublicBaseUrl"] ?? "http://localhost:8080").TrimEnd('/');
-        var resetUrl = $"{baseUrl}/reset-password?token={Uri.EscapeDataString(rawToken)}";
+        var resetUrl = $"{baseUrl}/reset-password#token={Uri.EscapeDataString(rawToken)}";
 
         var safeName = WebUtility.HtmlEncode(displayName);
         var safeUrl = WebUtility.HtmlEncode(resetUrl);

@@ -293,7 +293,7 @@ export const useInboxStore = defineStore('inbox', () => {
     started.value = true
     const auth = useAuthStore()
     await refreshSummary()
-    await inboxHub.start(() => auth.getValidAccessToken(), {
+    await inboxHub.start(() => auth.getValidHubTicket(), {
       onCreated: applyCreated,
       onRead: applyRead,
       onInvalidated: invalidate,

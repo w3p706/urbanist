@@ -4,11 +4,12 @@ import { useRoute } from 'vue-router'
 import { Download, FileText, Image as ImageIcon, Maximize2 } from 'lucide-vue-next'
 import { api } from '@/services/api'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { consumeLocationToken } from '@/utils/urlToken'
 import DiagramCanvas from '@/components/DiagramCanvas.vue'
 import { VIEW_TYPE_LABELS, getViewBadgeClass, type McpViewExportSnapshotDto } from '@/types/models'
 
 const props = defineProps<{
-  token: string
+  token?: string
 }>()
 
 const route = useRoute()
@@ -61,8 +62,15 @@ async function waitForCanvasReady() {
 onMounted(async () => {
   exportStatus.value = 'loading'
   errorMsg.value = ''
+  const resolvedToken = consumeLocationToken({ legacyPathToken: props.token })
+  if (!resolvedToken) {
+    exportStatus.value = 'error'
+    errorMsg.value = 'Kein Export-Token im Link gefunden.'
+    statusMessage.value = errorMsg.value
+    return
+  }
   try {
-    const data = await api.getMcpViewExportSnapshot(props.token)
+    const data = await api.getMcpViewExportSnapshot(resolvedToken)
     snapshot.value = data
     workspace.loadReadOnlyExportSnapshot(data)
     await waitForCanvasReady()

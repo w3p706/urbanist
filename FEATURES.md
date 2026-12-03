@@ -165,6 +165,7 @@
 - Parallele Konfiguration von **OpenAI**, **Anthropic (Claude)** und **Google (Gemini)** gleichzeitig direkt in der Web-Administration (keine `AI_*`-Keys mehr in `.env`)
 - Verschlüsselte Speicherung der API-Keys in PostgreSQL (AES-256-GCM) mit maskierter Anzeige
 - Automatischer Live-Abruf verfügbarer Modelle nach Eingabe des API-Keys, individuelle Freischaltung gewünschter Modelle per Checkbox sowie Festlegung eines systemweiten Standardmodells
+- **Parallele KI-Aufträge gedeckelt**: Konfigurierbare Höchstgrenzen je Person und je Mandant (`Ai:MaxConcurrentJobsPerUser`, `Ai:MaxConcurrentJobsPerTenant`, Standard `2` / `6`) verhindern parallele Kosten- und Lastspitzen über KI-Chat, View-Generierung, KI-Layout und Lagebericht hinweg (`429 Too Many Requests`)
 
 ### Vereinheitlichter KI-Chat im rechten Inspector-Tab
 - **Nahtlose 3-Spalten-Integration (`Eigenschaften` | `Kommentare` | `KI-Chat`)**: Kein zusätzlicher 4. Sidebar mehr; schneller Wechsel zwischen Eigenschaften, Kommentaren und KI-Chat
@@ -210,7 +211,7 @@
 - Mit `invite_team_member` laden Mandanten- und Plattformadministratoren über `/api/mcp` Personen per E-Mail in ein Team des Token-Mandanten ein. Erforderlich sind ein Token ohne Workspace-Bindung mit Scope `write`, die `teamId`, die E-Mail-Adresse (`email`) und die Teamrolle (`Viewer`, `Commenter` oder `Editor`). Die Einladung gilt standardmässig sieben Tage (`expiresInDays`: 1–30). Erneutes Einladen ersetzt die offene Einladung für dieselbe Adresse im Team.
 - Mit `create_project` legen Mitglieder mit der Rolle Bearbeiten über `/api/mcp` mit einem workspaceübergreifenden PAT und Scope `write` einen leeren Workspace an. Erforderlich ist `name`, optional ist `description`. Bei mehreren Editor-Teams wählt `teamId` das Zielteam. Die Antwort enthält die neue Workspace-ID in `id`.
 - **Wiederverwendung von `AiModelChatTools` & direkte Modell-Tools**: Stellt sämtliche Lese-, Kommentar-, Update- und direkte Erstell-Tools (`create_model_root`, `create_package`, `create_element`, `create_relationship`, `create_or_extend_diagram_view` inkl. deterministischem Auto-Layout sowie `get_metamodel_reference`) mit normativer Metamodell-Validierung, Echtzeit-**SignalR-Live-Sync** und standardisierten **MCP-Tool-Annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`)** bereit
-- **Browser-Agent-Export-Brücke (`get_view_export_link`)**: Erzeugt kurzlebige (1–10 Min.), passwortlose und strikt schreibgeschützte Export-Links (`/export/view/:token`, optional mit `?autoExport=png` oder `?autoExport=pdf`, ohne Kommentare und mit Live-Prüfung auf PAT/Benutzer/RBAC) sowie direkte Studio-`viewUrl`-Links, damit KI-Agenten mit Browser pixelgenaue 1:1-PNG- und PDF-Exporte abrufen können
+- **Browser-Agent-Export-Brücke (`get_view_export_link`)**: Erzeugt kurzlebige (1–10 Min.), passwortlose und strikt schreibgeschützte Export-Links (`/export/view#token=…`, optional mit `?autoExport=png` oder `?autoExport=pdf`, ohne Kommentare und mit Live-Prüfung auf PAT/Benutzer/RBAC) sowie direkte Studio-`viewUrl`-Links, damit KI-Agenten mit Browser pixelgenaue 1:1-PNG- und PDF-Exporte abrufen können
 
 ---
 
@@ -358,7 +359,8 @@
 - **Benutzer-Verwaltung**: Benutzer direkt anlegen (optional inkl. Initial-Team & Rolle), Super-Admin-Status verwalten, Konten aktivieren/deaktivieren, Passwort direkt neu setzen oder Passwort-Reset-E-Mail auslösen
 
 ### Authentifizierung & Kontoverwaltung
-- **JWT-Bearer-Authentifizierung** mit Passwort-Hashing über ASP.NET Core Identity `IPasswordHasher`
+- **JWT-Bearer-Authentifizierung** mit serverseitig widerrufbaren Sitzungen, Einmal-Refresh-Token-Rotation, sofortigem Widerruf bei Abmeldung sowie Passwortwechsel und Passwort-Hashing über ASP.NET Core Identity `IPasswordHasher`
+- **Mengenbegrenzung für Anmeldung und Passwort-Reset**: Konfigurierbare Sliding-Window-Limits pro Konto und Client-IP (inkl. Proxy-Auflösung via `X-Forwarded-For` für vertrauenswürdige Proxies) schützen vor Brute-Force, E-Mail-Fluten und unnötigem Entwerten gültiger Reset-Links (`429 Too Many Requests` mit `Retry-After`)
 - **Einladungs-Annahme (`/accept-invite`)**: Token-Prüfung mit Vorschau; unterstützt sowohl die Neuanlage eines Kontos als auch den Beitritt bestehender Benutzer zu einem weiteren Team
 - **Passwort-Reset (`/reset-password`)**: „Passwort vergessen“-Flow mit E-Mail-Enumeration-Schutz, kryptografisch gehashten Einmal-Tokens (1 Std. Gültigkeit) und automatischer Invalidierung alter Tokens
 
@@ -377,7 +379,7 @@
 ### Technologie-Stack & Betrieb
 - **Frontend**: Vue 3, TypeScript, Vite, Pinia, Vue Router, Vue Flow, ELK.js, Lucide Icons
 - **Backend**: ASP.NET Core (.NET 10), Entity Framework Core, SignalR, `JsonSchema.Net`, `Microsoft.Extensions.AI`, MailKit
-- **Datenbank**: PostgreSQL 16 mit persistentem Docker-Volume
+- **Datenbank**: PostgreSQL 19 mit persistentem Docker-Volume
 - **Reverse Proxy & Deployment**: Nginx 1.27 (SPA + `/api/*` + `/hubs/*` WebSocket-Proxy), `docker-compose.yml` (Entwicklung) & `docker-compose.prod.yml` (Produktion) inkl. Healthchecks (`/api/health`)
 - **Seeding & Qualitätssicherung**: Automatische Initialisierung von System-Admin und optionalen Demo-Konten (`DbSeeder`) sowie automatisierte Backend-Integrationstests (`backend/tests/EaTool.Api.Tests`)
 

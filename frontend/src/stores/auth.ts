@@ -174,6 +174,19 @@ export const useAuthStore = defineStore('auth', () => {
     return token.value
   }
 
+  /**
+   * Exchanges the active access JWT (sent via Authorization header) for a short-lived,
+   * single-use opaque SignalR hub ticket so session JWTs never appear in WebSocket URLs.
+   */
+  async function getValidHubTicket(): Promise<string> {
+    const accessToken = await getValidAccessToken()
+    if (typeof api.createHubTicket !== 'function') {
+      return accessToken
+    }
+    const response = await api.createHubTicket()
+    return response.ticket
+  }
+
   async function refreshMe(): Promise<UserDto | null> {
     if (!token.value && !refreshToken.value) return null
     const me = await api.getMe()
@@ -218,8 +231,20 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  function logout() {
+  async function logout(): Promise<void> {
+    const currentToken = token.value || sessionStorage.getItem(TOKEN_STORAGE_KEY) || ''
+    const currentRefreshToken = refreshToken.value || sessionStorage.getItem(REFRESH_TOKEN_STORAGE_KEY) || ''
     clearSession()
+    if (!currentToken && !currentRefreshToken) {
+      return
+    }
+    if (typeof api.logout === 'function') {
+      try {
+        await api.logout(currentToken, currentRefreshToken)
+      } catch {
+        // Local session is already cleared; ignore network or HTTP errors on logout.
+      }
+    }
   }
 
   return {
@@ -239,6 +264,7 @@ export const useAuthStore = defineStore('auth', () => {
     applyAuthResponse,
     login,
     getValidAccessToken,
+    getValidHubTicket,
     refreshMe,
     setAiAudience,
     ensureSession,

@@ -1,4 +1,5 @@
 using EaTool.Api.Domain;
+using EaTool.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +17,7 @@ public static class DbSeeder
         IPasswordHasher<AppUser> passwordHasher,
         IConfiguration configuration,
         bool seedDemoUsers,
+        bool allowInsecureAdminPassword = false,
         CancellationToken ct = default)
     {
         var adminEmail = configuration["Admin:Email"];
@@ -24,6 +26,12 @@ public static class DbSeeder
 
         if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword))
         {
+            if (!allowInsecureAdminPassword && StartupSecretsValidator.IsInsecureAdminPassword(adminPassword))
+            {
+                throw new InvalidOperationException(
+                    "Admin:Password must be at least 8 characters long and must not use a default development password or a placeholder value outside Development/Testing.");
+            }
+
             var admin = await EnsureUserAsync(
                 db,
                 passwordHasher,

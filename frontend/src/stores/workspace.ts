@@ -2770,7 +2770,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const auth = useAuthStore()
       await collaborationClient.connect(
         projectId,
-        () => auth.getValidAccessToken(),
+        () => auth.getValidHubTicket(),
         buildCollaborationHandlers(),
         activeViewId.value,
       )
@@ -2825,7 +2825,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const auth = useAuthStore()
       const connected = await collaborationClient.connect(
         id,
-        () => auth.getValidAccessToken(),
+        () => auth.getValidHubTicket(),
         buildCollaborationHandlers(),
         activeViewId.value,
       )

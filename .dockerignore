@@ -6,6 +6,7 @@ Library
 docs
 samples
 scripts
+backups
 node_modules
 **/node_modules
 **/dist
