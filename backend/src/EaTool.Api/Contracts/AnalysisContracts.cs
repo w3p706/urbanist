@@ -4,11 +4,16 @@ public static class ImpactAnalysisDirections
 {
     public const string Downstream = "downstream";
     public const string Upstream = "upstream";
+    /// <summary>Union of downstream and upstream traversal (each element keeps its closest direction).</summary>
+    public const string Both = "both";
 
-    public static string Normalize(string? value) =>
-        string.Equals(value?.Trim(), Upstream, StringComparison.OrdinalIgnoreCase)
-            ? Upstream
-            : Downstream;
+    public static string Normalize(string? value)
+    {
+        var trimmed = value?.Trim();
+        if (string.Equals(trimmed, Upstream, StringComparison.OrdinalIgnoreCase)) return Upstream;
+        if (string.Equals(trimmed, Both, StringComparison.OrdinalIgnoreCase)) return Both;
+        return Downstream;
+    }
 }
 
 public sealed record ImpactViewRefDto(

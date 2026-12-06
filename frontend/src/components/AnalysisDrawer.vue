@@ -6,6 +6,7 @@ import {
   Search,
   ArrowUpRight,
   ArrowDownLeft,
+  ArrowLeftRight,
   GitBranch,
   Layers,
   Clock,
@@ -169,6 +170,16 @@ watch(
     if (req.elementId) {
       selectedRootId.value = req.elementId
     }
+  },
+)
+
+// Keep the form in sync when an analysis is started elsewhere (e.g. radial node menu on the canvas).
+watch(
+  () => workspace.impactAnalysis,
+  (analysis) => {
+    if (!analysis) return
+    direction.value = analysis.direction
+    selectedRootId.value = analysis.rootElement.elementId
   },
 )
 
@@ -344,6 +355,16 @@ function handleClearOverlay() {
           >
             <ArrowDownLeft :size="13" />
             <span>Abhängigkeiten</span>
+          </button>
+          <button
+            type="button"
+            class="dir-btn"
+            :class="{ active: direction === 'both' }"
+            title="Wirkungsbereich und Abhängigkeiten zusammen"
+            @click="direction = 'both'; selectedRootId && executeImpactAnalysis()"
+          >
+            <ArrowLeftRight :size="13" />
+            <span>Beide</span>
           </button>
         </div>
 

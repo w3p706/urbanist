@@ -32,6 +32,7 @@ import {
 } from '@/types/models'
 import { adjacentElementId } from '@/utils/portfolioFilters'
 import { isEditableTarget } from '@/utils/workspaceAreas'
+import { formatPortfolioCurrency } from '@/utils/portfolioCalculator'
 import {
   TECHNOLOGY_DETAIL_TABS,
   TECHNOLOGY_DETAIL_TAB_LABELS,
@@ -67,6 +68,8 @@ const item = computed<TechnologyPortfolioItemDto | null>(() => workspace.getTech
 const canEdit = computed(() => Boolean(item.value?.canEdit))
 
 const supportEndDraft = ref('')
+const costDraft = ref('')
+const currencyCode = computed(() => workspace.portfolioConfig?.currencyCode ?? 'CHF')
 const statusDraft = ref<TechnologyStandardStatus | ''>('')
 const noteDraft = ref('')
 const savingTech = ref(false)
@@ -79,6 +82,7 @@ const loadingHistory = ref(false)
 function syncTechDraft(current: TechnologyPortfolioItemDto | null) {
   if (!current) return
   supportEndDraft.value = current.vendorSupportEndDate ?? ''
+  costDraft.value = current.technologyAnnualCost != null ? String(current.technologyAnnualCost) : ''
   statusDraft.value = current.technologyStandardStatus ?? ''
   isTechDirty.value = false
 }
@@ -96,14 +100,15 @@ watch(
 
 // Preserve open local drafts on incoming SignalR updates
 watch(
-  () => [item.value?.vendorSupportEndDate ?? null, item.value?.technologyStandardStatus ?? null] as const,
+  () => [item.value?.vendorSupportEndDate ?? null, item.value?.technologyStandardStatus ?? null, item.value?.technologyAnnualCost ?? null] as const,
   () => {
     if (!item.value) return
     if (!isTechDirty.value) {
       syncTechDraft(item.value)
     } else if (
       supportEndDraft.value !== (item.value.vendorSupportEndDate ?? '') ||
-      statusDraft.value !== (item.value.technologyStandardStatus ?? '')
+      statusDraft.value !== (item.value.technologyStandardStatus ?? '') ||
+      costDraft.value !== (item.value.technologyAnnualCost != null ? String(item.value.technologyAnnualCost) : '')
     ) {
       hasExternalUpdate.value = true
     }
@@ -135,17 +140,25 @@ onMounted(() => {
 
 async function saveGovernance(): Promise<boolean> {
   if (!canEdit.value || savingTech.value) return false
+  const costText = costDraft.value.trim().replace(',', '.')
+  const parsedCost = costText === '' ? null : Number(costText)
+  if (parsedCost !== null && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
+    toast.error('Jährliche Kosten müssen eine nicht-negative Zahl sein.')
+    return false
+  }
+  const prevUndoId = workspace.lastUndoEntryId
   savingTech.value = true
   try {
     await workspace.patchTechnologyGovernance(props.elementId, {
       vendorSupportEndDate: supportEndDraft.value.trim() || null,
       technologyStandardStatus: statusDraft.value || null,
+      technologyAnnualCost: parsedCost,
       justification: noteDraft.value.trim() || null,
     })
     noteDraft.value = ''
     isTechDirty.value = false
     hasExternalUpdate.value = false
-    toast.success('Technologiedaten gespeichert.')
+    toast.success('Technologiedaten gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
     return true
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Technologiedaten konnten nicht gespeichert werden.')
@@ -331,6 +344,15 @@ const listItems = computed(() => {
         </div>
         <div class="metric"><dt>Supportende</dt><dd>{{ item.vendorSupportEndDate || '–' }}</dd></div>
         <div class="metric">
+          <dt>Jährliche Kosten</dt>
+          <dd>
+            {{ formatPortfolioCurrency(item.technologyAnnualCost, currencyCode) }}
+            <span v-if="item.technologyAnnualCost" class="muted-hint">
+              {{ (item.costSharingApplications ?? 0) > 0 ? `· verteilt auf ${item.costSharingApplications} Applikationen` : '· wird nicht umgelegt' }}
+            </span>
+          </dd>
+        </div>
+        <div class="metric">
           <dt>Owner</dt>
           <dd>
             <button type="button" class="link-btn" title="Im Kontextpanel öffnen: Eigenschaften › Verantwortung" @click="workspace.requestInspectorSection('ownership')">
@@ -391,6 +413,24 @@ const listItems = computed(() => {
               <div class="form-group">
                 <label class="form-label" for="tech-support-end">Hersteller-Supportende</label>
                 <input id="tech-support-end" v-model="supportEndDraft" type="date" class="form-input" :disabled="!canEdit" @input="isTechDirty = true" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tech-annual-cost">Jährliche Kosten ({{ currencyCode }})</label>
+                <input
+                  id="tech-annual-cost"
+                  v-model="costDraft"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputmode="decimal"
+                  class="form-input"
+                  :disabled="!canEdit"
+                  placeholder="z. B. 1200"
+                  @input="isTechDirty = true"
+                />
+                <p class="muted-hint">
+                  Wird gleichmässig auf alle Applikationen umgelegt, die diese Technologie nutzen (ausgemusterte ausgenommen).
+                </p>
               </div>
             </div>
           </form>

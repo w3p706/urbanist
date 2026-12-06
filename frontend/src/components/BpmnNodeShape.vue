@@ -5,6 +5,7 @@ import { Link2 } from 'lucide-vue-next'
 import BpmnIcon from '@/components/BpmnIcon.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
+import { FREE_SHAPE_SIZE_STEP, nodeSizeStepFor, snapNodeSize } from '@/utils/nodeSizing'
 import {
   ELEMENT_TYPE_META,
   getElementPalette,
@@ -123,19 +124,22 @@ function startResize(event: PointerEvent, direction: 'e' | 's' | 'se') {
   const startH = vn.height || meta.value.defaultHeight
   const zoom = viewport.value.zoom || 1
   const { minW, minH } = getMinDimensions()
+  const step = nodeSizeStepFor(props.element.elementType)
+  const freeStep = step === FREE_SHAPE_SIZE_STEP
 
   workspace.startDraggingNode(vn.id)
-  draftWidth.value = startW
-  draftHeight.value = startH
+  // Free block shapes also normalise the axis that is not being dragged (see nodeSizing.ts).
+  draftWidth.value = freeStep ? snapNodeSize(startW, minW, step) : startW
+  draftHeight.value = freeStep ? snapNodeSize(startH, minH, step) : startH
 
   const onMove = (e: PointerEvent) => {
     const dx = (e.clientX - startClientX) / zoom
     const dy = (e.clientY - startClientY) / zoom
     if (direction === 'e' || direction === 'se') {
-      draftWidth.value = Math.max(minW, Math.round((startW + dx) / 10) * 10)
+      draftWidth.value = snapNodeSize(startW + dx, minW, step)
     }
     if (direction === 's' || direction === 'se') {
-      draftHeight.value = Math.max(minH, Math.round((startH + dy) / 10) * 10)
+      draftHeight.value = snapNodeSize(startH + dy, minH, step)
     }
   }
 

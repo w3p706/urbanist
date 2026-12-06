@@ -212,6 +212,9 @@ public sealed class ModelImportService
                                            PortfolioService.TryParseIsoDate(el.VendorSupportEndDate, "vendorSupportEndDate", out var parsedSupportEnd, out _)
                         ? parsedSupportEnd
                         : null,
+                    TechnologyAnnualCost = TechnologyElementTypes.IsSupported(el.ElementType) && el.TechnologyAnnualCost is >= 0m
+                        ? decimal.Round(el.TechnologyAnnualCost.Value, 2)
+                        : null,
                     TechnologyStandardStatus = TechnologyElementTypes.IsSupported(el.ElementType) &&
                                                !string.IsNullOrWhiteSpace(el.TechnologyStandardStatus)
                         ? el.TechnologyStandardStatus.Trim()
@@ -862,13 +865,18 @@ public sealed class ModelImportService
                     bpmnElError ?? "Invalid BPMN element properties."));
             }
 
-            if ((!string.IsNullOrWhiteSpace(el.VendorSupportEndDate) || !string.IsNullOrWhiteSpace(el.TechnologyStandardStatus)) &&
+            if ((!string.IsNullOrWhiteSpace(el.VendorSupportEndDate) || !string.IsNullOrWhiteSpace(el.TechnologyStandardStatus) || el.TechnologyAnnualCost.HasValue) &&
                 !TechnologyElementTypes.IsSupported(el.ElementType))
             {
                 errors.Add(new ImportErrorDto(
                     $"$.elements[{i}]",
                     el.Id.ToString("D"),
-                    $"vendorSupportEndDate and technologyStandardStatus are only allowed on ArchiMate_SystemSoftware, ArchiMate_Node, and ArchiMate_TechnologyService (found '{el.ElementType}')."));
+                    $"vendorSupportEndDate, technologyStandardStatus and technologyAnnualCost are only allowed on ArchiMate_SystemSoftware, ArchiMate_Node, and ArchiMate_TechnologyService (found '{el.ElementType}')."));
+            }
+
+            if (el.TechnologyAnnualCost is < 0m)
+            {
+                errors.Add(new ImportErrorDto($"$.elements[{i}].technologyAnnualCost", el.Id.ToString("D"), "technologyAnnualCost must not be negative."));
             }
 
             if (!PortfolioService.TryParseIsoDate(el.VendorSupportEndDate, "vendorSupportEndDate", out _, out var supportEndErr))

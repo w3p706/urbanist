@@ -253,6 +253,7 @@ public sealed class ModelElement
     public bool? BpmnIsCollection { get; set; }
     public string? BpmnDataState { get; set; }
     public DateOnly? VendorSupportEndDate { get; set; }
+    public decimal? TechnologyAnnualCost { get; set; }
     public string? TechnologyStandardStatus { get; set; }
     public DateOnly? LastReviewedAt { get; set; }
     public Guid? LastReviewedByUserId { get; set; }

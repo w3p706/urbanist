@@ -6,6 +6,21 @@ namespace EaTool.Api.Services.Analysis;
 
 public sealed partial class ModelAnalysisService
 {
+    private async Task<IReadOnlyList<LinkedImpactPathDto>> FindLinkedPathsForDirectionAsync(
+        ProjectGraphContext start, ModelElement root, Guid reader, string direction, int depth,
+        bool influence, bool associations, bool activeOnly, CancellationToken ct)
+    {
+        if (direction != ImpactAnalysisDirections.Both)
+            return await FindLinkedPathsAsync(start, root, reader, direction, depth, influence, associations, activeOnly, ct);
+
+        var downstream = await FindLinkedPathsAsync(start, root, reader, ImpactAnalysisDirections.Downstream, depth,
+            influence, associations, activeOnly, ct);
+        var upstream = await FindLinkedPathsAsync(start, root, reader, ImpactAnalysisDirections.Upstream, depth,
+            influence, associations, activeOnly, ct);
+        var seen = downstream.Select(p => p.Steps[^1].ElementId).ToHashSet();
+        return [.. downstream, .. upstream.Where(p => seen.Add(p.Steps[^1].ElementId))];
+    }
+
     private async Task<IReadOnlyList<LinkedImpactPathDto>> FindLinkedPathsAsync(
         ProjectGraphContext start, ModelElement root, Guid reader, string direction, int depth,
         bool influence, bool associations, bool activeOnly, CancellationToken ct)

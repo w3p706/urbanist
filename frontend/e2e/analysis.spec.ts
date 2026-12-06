@@ -1,103 +1,108 @@
-import { expect, test, type Page } from '@playwright/test'
+import {
+  createIsolatedWorkspace,
+  createModelElement,
+  createNodeWithElement,
+  createRelationship,
+  expect,
+  openWorkspaceArea,
+  test,
+  uniqueName,
+  waitForStudioReady,
+  type E2eApiClient,
+} from './fixtures'
 
-async function login(page: Page, email: string) {
-  await page.goto('/login')
-  await page.getByLabel('E-Mail-Adresse').fill(email)
-  await page.getByLabel('Passwort', { exact: true }).fill('Demo1234!')
-  await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
-  await expect(page).toHaveURL(/\/projects$/)
-}
-
-async function createAuthedApi(page: Page) {
-  const token = await page.evaluate(() => sessionStorage.getItem('ea_auth_token'))
-  expect(token).toBeTruthy()
-  const headers = { Authorization: `Bearer ${token}` }
-
-  return {
-    async get<T = Record<string, unknown>>(path: string): Promise<T> {
-      const response = await page.request.get(path, { headers })
-      await expect(response).toBeOK()
-      return response.json() as Promise<T>
-    },
-    async post<T = Record<string, unknown>>(path: string, data: Record<string, unknown>): Promise<T> {
-      const response = await page.request.post(path, { headers, data })
-      await expect(response).toBeOK()
-      return response.json() as Promise<T>
-    },
-    async patch<T = Record<string, unknown>>(path: string, data: Record<string, unknown>): Promise<T> {
-      const response = await page.request.patch(path, { headers, data })
-      await expect(response).toBeOK()
-      return response.json() as Promise<T>
-    },
-  }
-}
-
-interface IdDto {
-  id: string
-}
-
-interface ViewDto extends IdDto {
-  shortCode: string
-}
-
-interface CreateElementNodeResponse {
-  element: IdDto
-  node: IdDto
-}
-
-async function createImpactScenario(page: Page) {
-  const api = await createAuthedApi(page)
-  const project = await api.post<IdDto>('/api/projects', { name: 'Playwright Impact Analysis' })
-  const base = `/api/projects/${project.id}`
-  const model = await api.post<IdDto>(`${base}/model-roots`, {
-    name: 'Architektur',
+async function createImpactScenario(api: E2eApiClient) {
+  const ws = await createIsolatedWorkspace(api, {
+    name: uniqueName('Playwright Impact Analysis'),
+    modelName: 'Architektur',
     notation: 'ArchiMate',
-  })
-  const pkg = await api.post<IdDto>(`${base}/packages`, {
-    name: 'Landschaft',
-    modelRootId: model.id,
-  })
-  const view = await api.post<ViewDto>(`${base}/views`, {
-    name: 'Systemlandschaft',
-    packageId: pkg.id,
+    packageName: 'Landschaft',
+    viewName: 'Systemlandschaft',
     viewType: 'ArchiMateLayered',
   })
-
-  const createNode = async (
-    elementType: string,
-    title: string,
-    alias: string,
-    x: number,
-    y: number,
-    extra: Record<string, unknown> = {},
-  ) =>
-    api.post<CreateElementNodeResponse>(`${base}/views/${view.id}/nodes/create-element`, {
-      packageId: pkg.id,
-      elementType,
-      title,
-      alias,
-      description: `Beschreibung für ${title}`,
-      x,
-      y,
-      ...extra,
-    })
+  const projectId = ws.project.id
+  const pkgId = ws.pkg!.id
+  const viewId = ws.view!.id
 
   // Chain: T-01 -> T-03 -> T-05 -> A-01 -> B-04 -> M-09
-  const t01 = await createNode('ArchiMate_Node', 'RZ Primary Cluster', 'T-01', 60, 60)
-  const t03 = await createNode('ArchiMate_SystemSoftware', 'PostgreSQL HA', 'T-03', 300, 60)
-  const t05 = await createNode('ArchiMate_TechnologyService', 'DB Hosting', 'T-05', 540, 60)
-  const a01 = await createNode('ArchiMate_ApplicationComponent', 'Core Banking', 'A-01', 780, 60)
-  const b04 = await createNode('ArchiMate_BusinessProcess', 'Zahlungsverkehr', 'B-04', 780, 240)
-  const m09 = await createNode('ArchiMate_Requirement', 'Verfügbarkeit 99.95%', 'M-09', 540, 240, {
+  const t01 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_Node',
+    title: 'RZ Primary Cluster',
+    alias: 'T-01',
+    description: 'Beschreibung für RZ Primary Cluster',
+    x: 60,
+    y: 60,
+  })
+  const t03 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_SystemSoftware',
+    title: 'PostgreSQL HA',
+    alias: 'T-03',
+    description: 'Beschreibung für PostgreSQL HA',
+    x: 300,
+    y: 60,
+  })
+  const t05 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_TechnologyService',
+    title: 'DB Hosting',
+    alias: 'T-05',
+    description: 'Beschreibung für DB Hosting',
+    x: 540,
+    y: 60,
+  })
+  const a01 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_ApplicationComponent',
+    title: 'Core Banking',
+    alias: 'A-01',
+    description: 'Beschreibung für Core Banking',
+    x: 780,
+    y: 60,
+  })
+  const b04 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_BusinessProcess',
+    title: 'Zahlungsverkehr',
+    alias: 'B-04',
+    description: 'Beschreibung für Zahlungsverkehr',
+    x: 780,
+    y: 240,
+  })
+  const m09 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_Requirement',
+    title: 'Verfügbarkeit 99.95%',
+    alias: 'M-09',
+    description: 'Beschreibung für Verfügbarkeit 99.95%',
+    x: 540,
+    y: 240,
     tags: [{ key: 'slaPercent', value: '99.95' }],
   })
   // Association branch (excluded by default) + isolated application (dimmed during impact overlay)
-  const t04 = await createNode('ArchiMate_SystemSoftware', 'Monitoring Agent', 'T-04', 300, 240)
-  const a99 = await createNode('ArchiMate_ApplicationComponent', 'Unverbundene App', 'A-99', 60, 240)
+  const t04 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_SystemSoftware',
+    title: 'Monitoring Agent',
+    alias: 'T-04',
+    description: 'Beschreibung für Monitoring Agent',
+    x: 300,
+    y: 240,
+  })
+  await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_ApplicationComponent',
+    title: 'Unverbundene App',
+    alias: 'A-99',
+    description: 'Beschreibung für Unverbundene App',
+    x: 60,
+    y: 240,
+  })
 
   // Initialize portfolio defaults and annotate A-01 with operating cost & criticality
-  await api.get(`${base}/portfolio`)
-  await api.patch(`${base}/portfolio/elements/${a01.element.id}/metadata`, {
+  await api.get(`${ws.basePath}/portfolio`)
+  await api.patch(`${ws.basePath}/portfolio/elements/${a01.element.id}/metadata`, {
     annualOperatingCost: 480000,
     businessCriticality: 'VeryHigh',
     lifecycleStatus: 'Active',
@@ -105,16 +110,16 @@ async function createImpactScenario(page: Page) {
     justification: 'E2E Testdaten',
   })
 
-  const link = async (
+  const link = (
     relationshipType: string,
-    src: CreateElementNodeResponse,
-    tgt: CreateElementNodeResponse,
+    src: typeof t01,
+    tgt: typeof t01,
   ) =>
-    api.post(`${base}/relationships`, {
+    createRelationship(api, projectId, {
       sourceElementId: src.element.id,
       targetElementId: tgt.element.id,
       relationshipType,
-      viewId: view.id,
+      viewId,
       sourceNodeId: src.node.id,
       targetNodeId: tgt.node.id,
     })
@@ -127,68 +132,69 @@ async function createImpactScenario(page: Page) {
   await link('Association', t03, t04)
 
   return {
-    viewUrl: `/v/${view.shortCode}`,
+    viewUrl: ws.viewUrl!,
     b04Id: b04.element.id,
-    a99Id: a99.element.id,
   }
 }
 
-async function createConsistencyScenario(page: Page) {
-  const api = await createAuthedApi(page)
-  const project = await api.post<IdDto>('/api/projects', { name: 'Playwright Consistency Audit' })
-  const base = `/api/projects/${project.id}`
-  const model = await api.post<IdDto>(`${base}/model-roots`, {
-    name: 'Architektur',
+async function createConsistencyScenario(api: E2eApiClient) {
+  const ws = await createIsolatedWorkspace(api, {
+    name: uniqueName('Playwright Consistency Audit'),
+    modelName: 'Architektur',
     notation: 'ArchiMate',
-  })
-  const pkg = await api.post<IdDto>(`${base}/packages`, {
-    name: 'Audit-Paket',
-    modelRootId: model.id,
-  })
-  const view = await api.post<ViewDto>(`${base}/views`, {
-    name: 'Kernansicht',
-    packageId: pkg.id,
+    packageName: 'Audit-Paket',
+    viewName: 'Kernansicht',
     viewType: 'ArchiMateLayered',
   })
+  const projectId = ws.project.id
+  const pkgId = ws.pkg!.id
+  const viewId = ws.view!.id
 
-  const createOnView = async (
-    elementType: string,
-    title: string,
-    alias: string,
-    x: number,
-    y: number,
-  ) =>
-    api.post<CreateElementNodeResponse>(`${base}/views/${view.id}/nodes/create-element`, {
-      packageId: pkg.id,
-      elementType,
-      title,
-      alias,
-      description: `Beschreibung für ${title}`,
-      x,
-      y,
-    })
-
-  const spofDb = await createOnView('ArchiMate_SystemSoftware', 'Legacy Oracle 11g', 'T-01', 100, 100)
-  const app1 = await createOnView('ArchiMate_ApplicationComponent', 'App Alpha', 'A-01', 360, 60)
-  const bizProc = await createOnView('ArchiMate_BusinessProcess', 'Abrechnung', 'B-01', 360, 220)
+  const spofDb = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_SystemSoftware',
+    title: 'Legacy Oracle 11g',
+    alias: 'T-01',
+    description: 'Beschreibung für Legacy Oracle 11g',
+    x: 100,
+    y: 100,
+  })
+  const app1 = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_ApplicationComponent',
+    title: 'App Alpha',
+    alias: 'A-01',
+    description: 'Beschreibung für App Alpha',
+    x: 360,
+    y: 60,
+  })
+  const bizProc = await createNodeWithElement(api, projectId, viewId, {
+    packageId: pkgId,
+    elementType: 'ArchiMate_BusinessProcess',
+    title: 'Abrechnung',
+    alias: 'B-01',
+    description: 'Beschreibung für Abrechnung',
+    x: 360,
+    y: 220,
+  })
 
   // Two additional served apps + one semantic orphan outside the active view
-  const app2 = await api.post<IdDto>(`${base}/elements`, {
-    packageId: pkg.id,
+  const app2 = await createModelElement(api, projectId, {
+    packageId: pkgId,
     elementType: 'ArchiMate_ApplicationComponent',
     title: 'App Beta',
     alias: 'A-02',
     description: 'Beschreibung für App Beta',
   })
-  const app3 = await api.post<IdDto>(`${base}/elements`, {
-    packageId: pkg.id,
+  const app3 = await createModelElement(api, projectId, {
+    packageId: pkgId,
     elementType: 'ArchiMate_ApplicationComponent',
     title: 'App Gamma',
     alias: 'A-03',
     description: 'Beschreibung für App Gamma',
   })
-  await api.post<IdDto>(`${base}/elements`, {
-    packageId: pkg.id,
+  await createModelElement(api, projectId, {
+    packageId: pkgId,
     elementType: 'ArchiMate_ApplicationComponent',
     title: 'Verwaiste App',
     alias: 'A-99',
@@ -196,48 +202,49 @@ async function createConsistencyScenario(page: Page) {
   })
 
   // SPoF (>= 3 apps) + direct Tech->Business layer bypass
-  await api.post(`${base}/relationships`, {
+  await createRelationship(api, projectId, {
     sourceElementId: spofDb.element.id,
     targetElementId: app1.element.id,
     relationshipType: 'Serving',
-    viewId: view.id,
+    viewId,
     sourceNodeId: spofDb.node.id,
     targetNodeId: app1.node.id,
   })
-  await api.post(`${base}/relationships`, {
+  await createRelationship(api, projectId, {
     sourceElementId: spofDb.element.id,
     targetElementId: app2.id,
     relationshipType: 'Serving',
   })
-  await api.post(`${base}/relationships`, {
+  await createRelationship(api, projectId, {
     sourceElementId: spofDb.element.id,
     targetElementId: app3.id,
     relationshipType: 'Serving',
   })
-  await api.post(`${base}/relationships`, {
+  await createRelationship(api, projectId, {
     sourceElementId: spofDb.element.id,
     targetElementId: bizProc.element.id,
     relationshipType: 'Serving',
-    viewId: view.id,
+    viewId,
     sourceNodeId: spofDb.node.id,
     targetNodeId: bizProc.node.id,
   })
 
   // Mark database as Retired with expired vendor support
-  await api.patch(`${base}/portfolio/technologies/${spofDb.element.id}`, {
+  await api.patch(`${ws.basePath}/portfolio/technologies/${spofDb.element.id}`, {
     vendorSupportEndDate: '2023-12-31',
     technologyStandardStatus: 'Retired',
   })
 
-  return { viewUrl: `/v/${view.shortCode}` }
+  return { viewUrl: ws.viewUrl! }
 }
 
 test('Live Impact Analysis overlays blast radius, toggles options, focuses path, and switches upstream', async ({
-  page,
+  aliceApi,
+  alicePage: page,
 }) => {
-  await login(page, 'alice@example.com')
-  const { viewUrl, b04Id } = await createImpactScenario(page)
+  const { viewUrl, b04Id } = await createImpactScenario(aliceApi)
   await page.goto(viewUrl)
+  await waitForStudioReady(page)
 
   const nodeWrap = (title: string) =>
     page.locator('.vue-flow__node', { hasText: title }).locator('.ea-node-wrap')
@@ -293,7 +300,7 @@ test('Live Impact Analysis overlays blast radius, toggles options, focuses path,
   // Uncheck Association and switch to Upstream dependencies starting from B-04 (Zahlungsverkehr)
   await drawer.getByLabel('Association').uncheck()
   await drawer.getByLabel('Start-Element (System, DB, Prozess, Ziel)').selectOption(b04Id)
-  await drawer.getByRole('button', { name: /Abhängigkeiten \(Unterbau\)/ }).click()
+  await drawer.getByRole('button', { name: 'Abhängigkeiten', exact: true }).click()
   await expect(banner).toContainText('[B-04] Zahlungsverkehr')
   await expect(banner).toContainText('Abhängigkeiten')
   await expect(banner).toContainText('4 betroffen')
@@ -309,50 +316,51 @@ test('Live Impact Analysis overlays blast radius, toggles options, focuses path,
 })
 
 test('Consistency Check detects project issues, filters by active view, and launches impact analysis from a finding', async ({
-  page,
+  aliceApi,
+  alicePage: page,
 }) => {
-  await login(page, 'alice@example.com')
-  const { viewUrl } = await createConsistencyScenario(page)
+  const { viewUrl } = await createConsistencyScenario(aliceApi)
   await page.goto(viewUrl)
+  await waitForStudioReady(page)
 
   await expect(page.locator('.vue-flow__node', { hasText: 'Legacy Oracle 11g' })).toBeVisible()
 
-  // Open the inspector analysis tab and switch to the consistency check
-  await page.getByRole('tab', { name: 'Analyse', exact: true }).click()
-  const drawer = page.locator('.analysis-embedded')
-  await expect(drawer).toBeVisible()
+  // Navigate to the "Qualität" area -> "Konsistenz-Check" tab
+  await openWorkspaceArea(page, 'Qualität')
+  await page.getByRole('link', { name: 'Konsistenz-Check', exact: true }).click()
 
-  await drawer.getByRole('tab', { name: /Konsistenz-Check/ }).click()
+  const panel = page.getByRole('region', { name: 'Konsistenz-Check' })
+  await expect(panel).toBeVisible()
 
   // Project-wide scope shows all 6 elements including the semantic orphan and SPoF / EoL findings
-  const elementsMetric = drawer.locator('.metric-tile', { hasText: 'Elemente' })
+  const elementsMetric = panel.locator('.metric-tile', { hasText: 'Elemente' })
   await expect(elementsMetric).toContainText('6')
-  await expect(drawer.locator('.metric-tile', { hasText: 'Waisen (0 Rel.)' })).toContainText('1')
-  const rulesList = drawer.locator('.rules-list')
+  await expect(panel.locator('.metric-tile', { hasText: 'Waisen (0 Rel.)' })).toContainText('1')
+  const rulesList = panel.locator('.rules-list')
   await expect(rulesList).toContainText('Verwaiste App')
   await expect(rulesList).toContainText('Legacy Oracle 11g')
 
   // Switching scope to Active View restricts checks to the 3 elements placed on Kernansicht
-  await drawer.getByRole('button', { name: 'Aktive View', exact: true }).click()
+  await panel.getByRole('button', { name: 'Aktive View', exact: true }).click()
   await expect(elementsMetric).toContainText('3')
   await expect(rulesList).not.toContainText('Verwaiste App')
 
-  // Switch back to full project and launch Impact Analysis directly from a Legacy Oracle 11g finding
-  await drawer.getByRole('button', { name: 'Gesamter Workspace', exact: true }).click()
+  // Switch back to full workspace and launch Impact Analysis directly from a Legacy Oracle 11g finding
+  await panel.getByRole('button', { name: 'Gesamter Workspace', exact: true }).click()
   await expect(elementsMetric).toContainText('6')
 
-  const oracleImpactFinding = drawer
+  const oracleImpactFinding = panel
     .locator('.finding-item', { hasText: 'Legacy Oracle 11g' })
     .filter({ has: page.getByRole('button', { name: 'Auswirkung', exact: true }) })
     .first()
   await expect(oracleImpactFinding).toBeVisible()
   await oracleImpactFinding.getByRole('button', { name: 'Auswirkung', exact: true }).click()
 
-  // Drawer switches to Impact tab and activates the Live Impact Overlay with Legacy Oracle 11g as root
-  await expect(drawer.getByRole('tab', { name: /Auswirkung/ })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
+  // Switches back to Modell area, opens Auswirkung tab, and activates Live Impact Overlay
+  const drawer = page.locator('.analysis-embedded')
+  await expect(drawer).toBeVisible()
+  await expect(page.getByRole('tab', { name: /Auswirkung/ })).toHaveAttribute('aria-selected', 'true')
+
   const banner = page.locator('.impact-canvas-banner')
   await expect(banner).toBeVisible()
   await expect(banner).toContainText('[T-01] Legacy Oracle 11g')

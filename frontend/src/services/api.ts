@@ -1048,6 +1048,7 @@ export const api = {
     projectId: string,
     viewId: string,
     payload: {
+      id?: string
       elementId: string
       parentNodeId?: string | null
       x: number
@@ -1094,6 +1095,7 @@ export const api = {
     projectId: string,
     viewId: string,
     payload: {
+      id?: string
       relationshipId: string
       sourceNodeId: string
       targetNodeId: string

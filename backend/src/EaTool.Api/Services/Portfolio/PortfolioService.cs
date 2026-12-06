@@ -1207,6 +1207,11 @@ public sealed partial class PortfolioService
         var packageOwners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
         var graph = BuildStewardshipGraph(allElements, allRelationships, packagePaths);
         var successionLookup = await LoadSuccessionLookupAsync(projectId, allElements, packagePaths, null, ct);
+        var retiredAppIds = assessments
+            .Where(a => a.LifecycleStatus == PortfolioLifecycleStatuses.Retired)
+            .Select(a => a.ElementId)
+            .ToHashSet();
+        var costAllocation = ComputeCostAllocation(graph, allElements, retiredAppIds);
 
         var appElements = allElements
             .Where(e => string.Equals(e.ElementType, ElementTypes.ArchiMateApplicationComponent, StringComparison.Ordinal))
@@ -1232,7 +1237,8 @@ public sealed partial class PortfolioService
                 appExceptions,
                 graph,
                 successors: successionLookup.SuccessorsOf(el.Id),
-                predecessors: successionLookup.PredecessorsOf(el.Id)));
+                predecessors: successionLookup.PredecessorsOf(el.Id),
+                costAllocation: costAllocation));
         }
 
         var technologies = allElements
@@ -1241,7 +1247,8 @@ public sealed partial class PortfolioService
                 el,
                 packagePaths.GetValueOrDefault(el.PackageId, string.Empty),
                 access.CanEditEntityContent(packageOwners.GetValueOrDefault(el.PackageId), el.OwnerUserId),
-                graph))
+                graph,
+                allocation: costAllocation))
             .ToList();
 
         var plateaus = allElements
@@ -1344,6 +1351,7 @@ public sealed partial class PortfolioService
             .ToListAsync(ct);
         var graph = BuildStewardshipGraph(allElements, allRelationships, packagePaths);
         var successionLookup = await LoadSuccessionLookupAsync(projectId, allElements, packagePaths, element.Id, ct);
+        var costAllocation = ComputeCostAllocation(graph, allElements, await LoadRetiredApplicationIdsAsync(projectId, ct));
 
         var appPlateaus = await _db.ApplicationPlateauStatuses
             .AsNoTracking()
@@ -1396,7 +1404,8 @@ public sealed partial class PortfolioService
             manualByName,
             lastByName,
             successionLookup.SuccessorsOf(element.Id),
-            successionLookup.PredecessorsOf(element.Id));
+            successionLookup.PredecessorsOf(element.Id),
+            costAllocation);
     }
 
     private static ApplicationPortfolioItemDto ProjectItem(
@@ -1413,8 +1422,14 @@ public sealed partial class PortfolioService
         string? manualByNameOverride = null,
         string? lastByNameOverride = null,
         IReadOnlyList<ApplicationSuccessionDto>? successors = null,
-        IReadOnlyList<ApplicationSuccessionDto>? predecessors = null)
+        IReadOnlyList<ApplicationSuccessionDto>? predecessors = null,
+        CostAllocation? costAllocation = null)
     {
+        var costShares = costAllocation?.SharesByAppId.GetValueOrDefault(element.Id) ?? [];
+        decimal? allocatedCost = costShares.Count > 0 ? costShares.Sum(s => s.Share) : null;
+        decimal? totalCost = assessment?.AnnualOperatingCost is null && allocatedCost is null
+            ? null
+            : (assessment?.AnnualOperatingCost ?? 0m) + (allocatedCost ?? 0m);
         var validCriteriaIds = criteria.Select(c => c.Id).ToHashSet();
         var scoreList = assessment?.CriterionScores
             .Where(s => validCriteriaIds.Contains(s.CriterionId))
@@ -1529,7 +1544,10 @@ public sealed partial class PortfolioService
             PlannedRetirementDate: assessment?.PlannedRetirementDate,
             RetiredWithoutSuccessor: assessment?.RetiredWithoutSuccessor ?? false,
             Successors: successors ?? [],
-            Predecessors: predecessors ?? []);
+            Predecessors: predecessors ?? [],
+            AllocatedTechnologyCost: allocatedCost,
+            TotalAnnualCost: totalCost,
+            TechnologyCostShares: costShares);
     }
 
     public static PortfolioConfigDto ToConfigDto(

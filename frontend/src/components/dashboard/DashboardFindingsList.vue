@@ -72,7 +72,11 @@ function severityIcon(severity: DashboardFindingDto['severity']) {
             </span>
             <span class="row-tags">
               <span class="tag" :style="{ background: TIME_META[app.recommendation].bg }">{{ TIME_META[app.recommendation].label }}</span>
-              <span v-if="app.annualOperatingCost !== null" class="tag plain">{{ formatMoney(app.annualOperatingCost, app.currencyCode) }}</span>
+              <span
+                v-if="(app.totalAnnualCost ?? app.annualOperatingCost) != null"
+                class="tag plain"
+                :title="app.annualOperatingCost != null && app.totalAnnualCost != null && app.totalAnnualCost !== app.annualOperatingCost ? `Eigene Kosten ${formatMoney(app.annualOperatingCost, app.currencyCode)} + anteilige Technologiekosten` : 'Total inkl. anteiliger Technologiekosten'"
+              >{{ formatMoney((app.totalAnnualCost ?? app.annualOperatingCost) as number, app.currencyCode) }}</span>
               <span v-if="app.atRisk" class="tag risk"><AlertTriangle :size="11" aria-hidden="true" /> Im Risiko</span>
             </span>
           </router-link>

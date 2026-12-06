@@ -1146,6 +1146,7 @@ public sealed partial class AiModelChatTools
         [Description("UUID des Technologieelements (ArchiMate_SystemSoftware, ArchiMate_Node oder ArchiMate_TechnologyService).")] string elementId,
         [Description("Optionales Hersteller-Supportende im Format YYYY-MM-DD oder 'CLEAR' zum Leeren.")] string? vendorSupportEndDate = null,
         [Description("Optionaler Standardstatus: 'Approved' (Freigegeben), 'Trial' (Erprobung), 'Restricted' (Eingeschränkt), 'Retired' (Ausgemustert) oder 'CLEAR'.")] string? technologyStandardStatus = null,
+        [Description("Optionale jährliche Betriebskosten des Technologieelements als Zahl >= 0 in der Workspace-Währung (z. B. 1200 oder 1200.50) oder 'CLEAR' zum Leeren. Die Kosten werden gleichmässig auf die nutzenden, nicht ausgemusterten Applikationen umgelegt.")] string? technologyAnnualCost = null,
         [Description("Optionale Begründung für die Historie.")] string? justification = null,
         CancellationToken ct = default)
     {
@@ -1161,10 +1162,10 @@ public sealed partial class AiModelChatTools
             return new { error = $"Ungültige elementId '{elementId}'." };
         }
 
-        if (vendorSupportEndDate is null && technologyStandardStatus is null)
+        if (vendorSupportEndDate is null && technologyStandardStatus is null && technologyAnnualCost is null)
         {
             RecordCall("update_technology_governance", "write", "Keine Änderungen angegeben", false);
-            return new { error = "Bitte gib mindestens vendorSupportEndDate oder technologyStandardStatus an." };
+            return new { error = "Bitte gib mindestens vendorSupportEndDate, technologyStandardStatus oder technologyAnnualCost an." };
         }
 
         var patch = new PatchTechnologyGovernanceRequest { Justification = justification };
@@ -1177,6 +1178,24 @@ public sealed partial class AiModelChatTools
         {
             patch.TechnologyStandardStatusSpecified = true;
             patch.TechnologyStandardStatus = IsClearToken(technologyStandardStatus) ? null : technologyStandardStatus.Trim();
+        }
+
+        if (technologyAnnualCost is not null)
+        {
+            patch.TechnologyAnnualCostSpecified = true;
+            if (IsClearToken(technologyAnnualCost))
+            {
+                patch.TechnologyAnnualCost = null;
+            }
+            else if (decimal.TryParse(technologyAnnualCost.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsedCost))
+            {
+                patch.TechnologyAnnualCost = parsedCost;
+            }
+            else
+            {
+                RecordCall("update_technology_governance", "write", "Ungültige technologyAnnualCost", false);
+                return new { error = $"Ungültige technologyAnnualCost '{technologyAnnualCost}'. Erwartet wird eine Zahl >= 0 oder 'CLEAR'." };
+            }
         }
 
         var access = await ResolveAccessService().GetProjectAccessAsync(_userId, _projectId, ct);

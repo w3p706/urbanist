@@ -52,7 +52,7 @@ public static class DatabaseInitializer
 
                 var seedDemoUsers = configuration.GetValue("SeedDemoUsers", app.Environment.IsDevelopment());
                 var allowInsecureAdminPassword = !StartupSecretsValidator.RequiresStrictSecrets(app.Environment);
-                await DbSeeder.SeedAsync(db, hasher, configuration, seedDemoUsers, allowInsecureAdminPassword, ct);
+                await DbSeeder.SeedAsync(db, hasher, configuration, seedDemoUsers, allowInsecureAdminPassword, ct, logger);
                 return;
             }
             catch (Exception ex) when (attempt < maxAttempts && !ct.IsCancellationRequested)

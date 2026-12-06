@@ -115,6 +115,18 @@ export const APPLICATION_COLUMNS: readonly ApplicationColumn[] = [
     isEmpty: (i) => i.annualOperatingCost === null,
     align: 'right',
   }),
+  col('techCost', 'Anteilige Technologiekosten / J', 3, 190, {
+    sortKey: 'techCost',
+    sortValue: (i) => i.allocatedTechnologyCost ?? null,
+    isEmpty: (i) => i.allocatedTechnologyCost == null,
+    align: 'right',
+  }),
+  col('totalCost', 'Total Kosten / J', 3, 150, {
+    sortKey: 'totalCost',
+    sortValue: (i) => i.totalAnnualCost ?? null,
+    isEmpty: (i) => i.totalAnnualCost == null,
+    align: 'right',
+  }),
   col('target', 'Zielbild', 2, 136, {
     sortKey: 'target',
     isEmpty: () => false,
@@ -235,6 +247,16 @@ export const TECHNOLOGY_COLUMNS: readonly TechnologyColumn[] = [
     sortKey: 'support',
     sortValue: (t) => t.vendorSupportEndDate ?? null,
     isEmpty: (t) => !t.vendorSupportEndDate,
+  },
+  {
+    id: 'techAnnualCost',
+    label: 'Jährliche Kosten',
+    priority: 2,
+    width: 150,
+    sortKey: 'techAnnualCost',
+    sortValue: (t) => t.technologyAnnualCost ?? null,
+    isEmpty: (t) => t.technologyAnnualCost == null,
+    align: 'right',
   },
   {
     id: 'usage',

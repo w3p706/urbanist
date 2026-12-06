@@ -254,10 +254,11 @@ function syncDrafts(item: OwnedEntityItemDto) {
 }
 
 async function runBusy(item: OwnedEntityItemDto, fn: () => Promise<unknown>, success: string) {
+  const prevUndoId = workspace.lastUndoEntryId
   busyId.value = item.entityId
   try {
     await fn()
-    toast.success(success)
+    toast.success(success, workspace.consumeUndoToastAction(prevUndoId))
     await workspace.loadOwnershipOverview(true)
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Änderung konnte nicht gespeichert werden.')
@@ -275,29 +276,35 @@ async function saveQuickEdit(item: OwnedEntityItemDto) {
   await runBusy(
     item,
     async () => {
-      if (item.entityKind === 'Element') {
-        const patch: { title?: string; description?: string } = {}
-        if (title !== item.title) patch.title = title
-        if (descriptionDraft.value.trim() !== (item.description ?? '')) patch.description = descriptionDraft.value.trim()
-        if (Object.keys(patch).length > 0) await workspace.updateElement(item.entityId, patch)
-        if (
-          isTechnologyElementType(item.typeKey) &&
-          (supportEndDraft.value !== (item.vendorSupportEndDate ?? '') ||
-            techStatusDraft.value !== (item.technologyStandardStatus ?? ''))
-        ) {
-          await workspace.ensurePortfolioLoaded()
-          await workspace.patchTechnologyGovernance(item.entityId, {
-            vendorSupportEndDate: supportEndDraft.value || null,
-            technologyStandardStatus: techStatusDraft.value || null,
-          })
-        }
-      } else {
-        const patch: { name?: string; description?: string; status?: ViewStatus } = {}
-        if (title !== item.title) patch.name = title
-        if (descriptionDraft.value.trim() !== (item.description ?? '')) patch.description = descriptionDraft.value.trim()
-        if (viewStatusDraft.value !== item.viewStatus) patch.status = viewStatusDraft.value
-        if (Object.keys(patch).length > 0) await workspace.updateView(item.entityId, patch)
-      }
+      await workspace.runUndoGroup(
+        `Änderungen an „${item.title}“ gespeichert`,
+        async () => {
+          if (item.entityKind === 'Element') {
+            const patch: { title?: string; description?: string } = {}
+            if (title !== item.title) patch.title = title
+            if (descriptionDraft.value.trim() !== (item.description ?? '')) patch.description = descriptionDraft.value.trim()
+            if (Object.keys(patch).length > 0) await workspace.updateElement(item.entityId, patch)
+            if (
+              isTechnologyElementType(item.typeKey) &&
+              (supportEndDraft.value !== (item.vendorSupportEndDate ?? '') ||
+                techStatusDraft.value !== (item.technologyStandardStatus ?? ''))
+            ) {
+              await workspace.ensurePortfolioLoaded()
+              await workspace.patchTechnologyGovernance(item.entityId, {
+                vendorSupportEndDate: supportEndDraft.value || null,
+                technologyStandardStatus: techStatusDraft.value || null,
+              })
+            }
+          } else {
+            const patch: { name?: string; description?: string; status?: ViewStatus } = {}
+            if (title !== item.title) patch.name = title
+            if (descriptionDraft.value.trim() !== (item.description ?? '')) patch.description = descriptionDraft.value.trim()
+            if (viewStatusDraft.value !== item.viewStatus) patch.status = viewStatusDraft.value
+            if (Object.keys(patch).length > 0) await workspace.updateView(item.entityId, patch)
+          }
+        },
+        { area: 'quality', elementId: item.entityKind === 'Element' ? item.entityId : undefined, viewId: item.entityKind === 'View' ? item.entityId : undefined },
+      )
       expandedId.value = null
     },
     'Änderungen gespeichert.',

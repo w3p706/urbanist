@@ -11,7 +11,7 @@ public sealed partial class AiModelChatTools
 
     private async Task<object> AnalyzeElementImpactAsync(
         [Description("UUID, exakter Titel oder Alias (z. B. 'T-03', 'A-01') des Start-Elements für die Auswirkungs- oder Abhängigkeitsanalyse.")] string elementIdOrTitle,
-        [Description("Richtung der Analyse: 'downstream' (Standard: Wirkungsbereich / Ausfall- & Änderungswirkung) oder 'upstream' (Abhängigkeiten).")] string? direction = ImpactAnalysisDirections.Downstream,
+        [Description("Richtung der Analyse: 'downstream' (Standard: Wirkungsbereich / Ausfall- & Änderungswirkung), 'upstream' (Abhängigkeiten) oder 'both' (beide Richtungen).")] string? direction = ImpactAnalysisDirections.Downstream,
         [Description("Optional: UUID, Titel oder Alias eines konkreten Ziel-Elements, um gezielt die Wirkungskette Start → … → Ziel (Pfad-Fokus) zu berechnen.")] string? targetElementIdOrTitle = null,
         [Description("Optionale maximale Hop-Tiefe (1–15, Standard: 10).")] int maxDepth = 10,
         [Description("Optional: true um ArchiMate-Influence-Beziehungen einzubeziehen (Standard: false).")] bool includeInfluence = false,
@@ -41,7 +41,12 @@ public sealed partial class AiModelChatTools
         }
 
         var data = result.Value;
-        var dirLabel = data.Direction == ImpactAnalysisDirections.Upstream ? "Abhängigkeiten" : "Wirkungsbereich";
+        var dirLabel = data.Direction switch
+        {
+            ImpactAnalysisDirections.Upstream => "Abhängigkeiten",
+            ImpactAnalysisDirections.Both => "Wirkungsbereich und Abhängigkeiten",
+            _ => "Wirkungsbereich",
+        };
         RecordCall(
             "analyze_element_impact",
             "read",

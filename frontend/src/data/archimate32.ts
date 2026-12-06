@@ -163,7 +163,7 @@ function def(
   aspect: ArchiMateAspect,
   shape: ArchiMateShapeVariant,
   defaultWidth = 220,
-  defaultHeight = 98,
+  defaultHeight = 100,
 ): ArchiMateElementDef {
   return {
     type: `ArchiMate_${concept}`,
@@ -195,24 +195,24 @@ export const ARCHIMATE_ELEMENT_DEFS: readonly ArchiMateElementDef[] = [
   def('BusinessInteraction', 'Business Interaction', 'business', 'behavior', 'behavior'),
   def('BusinessEvent', 'Business Event', 'business', 'behavior', 'event'),
   def('BusinessService', 'Business Service', 'business', 'behavior', 'service'),
-  def('BusinessObject', 'Business Object', 'business', 'passive-structure', 'passive', 210, 96),
-  def('Contract', 'Contract', 'business', 'passive-structure', 'passive', 210, 96),
-  def('Representation', 'Representation', 'business', 'passive-structure', 'passive', 210, 96),
-  def('Product', 'Product', 'business', 'composite', 'passive', 220, 102),
+  def('BusinessObject', 'Business Object', 'business', 'passive-structure', 'passive', 220, 100),
+  def('Contract', 'Contract', 'business', 'passive-structure', 'passive', 220, 100),
+  def('Representation', 'Representation', 'business', 'passive-structure', 'passive', 220, 100),
+  def('Product', 'Product', 'business', 'composite', 'passive', 220, 100),
 
   // Application (9)
-  def('ApplicationComponent', 'Application Component', 'application', 'active-structure', 'structure', 230, 108),
-  def('ApplicationCollaboration', 'Application Collaboration', 'application', 'active-structure', 'structure', 230, 104),
+  def('ApplicationComponent', 'Application Component', 'application', 'active-structure', 'structure', 240, 100),
+  def('ApplicationCollaboration', 'Application Collaboration', 'application', 'active-structure', 'structure', 240, 100),
   def('ApplicationInterface', 'Application Interface', 'application', 'active-structure', 'structure'),
   def('ApplicationFunction', 'Application Function', 'application', 'behavior', 'behavior'),
   def('ApplicationInteraction', 'Application Interaction', 'application', 'behavior', 'behavior'),
   def('ApplicationProcess', 'Application Process', 'application', 'behavior', 'behavior'),
   def('ApplicationEvent', 'Application Event', 'application', 'behavior', 'event'),
   def('ApplicationService', 'Application Service', 'application', 'behavior', 'service'),
-  def('DataObject', 'Data Object', 'application', 'passive-structure', 'passive', 210, 96),
+  def('DataObject', 'Data Object', 'application', 'passive-structure', 'passive', 220, 100),
 
   // Technology (13)
-  def('Node', 'Node', 'technology', 'active-structure', 'structure', 230, 106),
+  def('Node', 'Node', 'technology', 'active-structure', 'structure', 240, 100),
   def('Device', 'Device', 'technology', 'active-structure', 'structure'),
   def('SystemSoftware', 'System Software', 'technology', 'active-structure', 'structure'),
   def('TechnologyCollaboration', 'Technology Collaboration', 'technology', 'active-structure', 'structure'),
@@ -224,13 +224,13 @@ export const ARCHIMATE_ELEMENT_DEFS: readonly ArchiMateElementDef[] = [
   def('TechnologyInteraction', 'Technology Interaction', 'technology', 'behavior', 'behavior'),
   def('TechnologyEvent', 'Technology Event', 'technology', 'behavior', 'event'),
   def('TechnologyService', 'Technology Service', 'technology', 'behavior', 'service'),
-  def('Artifact', 'Artifact', 'technology', 'passive-structure', 'passive', 210, 96),
+  def('Artifact', 'Artifact', 'technology', 'passive-structure', 'passive', 220, 100),
 
   // Physical (Technology Layer in 3.2) (4)
   def('Equipment', 'Equipment', 'physical', 'active-structure', 'structure'),
   def('Facility', 'Facility', 'physical', 'active-structure', 'structure'),
   def('DistributionNetwork', 'Distribution Network', 'physical', 'active-structure', 'structure'),
-  def('Material', 'Material', 'physical', 'passive-structure', 'passive', 210, 96),
+  def('Material', 'Material', 'physical', 'passive-structure', 'passive', 220, 100),
 
   // Motivation (10)
   def('Stakeholder', 'Stakeholder', 'motivation', 'motivation', 'motivation'),
@@ -246,13 +246,13 @@ export const ARCHIMATE_ELEMENT_DEFS: readonly ArchiMateElementDef[] = [
 
   // Implementation & Migration (5) — in 3.2 Plateau & Gap share the pink palette
   def('WorkPackage', 'Work Package', 'implementation', 'behavior', 'behavior'),
-  def('Deliverable', 'Deliverable', 'implementation', 'passive-structure', 'passive', 210, 96),
+  def('Deliverable', 'Deliverable', 'implementation', 'passive-structure', 'passive', 220, 100),
   def('ImplementationEvent', 'Implementation Event', 'implementation', 'behavior', 'event'),
   def('Plateau', 'Plateau', 'implementation', 'composite', 'structure'),
   def('Gap', 'Gap', 'implementation', 'passive-structure', 'passive'),
 
   // Composite / Other (2)
-  def('Grouping', 'Grouping', 'composite', 'composite', 'grouping', 240, 110),
+  def('Grouping', 'Grouping', 'composite', 'composite', 'grouping', 240, 120),
   def('Location', 'Location', 'composite', 'composite', 'structure'),
 ]
 

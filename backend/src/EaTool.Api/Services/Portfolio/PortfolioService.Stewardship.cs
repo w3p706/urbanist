@@ -764,7 +764,7 @@ public sealed partial class PortfolioService
         {
             return PortfolioServiceResult<TechnologyPortfolioItemDto>.Fail(
                 StatusCodes.Status400BadRequest,
-                "Hersteller-Supportende und Standardstatus können nur auf System Software, Node und Technology Service gepflegt werden.");
+                "Hersteller-Supportende, Standardstatus und Jahreskosten können nur auf System Software, Node und Technology Service gepflegt werden.");
         }
 
         if (!await _accessService.CanEditEntityContentAsync(access, projectId, element.PackageId, element.OwnerUserId, ct))
@@ -779,6 +779,18 @@ public sealed partial class PortfolioService
             !TryParseIsoDate(request.VendorSupportEndDate, "Hersteller-Supportende", out parsedSupportEnd, out var dateError))
         {
             return PortfolioServiceResult<TechnologyPortfolioItemDto>.Fail(StatusCodes.Status400BadRequest, dateError!);
+        }
+
+        var parsedCost = element.TechnologyAnnualCost;
+        if (request.TechnologyAnnualCostSpecified)
+        {
+            if (request.TechnologyAnnualCost is < 0m)
+            {
+                return PortfolioServiceResult<TechnologyPortfolioItemDto>.Fail(
+                    StatusCodes.Status400BadRequest,
+                    "Die jährlichen Kosten müssen eine nicht-negative Zahl sein.");
+            }
+            parsedCost = request.TechnologyAnnualCost.HasValue ? decimal.Round(request.TechnologyAnnualCost.Value, 2) : null;
         }
 
         var normalizedStatus = element.TechnologyStandardStatus;
@@ -811,7 +823,8 @@ public sealed partial class PortfolioService
         var prevSnapshot = new
         {
             vendorSupportEndDate = element.VendorSupportEndDate,
-            technologyStandardStatus = element.TechnologyStandardStatus
+            technologyStandardStatus = element.TechnologyStandardStatus,
+            technologyAnnualCost = element.TechnologyAnnualCost
         };
 
         var changedFields = new List<string>();
@@ -824,6 +837,11 @@ public sealed partial class PortfolioService
         {
             element.TechnologyStandardStatus = normalizedStatus;
             changedFields.Add("Standardstatus");
+        }
+        if (request.TechnologyAnnualCostSpecified && element.TechnologyAnnualCost != parsedCost)
+        {
+            element.TechnologyAnnualCost = parsedCost;
+            changedFields.Add("Jahreskosten");
         }
 
         if (changedFields.Count > 0)
@@ -843,7 +861,8 @@ public sealed partial class PortfolioService
                 NewValueJson = JsonSerializer.Serialize(new
                 {
                     vendorSupportEndDate = element.VendorSupportEndDate,
-                    technologyStandardStatus = element.TechnologyStandardStatus
+                    technologyStandardStatus = element.TechnologyStandardStatus,
+                    technologyAnnualCost = element.TechnologyAnnualCost
                 }, SnapshotJsonOptions),
                 Justification = string.IsNullOrWhiteSpace(request.Justification) ? null : request.Justification.Trim()
             });
@@ -1083,6 +1102,67 @@ public sealed partial class PortfolioService
             .Include(a => a.LastAssessedByUser)
             .SingleOrDefaultAsync(a => a.ProjectId == projectId && a.ElementId == elementId, ct);
 
+    /// <summary>Operating cost allocation of technology elements to applications (see <see cref="ComputeCostAllocation"/>).</summary>
+    private sealed class CostAllocation
+    {
+        public Dictionary<Guid, IReadOnlyList<TechnologyCostShareDto>> SharesByAppId { get; } = new();
+        public Dictionary<Guid, int> SharingAppsByTechId { get; } = new();
+    }
+
+    private async Task<HashSet<Guid>> LoadRetiredApplicationIdsAsync(Guid projectId, CancellationToken ct) =>
+        (await _db.ApplicationAssessments.AsNoTracking()
+            .Where(a => a.ProjectId == projectId && a.LifecycleStatus == PortfolioLifecycleStatuses.Retired)
+            .Select(a => a.ElementId)
+            .ToListAsync(ct)).ToHashSet();
+
+    /// <summary>
+    /// Distributes the annual cost of every technology element equally across the applications that use it.
+    /// The usage relation is the one of the stewardship graph (DirectServing, ViaTechnologyService, Derived), which is
+    /// already de-duplicated per (application, technology): a cost source counts once per application however many
+    /// paths reach it. Retired applications get no share; their share goes to the remaining applications.
+    /// </summary>
+    private static CostAllocation ComputeCostAllocation(
+        StewardshipGraph graph,
+        IReadOnlyList<ModelElement> allElements,
+        IReadOnlySet<Guid> retiredAppIds)
+    {
+        var result = new CostAllocation();
+        var sharesByApp = new Dictionary<Guid, List<TechnologyCostShareDto>>();
+
+        foreach (var tech in allElements)
+        {
+            if (!TechnologyElementTypes.IsSupported(tech.ElementType) || !(tech.TechnologyAnnualCost > 0m)) continue;
+
+            var apps = (graph.ApplicationsByTechnologyId.GetValueOrDefault(tech.Id) ?? [])
+                .Where(a => !retiredAppIds.Contains(a.ElementId))
+                .ToList();
+            result.SharingAppsByTechId[tech.Id] = apps.Count;
+            if (apps.Count == 0) continue;
+
+            var share = tech.TechnologyAnnualCost!.Value / apps.Count;
+            foreach (var app in apps)
+            {
+                if (!sharesByApp.TryGetValue(app.ElementId, out var list))
+                {
+                    list = new List<TechnologyCostShareDto>();
+                    sharesByApp[app.ElementId] = list;
+                }
+                list.Add(new TechnologyCostShareDto(
+                    tech.Id, tech.Title, tech.ElementType, app.LinkKind,
+                    tech.TechnologyAnnualCost.Value, apps.Count, share));
+            }
+        }
+
+        foreach (var (appId, list) in sharesByApp)
+        {
+            result.SharesByAppId[appId] = list
+                .OrderByDescending(s => s.Share)
+                .ThenBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        return result;
+    }
+
     private async Task<TechnologyPortfolioItemDto> BuildSingleTechnologyItemAsync(
         Guid projectId,
         ModelElement element,
@@ -1095,13 +1175,15 @@ public sealed partial class PortfolioService
         var allElements = await _db.AuthoredElements.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct);
         var allRelationships = await _db.ModelRelationships.AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct);
         var graph = BuildStewardshipGraph(allElements, allRelationships, packagePaths);
+        var allocation = ComputeCostAllocation(graph, allElements, await LoadRetiredApplicationIdsAsync(projectId, ct));
 
         return ProjectTechnologyItem(
             element,
             packagePaths.GetValueOrDefault(element.PackageId, string.Empty),
             access.CanEditEntityContent(packageOwners.GetValueOrDefault(element.PackageId), element.OwnerUserId),
             graph,
-            lastReviewedByOverride);
+            lastReviewedByOverride,
+            allocation);
     }
 
     private static TechnologyPortfolioItemDto ProjectTechnologyItem(
@@ -1109,7 +1191,8 @@ public sealed partial class PortfolioService
         string packagePath,
         bool canEdit,
         StewardshipGraph graph,
-        string? lastReviewedByOverride = null)
+        string? lastReviewedByOverride = null,
+        CostAllocation? allocation = null)
     {
         var linkedApps = graph.ApplicationsByTechnologyId.GetValueOrDefault(element.Id) ?? [];
         var missing = ComputeTechnologyMissingFields(element);
@@ -1131,7 +1214,9 @@ public sealed partial class PortfolioService
             LinkedApplications: linkedApps,
             MissingFields: missing,
             OwnerUserId: element.OwnerUserId,
-            OwnerDisplayName: element.OwnerUserId.HasValue ? element.OwnerUser?.DisplayName : null);
+            OwnerDisplayName: element.OwnerUserId.HasValue ? element.OwnerUser?.DisplayName : null,
+            TechnologyAnnualCost: element.TechnologyAnnualCost,
+            CostSharingApplications: allocation?.SharingAppsByTechId.GetValueOrDefault(element.Id) ?? 0);
     }
 
     public static IReadOnlyList<string> ComputeApplicationMissingFields(
@@ -1215,6 +1300,7 @@ public sealed partial class PortfolioService
         // Precompute technologies realizing each TechnologyService & structural technology parents (e.g. Node -> SystemSoftware)
         var techRealizingService = new Dictionary<Guid, List<ModelElement>>();
         var techParentsByChild = new Dictionary<Guid, List<ModelElement>>();
+        var techServingSourcesByTarget = new Dictionary<Guid, List<ModelElement>>();
         foreach (var rel in allRelationships)
         {
             if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
@@ -1255,6 +1341,25 @@ public sealed partial class PortfolioService
                     pList.Add(src);
                 }
             }
+
+            // Platform dependency: Technology --Serving--> hosting element (Node/Device/SystemSoftware, e.g. "Debian 12" serves "docker-1").
+            // Service-to-service chains (e.g. domain registration -> DNS) are intentionally not followed.
+            if (string.Equals(rel.RelationshipType, RelationshipTypes.Serving, StringComparison.Ordinal) &&
+                TechnologyElementTypes.IsSupported(src.ElementType) &&
+                TechnologyElementTypes.IsSupported(tgt.ElementType) &&
+                !string.Equals(tgt.ElementType, ElementTypes.ArchiMateTechnologyService, StringComparison.Ordinal) &&
+                src.Id != tgt.Id)
+            {
+                if (!techServingSourcesByTarget.TryGetValue(tgt.Id, out var sList))
+                {
+                    sList = new List<ModelElement>();
+                    techServingSourcesByTarget[tgt.Id] = sList;
+                }
+                if (sList.All(x => x.Id != src.Id))
+                {
+                    sList.Add(src);
+                }
+            }
         }
 
         // Technologies serving ApplicationComponents (+ realizing technologies of served TechnologyServices + structural hosting parents)
@@ -1292,7 +1397,8 @@ public sealed partial class PortfolioService
                     TechnologyStandardStatus: tech.TechnologyStandardStatus,
                     LinkKind: linkKind,
                     ViaTechnologyServiceId: viaService?.Id,
-                    ViaTechnologyServiceTitle: viaService?.Title);
+                    ViaTechnologyServiceTitle: viaService?.Title,
+                    TechnologyAnnualCost: tech.TechnologyAnnualCost);
             }
 
             if (!appByTech.TryGetValue(tech.Id, out var aMap))
@@ -1314,24 +1420,104 @@ public sealed partial class PortfolioService
             }
         }
 
-        void AddTechWithStructuralAncestors(ModelElement app, ModelElement tech, string initialKind, ModelElement? viaService)
-        {
-            AddTechLink(app, tech, initialKind, viaService);
+        // Technologies reached directly (DirectServing / ViaTechnologyService) per application; structural ancestors are derived from them afterwards.
+        var techSeedsByApp = new Dictionary<Guid, (ModelElement App, List<(ModelElement Tech, ModelElement? Via)> Seeds)>();
 
-            var visited = new HashSet<Guid> { tech.Id };
+        void AddTechSeed(ModelElement app, ModelElement tech, string linkKind, ModelElement? viaService)
+        {
+            AddTechLink(app, tech, linkKind, viaService);
+            if (!techSeedsByApp.TryGetValue(app.Id, out var entry))
+            {
+                entry = (app, new List<(ModelElement Tech, ModelElement? Via)>());
+                techSeedsByApp[app.Id] = entry;
+            }
+            if (entry.Seeds.All(s => s.Tech.Id != tech.Id))
+            {
+                entry.Seeds.Add((tech, viaService));
+            }
+        }
+
+        const int maxStructuralDepth = 4;
+        var ancestorsOrSelfCache = new Dictionary<Guid, HashSet<Guid>>();
+
+        // All structural ancestors of a technology (including itself), regardless of fan-out.
+        HashSet<Guid> GetStructuralAncestorsOrSelf(Guid techId)
+        {
+            if (ancestorsOrSelfCache.TryGetValue(techId, out var cached)) return cached;
+            var result = new HashSet<Guid> { techId };
             var queue = new Queue<(Guid Id, int Depth)>();
-            queue.Enqueue((tech.Id, 0));
+            queue.Enqueue((techId, 0));
             while (queue.Count > 0)
             {
                 var (curId, depth) = queue.Dequeue();
-                if (depth >= 4) continue;
-                if (!techParentsByChild.TryGetValue(curId, out var parents)) continue;
+                if (depth >= maxStructuralDepth || !techParentsByChild.TryGetValue(curId, out var parents)) continue;
                 foreach (var parent in parents)
                 {
-                    if (!visited.Add(parent.Id)) continue;
-                    // Skip direct TechnologyService -> already handled as ViaTechnologyService when appropriate
-                    AddTechLink(app, parent, "Derived", viaService);
-                    queue.Enqueue((parent.Id, depth + 1));
+                    if (result.Add(parent.Id)) queue.Enqueue((parent.Id, depth + 1));
+                }
+            }
+            ancestorsOrSelfCache[techId] = result;
+            return result;
+        }
+
+        // Combined limit for structural hops and platform-serving hops (Container -> Docker Engine -> Node <- OS ...).
+        const int maxDerivationDepth = 6;
+
+        // Derives hosting ancestors (e.g. Container -> Docker Engine -> Node) as "Derived" technologies,
+        // plus technologies serving a reached hosting element (e.g. the operating system serving that Node).
+        // A technology with several structural parents (e.g. one shared "Ubuntu 20.04" aggregated by many Nodes)
+        // does not fan out to all of them: only parents the application reaches on another path are kept
+        // (they are reached by that path anyway), plus the ancestors common to all parents (e.g. the shared hoster).
+        void AddDerivedStructuralAncestors(ModelElement app, List<(ModelElement Tech, ModelElement? Via)> seeds)
+        {
+            var reached = new HashSet<Guid>(seeds.Select(s => s.Tech.Id));
+            var queue = new Queue<(ModelElement Tech, int Depth, ModelElement? Via)>();
+            foreach (var (tech, via) in seeds) queue.Enqueue((tech, 0, via));
+
+            void Reach(ModelElement tech, int depth, ModelElement? via)
+            {
+                if (!reached.Add(tech.Id)) return;
+                AddTechLink(app, tech, "Derived", via);
+                queue.Enqueue((tech, depth, via));
+            }
+
+            while (queue.Count > 0)
+            {
+                var (cur, depth, via) = queue.Dequeue();
+                if (depth >= maxDerivationDepth) continue;
+
+                // Platform dependencies serving the reached element (only incoming: a shared OS never fans out to other hosts)
+                if (techServingSourcesByTarget.TryGetValue(cur.Id, out var servingSources))
+                {
+                    foreach (var source in servingSources) Reach(source, depth + 1, via);
+                }
+
+                if (!techParentsByChild.TryGetValue(cur.Id, out var parents)) continue;
+
+                if (parents.Count == 1)
+                {
+                    Reach(parents[0], depth + 1, via);
+                    continue;
+                }
+
+                // Ambiguous fan-out: keep only ancestors shared by every parent, and walk on from the lowest of them.
+                HashSet<Guid>? common = null;
+                foreach (var parent in parents)
+                {
+                    var ancestors = GetStructuralAncestorsOrSelf(parent.Id);
+                    if (common is null) common = new HashSet<Guid>(ancestors);
+                    else common.IntersectWith(ancestors);
+                }
+                if (common is null || common.Count == 0) continue;
+
+                foreach (var candidateId in common)
+                {
+                    var isLowest = common.All(otherId =>
+                        otherId == candidateId || !GetStructuralAncestorsOrSelf(otherId).Contains(candidateId));
+                    if (isLowest && elementsById.TryGetValue(candidateId, out var candidate))
+                    {
+                        Reach(candidate, depth + 1, via);
+                    }
                 }
             }
         }
@@ -1349,7 +1535,7 @@ public sealed partial class PortfolioService
                 TechnologyElementTypes.IsSupported(src.ElementType) &&
                 string.Equals(tgt.ElementType, ElementTypes.ArchiMateApplicationComponent, StringComparison.Ordinal))
             {
-                AddTechWithStructuralAncestors(tgt, src, "DirectServing", null);
+                AddTechSeed(tgt, src, "DirectServing", null);
 
                 // If the serving technology is a TechnologyService, also include technologies realizing it (and their hosting Nodes)
                 if (string.Equals(src.ElementType, ElementTypes.ArchiMateTechnologyService, StringComparison.Ordinal) &&
@@ -1359,7 +1545,7 @@ public sealed partial class PortfolioService
                     {
                         if (realizer.Id != src.Id)
                         {
-                            AddTechWithStructuralAncestors(tgt, realizer, "ViaTechnologyService", src);
+                            AddTechSeed(tgt, realizer, "ViaTechnologyService", src);
                         }
                     }
                 }
@@ -1413,6 +1599,11 @@ public sealed partial class PortfolioService
                 iMap.TryAdd(src.Id, new LinkedModelElementRefDto(
                     src.Id, src.Title, src.ElementType, packagePaths.GetValueOrDefault(src.PackageId, string.Empty)));
             }
+        }
+
+        foreach (var (app, seeds) in techSeedsByApp.Values)
+        {
+            AddDerivedStructuralAncestors(app, seeds);
         }
 
         foreach (var (k, v) in capByApp)

@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
-import { Link2, FolderTree, FileText, MessageSquare } from 'lucide-vue-next'
+import { Link2, FolderTree, FileText, MessageSquare, Settings } from 'lucide-vue-next'
 import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
 import BpmnNodeShape from '@/components/BpmnNodeShape.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
+import { FREE_SHAPE_SIZE_STEP, nodeSizeStepFor, snapNodeSize } from '@/utils/nodeSizing'
+import { shouldShowNodeGear } from '@/utils/radialMenu'
+import { NODE_ACTION_MENU_KEY } from '@/components/canvas/nodeActionMenu'
 import {
   ELEMENT_TYPE_META,
   formatUmlStereotype,
@@ -182,19 +185,23 @@ function startResize(event: PointerEvent, direction: 'e' | 's' | 'se') {
   const startClientX = event.clientX
   const startClientY = event.clientY
   const { minW, minH } = getMinDimensions()
+  const step = nodeSizeStepFor(element.value?.elementType)
+  const freeStep = step === FREE_SHAPE_SIZE_STEP
 
   workspace.startDraggingNode(vn.id)
-  draftWidth.value = startW
-  draftHeight.value = startH
+  // Free block shapes also normalise the axis that is not being dragged, so legacy
+  // odd sizes snap onto the 20px size grid as soon as the node is resized at all.
+  draftWidth.value = freeStep ? snapNodeSize(startW, minW, step) : startW
+  draftHeight.value = freeStep ? snapNodeSize(startH, minH, step) : startH
 
   const onMove = (e: PointerEvent) => {
     const dx = (e.clientX - startClientX) / zoom
     const dy = (e.clientY - startClientY) / zoom
     if (!isExecution.value && (direction === 'e' || direction === 'se')) {
-      draftWidth.value = Math.max(minW, Math.round((startW + dx) / 10) * 10)
+      draftWidth.value = snapNodeSize(startW + dx, minW, step)
     }
     if (direction === 's' || direction === 'se') {
-      draftHeight.value = Math.max(minH, Math.round((startH + dy) / 10) * 10)
+      draftHeight.value = snapNodeSize(startH + dy, minH, step)
     }
   }
 
@@ -264,6 +271,61 @@ const isImpactDimmed = computed(
   () => workspace.hasActiveImpactOverlay && !impactOverlayState.value,
 )
 
+// Radial action menu: gear on hover (only when the node is big enough on screen), see DiagramCanvas.
+const nodeMenu = inject(NODE_ACTION_MENU_KEY, null)
+const hovered = ref(false)
+const gearEligible = ref(false)
+const gearRef = ref<HTMLButtonElement | null>(null)
+
+function measureGearEligibility() {
+  const rect = wrapRef.value?.getBoundingClientRect()
+  gearEligible.value = rect ? shouldShowNodeGear(rect) : false
+}
+
+function onNodePointerEnter() {
+  hovered.value = true
+  measureGearEligibility()
+}
+
+function onNodePointerLeave() {
+  hovered.value = false
+}
+
+watch(
+  () => viewport.value.zoom,
+  () => {
+    if (hovered.value) measureGearEligibility()
+  },
+)
+
+/** Keeps the gear at a constant on-screen size regardless of the canvas zoom. */
+const gearScale = computed(() => 1 / Math.max(0.1, viewport.value.zoom || 1))
+
+const isMenuOpenForNode = computed(() => nodeMenu?.openNodeId.value === props.data.nodeId)
+const showGear = computed(
+  () =>
+    Boolean(nodeMenu && element.value) &&
+    !aiDraftStatus.value &&
+    workspace.draggingNodeId === null &&
+    draftWidth.value === null &&
+    draftHeight.value === null &&
+    (isMenuOpenForNode.value || (hovered.value && gearEligible.value)),
+)
+
+function openMenuFromGear() {
+  if (!nodeMenu) return
+  const rect = gearRef.value?.getBoundingClientRect()
+  nodeMenu.open({
+    elementId: props.data.elementId,
+    nodeId: props.data.nodeId,
+    anchor: rect
+      ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      : { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+    source: 'gear',
+    returnFocus: gearRef.value,
+  })
+}
+
 function onOpenNodeComments(event: MouseEvent) {
   event.stopPropagation()
   workspace.selectElement(props.data.elementId, props.data.nodeId)
@@ -325,6 +387,8 @@ const cardBodyStyle = computed(() => {
       'is-impact-dimmed': isImpactDimmed,
     }"
     :style="nodeVars"
+    @pointerenter="onNodePointerEnter"
+    @pointerleave="onNodePointerLeave"
   >
     <span
       v-if="impactOverlayState"
@@ -359,15 +423,39 @@ const cardBodyStyle = computed(() => {
       {{ aiDraftStatus === 'existing' ? 'Bestehend' : 'Neu' }}
     </span>
 
+    <span v-if="workspace.canComment && openCommentCount > 0 && !aiDraftStatus" class="node-corner-cluster">
+      <button
+        type="button"
+        class="node-comment-badge comment-badge-export-hide nodrag nopan"
+        :title="`${openCommentCount} offene${openCommentCount === 1 ? 'r Kommentar' : ' Kommentare'} — zum Öffnen klicken`"
+        @click="onOpenNodeComments"
+      >
+        <MessageSquare :size="10" />
+        <span>{{ openCommentCount }}</span>
+      </button>
+    </span>
+
     <button
-      v-if="workspace.canComment && openCommentCount > 0 && !aiDraftStatus"
+      v-if="showGear"
+      ref="gearRef"
       type="button"
-      class="node-comment-badge comment-badge-export-hide nodrag nopan"
-      :title="`${openCommentCount} offene${openCommentCount === 1 ? 'r Kommentar' : ' Kommentare'} — zum Öffnen klicken`"
-      @click="onOpenNodeComments"
+      class="node-gear comment-badge-export-hide nodrag nopan"
+      :class="{ 'is-open': isMenuOpenForNode }"
+      :style="{ zoom: gearScale }"
+      :aria-label="`Aktionen für «${element?.title ?? 'Element'}»${workspace.canComment && openCommentCount > 0 ? ' (offene Kommentare)' : ''}`"
+      title="Aktionen"
+      aria-haspopup="menu"
+      :aria-expanded="isMenuOpenForNode"
+      @pointerdown.stop
+      @click.stop="openMenuFromGear"
     >
-      <MessageSquare :size="10" />
-      <span>{{ openCommentCount }}</span>
+      <Settings :size="26" />
+      <span
+        v-if="workspace.canComment && openCommentCount > 0"
+        class="node-gear-dot"
+        aria-hidden="true"
+        title="Offene Kommentare"
+      />
     </button>
 
     <!-- Four handles so edges can be drawn intuitively from any side -->
@@ -1731,11 +1819,66 @@ const cardBodyStyle = computed(() => {
   white-space: nowrap;
 }
 
-.node-comment-badge {
+.node-corner-cluster {
   position: absolute;
-  top: -10px;
+  top: -11px;
   right: -6px;
   z-index: 26;
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.node-gear {
+  /* Inside the shape, over the type icon; zoom keeps size and offset constant on screen */
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+  cursor: pointer;
+  pointer-events: all;
+  transition: transform 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.node-gear-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 2px solid var(--bg-surface);
+}
+
+/* The menu covers this spot while open; kept in the DOM so focus can return to it */
+.node-gear.is-open {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.node-gear:hover,
+.node-gear:focus-visible {
+  outline: none;
+  color: var(--accent);
+  border-color: var(--accent);
+  transform: rotate(30deg);
+}
+
+.node-comment-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;

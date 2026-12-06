@@ -229,10 +229,10 @@ export const BPMN_ELEMENT_DEFS: readonly BpmnElementDef[] = [
   bdef('BusinessRuleTask', 'Business Rule Task', 'activities', 'task', 160, 80, { isResizable: true }),
 
   // Activities — Sub-Processes & Call Activity (4)
-  bdef('SubProcess', 'Sub-Process', 'activities', 'subprocess', 340, 190, { isContainer: true, isResizable: true }),
-  bdef('EventSubProcess', 'Event Sub-Process', 'activities', 'event-subprocess', 340, 190, { isContainer: true, isResizable: true }),
-  bdef('Transaction', 'Transaction', 'activities', 'transaction', 340, 190, { isContainer: true, isResizable: true }),
-  bdef('CallActivity', 'Call Activity', 'activities', 'call-activity', 170, 84, { isResizable: true }),
+  bdef('SubProcess', 'Sub-Process', 'activities', 'subprocess', 340, 200, { isContainer: true, isResizable: true }),
+  bdef('EventSubProcess', 'Event Sub-Process', 'activities', 'event-subprocess', 340, 200, { isContainer: true, isResizable: true }),
+  bdef('Transaction', 'Transaction', 'activities', 'transaction', 340, 200, { isContainer: true, isResizable: true }),
+  bdef('CallActivity', 'Call Activity', 'activities', 'call-activity', 180, 80, { isResizable: true }),
 
   // Gateways (5)
   bdef('ExclusiveGateway', 'Exclusive Gateway (XOR)', 'gateways', 'gateway', 54, 54),
@@ -252,7 +252,7 @@ export const BPMN_ELEMENT_DEFS: readonly BpmnElementDef[] = [
   bdef('DataStore', 'Data Store', 'data', 'data-store', 56, 56),
 
   // Artifacts (2)
-  bdef('TextAnnotation', 'Text Annotation', 'artifacts', 'annotation', 170, 68, { isResizable: true }),
+  bdef('TextAnnotation', 'Text Annotation', 'artifacts', 'annotation', 180, 60, { isResizable: true }),
   bdef('Group', 'Group', 'artifacts', 'group', 280, 180, { isContainer: true, isResizable: true }),
 ]
 

@@ -25,6 +25,10 @@ import QuickSearchModal from '@/components/modals/QuickSearchModal.vue'
 import McpTokensModal from '@/components/modals/McpTokensModal.vue'
 import { useWorkspaceNavigation } from '@/composables/useWorkspaceNavigation'
 import { useDisconnectedNotice } from '@/composables/useDisconnectedNotice'
+import { useDiagramFullscreen } from '@/composables/useDiagramFullscreen'
+import { useRegisterCommands, type CommandAction } from '@/composables/useCommandRegistry'
+import { exportProjectAsJson } from '@/utils/projectJsonExport'
+import { undoShortcutLabel } from '@/utils/undoHelpers'
 import {
   applicationDetailLocation,
   isPortfolioDetailRoute,
@@ -38,7 +42,9 @@ import {
   areaLabel,
   canAccessArea,
   isFeatureEnabled,
+  isMacPlatform,
   resolveArea,
+  shortcutLabel,
   visibleAreas,
   areaDefinition,
   type WorkspaceArea,
@@ -47,6 +53,7 @@ import {
 // The areas are loaded when they are opened for the first time (REQ-IA-03 NF-04); the model is the default and stays
 // part of the main bundle of the studio.
 const PortfolioWorkspace = defineAsyncComponent(() => import('@/components/portfolio/PortfolioWorkspace.vue'))
+const ElementEditorModal = defineAsyncComponent(() => import('@/components/modals/ElementEditorModal.vue'))
 const QualityArea = defineAsyncComponent(() => import('@/components/quality/QualityArea.vue'))
 const TransformationArea = defineAsyncComponent(
   () => import('@/components/transformation/TransformationArea.vue'),
@@ -109,6 +116,32 @@ const isModelArea = computed(() => activeArea.value === 'model')
 const isPortfolioArea = computed(() => activeArea.value === 'portfolio')
 const isPortfolioDetail = computed(() => isPortfolioArea.value && isPortfolioDetailRoute(route.name))
 const isTransformationArea = computed(() => activeArea.value === 'transformation')
+
+// Focus mode / fullscreen of the diagram: the explorer, the rail and the global bar make room for the canvas.
+const diagramFullscreen = useDiagramFullscreen()
+const focusMode = computed(() => diagramFullscreen.active.value && isModelArea.value)
+
+watch(activeArea, (area) => {
+  if (area !== 'model' && diagramFullscreen.active.value) void diagramFullscreen.exit()
+})
+// A view the person did not open (anymore) has nothing to focus on
+watch(
+  () => workspace.activeViewId,
+  (id) => {
+    if (!id && diagramFullscreen.active.value) void diagramFullscreen.exit()
+  },
+)
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'))
+}
+
+function toggleDiagramFullscreen() {
+  if (!workspace.activeView) return
+  void diagramFullscreen.toggle()
+}
 
 // The selection of the model and of the portfolio are kept apart (REQ-IA-08 PF-45): the context panel of the portfolio
 // never shows a view or element the person selected in the model, and the model gets its selection back.
@@ -216,6 +249,11 @@ async function openTechnologyDetail(elementId: string) {
   }
 }
 
+function onEditorOpenImpact(elementId: string) {
+  workspace.closeElementEditor()
+  void openImpactAnalysisForElement(elementId)
+}
+
 async function openImpactAnalysisForElement(elementId: string) {
   if (!workspace.project) return
   if (!isPortfolioArea.value) {
@@ -289,8 +327,222 @@ function openPortfolioForElement(elementId: string) {
   else void openApplicationDetail({ elementId })
 }
 
+// Actions of the quick search (`⌘K` → `>`) whose logic lives here: focus mode, dialogs, areas. The canvas registers its
+// own (export, fit, layout, lock). An action only shows up when the matching button would be usable as well.
+const canPlaceInActiveView = () =>
+  isModelArea.value &&
+  Boolean(workspace.activeViewId) &&
+  workspace.canEditActiveViewContent &&
+  !workspace.hasStagedAiDraft
+
+useRegisterCommands((): CommandAction[] => {
+  const mac = isMacPlatform()
+  const commands: CommandAction[] = [
+    {
+      id: 'workspace.undo',
+      label: workspace.nextUndoLabel ? `Rückgängig: ${workspace.nextUndoLabel}` : 'Rückgängig',
+      keywords: ['undo', 'rückgängig', 'zurück', 'widerrufen'],
+      group: 'Workspace',
+      shortcut: undoShortcutLabel('undo', mac),
+      available: () => workspace.canUndo && !workspace.undoBusy,
+      run: async () => {
+        await workspace.undoLastAction({ currentArea: activeArea.value })
+      },
+    },
+    {
+      id: 'workspace.redo',
+      label: workspace.nextRedoLabel
+        ? `Wiederherstellen: ${workspace.nextRedoLabel}`
+        : 'Wiederherstellen',
+      keywords: ['redo', 'wiederherstellen', 'vorwärts', 'nochmal'],
+      group: 'Workspace',
+      shortcut: undoShortcutLabel('redo', mac),
+      available: () => workspace.canRedo && !workspace.undoBusy,
+      run: async () => {
+        await workspace.redoLastAction({ currentArea: activeArea.value })
+      },
+    },
+    {
+      id: 'view.fullscreen',
+      label: diagramFullscreen.active.value ? 'Vollbild beenden' : 'Vollbild',
+      keywords: ['vollbild', 'fokus', 'fullscreen', 'präsentation', 'ein', 'aus'],
+      group: 'View',
+      shortcut: 'F',
+      available: () => isModelArea.value && Boolean(workspace.activeView),
+      run: () => toggleDiagramFullscreen(),
+    },
+    {
+      id: 'diagram.place-existing',
+      label: 'Vorhandenes Element platzieren …',
+      keywords: ['platzieren', 'element', 'einfügen', 'hinzufügen'],
+      group: 'View',
+      available: canPlaceInActiveView,
+      run: () => {
+        showPlaceExisting.value = true
+      },
+    },
+    {
+      id: 'create.element',
+      label: 'Neues Element …',
+      keywords: ['erstellen', 'anlegen', 'neu', 'element'],
+      group: 'Erstellen',
+      available: () => workspace.canEdit && workspace.packages.length > 0,
+      run: () => {
+        createElementCtx.value = {
+          placeInActiveView: false,
+          defaultPackageId: workspace.activeView?.packageId ?? workspace.packages[0]?.id ?? null,
+        }
+      },
+    },
+    {
+      id: 'create.view',
+      label: 'Neue View …',
+      keywords: ['erstellen', 'anlegen', 'neu', 'view', 'diagramm'],
+      group: 'Erstellen',
+      available: () => workspace.canEdit && workspace.modelRoots.length > 0,
+      run: () => {
+        createViewCtx.value = { packageId: null }
+      },
+    },
+    {
+      id: 'create.package',
+      label: 'Neues Package …',
+      keywords: ['erstellen', 'anlegen', 'neu', 'package', 'ordner'],
+      group: 'Erstellen',
+      available: () => workspace.canEdit && workspace.modelRoots.length > 0,
+      run: () => {
+        const activePackageId = workspace.activeView?.packageId
+        const modelRootId =
+          (activePackageId ? workspace.packageById.get(activePackageId)?.modelRootId : undefined) ??
+          workspace.modelRoots[0]?.id
+        if (modelRootId) createPackageCtx.value = { modelRootId, parentPackageId: activePackageId ?? null }
+      },
+    },
+    {
+      id: 'create.model',
+      label: 'Neues Modell …',
+      keywords: ['erstellen', 'anlegen', 'neu', 'modell', 'notation'],
+      group: 'Erstellen',
+      available: () => workspace.canEdit,
+      run: () => {
+        showCreateModelRoot.value = true
+      },
+    },
+    {
+      id: 'selection.impact',
+      label: 'Auswirkung analysieren',
+      keywords: ['impact', 'auswirkung', 'analyse', 'abhängigkeiten'],
+      group: 'Auswahl',
+      available: () => Boolean(workspace.selectedElementId && workspace.elementById.has(workspace.selectedElementId)),
+      run: () => {
+        const id = workspace.selectedElementId
+        if (id) return openImpactAnalysisForElement(id)
+      },
+    },
+    {
+      id: 'selection.place',
+      label: 'Ausgewähltes Element in View platzieren',
+      keywords: ['platzieren', 'element', 'einfügen', 'auswahl'],
+      group: 'Auswahl',
+      shortcut: '⇧↵',
+      available: () =>
+        canPlaceInActiveView() &&
+        Boolean(workspace.selectedElementId && workspace.elementById.has(workspace.selectedElementId)),
+      run: async () => {
+        const id = workspace.selectedElementId
+        if (!id) return
+        const title = workspace.elementById.get(id)?.title ?? 'Element'
+        const res = await workspace.placeExistingElementInActiveView(id)
+        const edgeCount = res.addedEdges?.length ?? 0
+        return edgeCount > 0
+          ? `„${title}“ in aktueller View platziert (${edgeCount} ${edgeCount === 1 ? 'Beziehung' : 'Beziehungen'} ergänzt).`
+          : `„${title}“ in aktueller View platziert.`
+      },
+    },
+    {
+      id: 'workspace.export-json',
+      label: 'Workspace als JSON exportieren',
+      keywords: ['json', 'export', 'sichern', 'backup', 'download', 'herunterladen'],
+      group: 'Workspace',
+      available: () => Boolean(workspace.project),
+      run: async () => {
+        const project = workspace.project
+        if (!project) return
+        const filename = await exportProjectAsJson(project.id, project.name)
+        return `Workspace als „${filename}“ exportiert.`
+      },
+    },
+    {
+      id: 'workspace.import-json',
+      label: 'JSON importieren …',
+      keywords: ['json', 'import', 'laden', 'hochladen'],
+      group: 'Workspace',
+      available: () => workspace.canEdit && workspace.canManageProject,
+      run: () => openArea('settings', { tab: 'data' }),
+    },
+    {
+      id: 'workspace.ai-chat',
+      label: 'KI-Chat öffnen',
+      keywords: ['ki', 'chat', 'assistent', 'ai', 'fragen'],
+      group: 'Workspace',
+      available: () => Boolean(workspace.project),
+      run: () => openAiChatFromUi(),
+    },
+    {
+      id: 'workspace.catalog',
+      label: 'Katalog öffnen',
+      keywords: ['katalog', 'veröffentlichung', 'referenz'],
+      group: 'Workspace',
+      available: () => Boolean(workspace.project),
+      run: () => {
+        catalogMode.value = 'catalog'
+      },
+    },
+  ]
+
+  for (const area of railAreas.value) {
+    if (area.key === activeArea.value) continue
+    commands.push({
+      id: `nav.${area.key}`,
+      label: `Gehe zu ${area.label}`,
+      keywords: ['navigation', 'bereich', 'öffnen', area.label],
+      group: 'Navigation',
+      shortcut: shortcutLabel(area.shortcutNumber, mac),
+      available: () => true,
+      run: () => openArea(area.key, areaTab(area.key)),
+    })
+  }
+  return commands
+})
+
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (!workspace.project) return
+
+  // Esc leaves the focus mode (the browser fullscreen is left by the browser itself); an open dialog or the context
+  // panel overlay take the key first.
+  if (event.key === 'Escape' && focusMode.value && !event.defaultPrevented) {
+    // The overlay of the context panel closes itself on Esc (its handler runs after this one, so look at it here)
+    const contextOverlay = document.querySelector<HTMLElement>('.inspector-panel.overlay')
+    const contextOverlayOpen = Boolean(contextOverlay) && contextOverlay?.style.display !== 'none'
+    if (!contextOverlayOpen && !document.querySelector('.modal-backdrop, [role="dialog"], [role="menu"]')) {
+      event.preventDefault()
+      void diagramFullscreen.exit()
+    }
+    return
+  }
+
+  // `F` toggles the focus mode of the diagram, not while typing or with a dialog open.
+  if (
+    event.key.toLowerCase() === 'f' &&
+    !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey &&
+    isModelArea.value &&
+    !isEditableTarget(event.target) &&
+    !document.querySelector('.modal-backdrop, [role="dialog"]')
+  ) {
+    event.preventDefault()
+    toggleDiagramFullscreen()
+    return
+  }
 
   // `⌥1` … `⌥6` switch the area (BN-06); not while typing, hidden areas ignore their shortcut.
   const shortcutArea = areaForShortcut(event, railAreas.value)
@@ -303,7 +555,34 @@ function handleGlobalKeydown(event: KeyboardEvent) {
   const isMetaOrCtrl = event.metaKey || event.ctrlKey
   if (!isMetaOrCtrl || event.altKey) return
 
-  const isK = event.key.toLowerCase() === 'k'
+  const mac = isMacPlatform()
+  const keyLower = event.key.toLowerCase()
+  const isUndoKey =
+    (mac && event.metaKey && !event.ctrlKey && !event.shiftKey && keyLower === 'z') ||
+    (!mac && event.ctrlKey && !event.metaKey && !event.shiftKey && keyLower === 'z')
+  const isRedoKey =
+    (mac && event.metaKey && !event.ctrlKey && event.shiftKey && keyLower === 'z') ||
+    (!mac &&
+      event.ctrlKey &&
+      !event.metaKey &&
+      ((event.shiftKey && keyLower === 'z') || (!event.shiftKey && keyLower === 'y')))
+
+  if (isUndoKey || isRedoKey) {
+    if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) return
+    const blockingModal = Array.from(document.querySelectorAll<HTMLElement>('.modal-backdrop, [role="dialog"]')).some(
+      (el) => !el.classList.contains('element-editor-backdrop'),
+    )
+    if (blockingModal || document.querySelector('.editor-confirm-backdrop')) return
+    if (!workspace.canEdit || workspace.undoBusy) return
+    if (isUndoKey && !workspace.canUndo) return
+    if (isRedoKey && !workspace.canRedo) return
+    event.preventDefault()
+    if (isUndoKey) void workspace.undoLastAction({ currentArea: activeArea.value })
+    else void workspace.redoLastAction({ currentArea: activeArea.value })
+    return
+  }
+
+  const isK = keyLower === 'k'
   const isSpace = event.code === 'Space' || event.key === ' '
   if (isK || isSpace) {
     event.preventDefault()
@@ -408,7 +687,12 @@ async function applyInboxDeepLink() {
 
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
-  void initWorkspaceFromRoute()
+  void initWorkspaceFromRoute().then(() => {
+    // Deep link `?fullscreen=1`: opens the view in focus mode (browser fullscreen needs a click, so it is not requested)
+    if (route.query.fullscreen === '1' && isModelArea.value && workspace.activeView) {
+      void diagramFullscreen.enter(false)
+    }
+  })
   enforceAreaAccess()
 })
 
@@ -585,7 +869,7 @@ async function goBackToProjects() {
 
 <template>
   <div class="workspace-shell">
-    <GlobalBar @open-quick-search="showQuickSearch = true" />
+    <GlobalBar v-show="!focusMode" @open-quick-search="showQuickSearch = true" />
 
     <!-- Main 3-Pane Studio -->
     <div v-if="workspace.loading" class="loading-workspace">
@@ -601,7 +885,7 @@ async function goBackToProjects() {
 
     <div v-else ref="studioBody" class="studio-body">
       <WorkspaceAreaRail
-        v-if="workspace.project"
+        v-if="workspace.project && !focusMode"
         :areas="railAreas"
         :active="activeArea"
         :project-id="workspace.project.id"
@@ -611,6 +895,7 @@ async function goBackToProjects() {
 
       <!-- The explorer belongs to the model only (BN-30, BN-31) -->
       <ProjectTree
+        v-show="!focusMode"
         v-if="isModelArea"
         @create-model-root="showCreateModelRoot = true"
         @create-package="createPackageCtx = $event"
@@ -665,6 +950,8 @@ async function goBackToProjects() {
 
         <DiagramCanvas
           v-else
+          :fullscreen="focusMode"
+          @toggle-fullscreen="toggleDiagramFullscreen"
           @open-catalog="catalogMode = 'place'"
           @create-element-in-view="
             createElementCtx = {
@@ -688,6 +975,7 @@ async function goBackToProjects() {
         :area-hint="isTransformationArea ? 'Wähle eine Zeile, um Eigenschaften, Kommentare und Auswirkung zu sehen.' : undefined"
         :detail-mode="isPortfolioDetail"
         :compact="(isPortfolioArea || isTransformationArea) && compactWorkArea"
+        :focus-mode="focusMode"
         @open-publication="catalogMode = 'publication'"
         @create-relationship="createRelationshipCtx = $event"
         @open-mcp="showMcpModal = true"
@@ -765,6 +1053,17 @@ async function goBackToProjects() {
     <QuickSearchModal
       v-if="showQuickSearch && workspace.project"
       @close="showQuickSearch = false"
+    />
+
+    <ElementEditorModal
+      v-if="workspace.elementEditorRequest && workspace.project"
+      :key="workspace.elementEditorRequest.seq"
+      :element-id="workspace.elementEditorRequest.elementId"
+      :initial-tab="workspace.elementEditorRequest.tab"
+      @close="workspace.closeElementEditor()"
+      @open-impact="onEditorOpenImpact"
+      @create-relationship="createRelationshipCtx = $event"
+      @open-publication="catalogMode = 'publication'"
     />
 
     <McpTokensModal

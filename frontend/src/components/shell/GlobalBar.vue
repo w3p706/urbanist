@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Check, FileJson, LayoutGrid, Search, Settings, Users } from 'lucide-vue-next'
+import { Check, FileJson, LayoutGrid, Redo2, Search, Settings, Undo2, Users } from 'lucide-vue-next'
 import { ApiError, api } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useInboxStore } from '@/stores/inbox'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { areaLabel, resolveArea, type WorkspaceArea } from '@/utils/workspaceAreas'
+import { areaLabel, isMacPlatform, resolveArea, type WorkspaceArea } from '@/utils/workspaceAreas'
+import { undoShortcutLabel } from '@/utils/undoHelpers'
 import { VIEW_TYPE_LABELS } from '@/types/models'
 import BreadcrumbPath, { type PathSegment } from '@/components/shell/BreadcrumbPath.vue'
 import InboxPopover from '@/components/shell/InboxPopover.vue'
@@ -51,6 +52,18 @@ const context = computed<Context>(() => {
   }
 })
 const isStudio = computed(() => context.value === 'studio')
+const undoShortcut = computed(() => undoShortcutLabel('undo', isMacPlatform()))
+const redoShortcut = computed(() => undoShortcutLabel('redo', isMacPlatform()))
+const undoTooltip = computed(() =>
+  workspace.nextUndoLabel
+    ? `Rückgängig: ${workspace.nextUndoLabel} (${undoShortcut.value})`
+    : `Rückgängig (${undoShortcut.value})`,
+)
+const redoTooltip = computed(() =>
+  workspace.nextRedoLabel
+    ? `Wiederherstellen: ${workspace.nextRedoLabel} (${redoShortcut.value})`
+    : `Wiederherstellen (${redoShortcut.value})`,
+)
 
 // ---------------------------------------------------------------- tenants
 type TenantInfo = Awaited<ReturnType<typeof api.getTenants>>[number]
@@ -65,7 +78,7 @@ const activeTenant = computed(() => tenants.value.find((t) => t.id === activeTen
 const isActiveTenantAdmin = computed(() => Boolean(activeTenant.value?.isTenantAdmin))
 
 function confirmDiscardInspector(): boolean {
-  if (!isStudio.value || !workspace.inspectorDirty) return true
+  if (!isStudio.value || !(workspace.inspectorDirty || workspace.elementEditorDirty)) return true
   return window.confirm('Im Inspector gibt es ungespeicherte Eingaben, die verloren gehen. Trotzdem fortfahren?')
 }
 
@@ -367,6 +380,33 @@ watch(activeTenantId, (id) => inbox.setPreferredTenant(id || null))
     </div>
 
     <div class="gb-right">
+      <div
+        v-if="isStudio && workspace.project && workspace.canEdit"
+        class="gb-undo-group"
+        role="group"
+        aria-label="Rückgängig und Wiederherstellen"
+      >
+        <button
+          type="button"
+          class="gb-undo-btn"
+          :disabled="!workspace.canUndo || workspace.undoBusy"
+          :title="undoTooltip"
+          aria-label="Rückgängig"
+          @click="workspace.undoLastAction({ currentArea })"
+        >
+          <Undo2 :size="15" />
+        </button>
+        <button
+          type="button"
+          class="gb-undo-btn"
+          :disabled="!workspace.canRedo || workspace.undoBusy"
+          :title="redoTooltip"
+          aria-label="Wiederherstellen"
+          @click="workspace.redoLastAction({ currentArea })"
+        >
+          <Redo2 :size="15" />
+        </button>
+      </div>
       <PresenceIndicator
         v-if="isStudio && workspace.project"
         :users="workspace.presenceUsers"
@@ -505,6 +545,39 @@ watch(activeTenantId, (id) => inbox.setPreferredTenant(id || null))
   gap: 10px;
   margin-left: auto;
   flex-shrink: 0;
+}
+
+.gb-undo-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
+}
+
+.gb-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.gb-undo-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+.gb-undo-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .gb-tenant-unread {

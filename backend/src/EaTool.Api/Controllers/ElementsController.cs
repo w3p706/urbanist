@@ -454,6 +454,7 @@ public sealed class ElementsController : ControllerBase
                 {
                     setters.SetProperty(e => e.VendorSupportEndDate, (DateOnly?)null);
                     setters.SetProperty(e => e.TechnologyStandardStatus, (string?)null);
+                    setters.SetProperty(e => e.TechnologyAnnualCost, (decimal?)null);
                 }
             }, ct);
         }

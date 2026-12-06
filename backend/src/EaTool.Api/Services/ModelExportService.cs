@@ -414,6 +414,7 @@ public sealed class ModelExportService
             BpmnIsCollection = el.BpmnIsCollection,
             BpmnDataState = string.IsNullOrWhiteSpace(el.BpmnDataState) ? null : el.BpmnDataState,
             VendorSupportEndDate = TechnologyElementTypes.IsSupported(el.ElementType) ? FormatIsoDate(el.VendorSupportEndDate) : null,
+            TechnologyAnnualCost = TechnologyElementTypes.IsSupported(el.ElementType) ? el.TechnologyAnnualCost : null,
             TechnologyStandardStatus = TechnologyElementTypes.IsSupported(el.ElementType) && !string.IsNullOrWhiteSpace(el.TechnologyStandardStatus)
                 ? el.TechnologyStandardStatus
                 : null,

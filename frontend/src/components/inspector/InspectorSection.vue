@@ -5,23 +5,28 @@ import { ChevronDown, ChevronRight } from 'lucide-vue-next'
  * Collapsible section of the properties tab (REQ-IA-02 MO-41). The body is only hidden, not removed, so that inputs
  * keep their state while a section is collapsed (MO-44, NF-03).
  */
-defineProps<{
-  id: string
-  title: string
-  open: boolean
-}>()
+withDefaults(
+  defineProps<{
+    id: string
+    title: string
+    open: boolean
+    /** Prefix of the DOM ids; set it when several inspectors can be mounted at the same time. */
+    idPrefix?: string
+  }>(),
+  { idPrefix: 'inspector-section' },
+)
 
 const emit = defineEmits<{ toggle: [] }>()
 </script>
 
 <template>
-  <section :id="`inspector-section-${id}`" class="inspector-section" :class="{ 'is-open': open }">
+  <section :id="`${idPrefix}-${id}`" :data-section-id="id" class="inspector-section" :class="{ 'is-open': open }">
     <header class="inspector-section-head">
       <button
         type="button"
         class="inspector-section-toggle"
         :aria-expanded="open"
-        :aria-controls="`inspector-section-body-${id}`"
+        :aria-controls="`${idPrefix}-body-${id}`"
         @click="emit('toggle')"
       >
         <ChevronDown v-if="open" :size="14" />
@@ -32,7 +37,7 @@ const emit = defineEmits<{ toggle: [] }>()
         <slot name="actions" />
       </div>
     </header>
-    <div v-show="open" :id="`inspector-section-body-${id}`" class="inspector-section-body">
+    <div v-show="open" :id="`${idPrefix}-body-${id}`" class="inspector-section-body">
       <slot />
     </div>
   </section>

@@ -5,11 +5,24 @@ import { collaborationClient, type CollaborationHandlers, type ConnectionStatus 
 import { useAuthStore } from '@/stores/auth'
 import { useInboxStore } from '@/stores/inbox'
 import { useToastStore } from '@/stores/toast'
+import { useUndoStore, type UndoEntry } from '@/stores/undo'
+import {
+  areViewLayoutsEqual,
+  buildElementInversePatch,
+  buildPackageInversePatch,
+  buildPortfolioMetadataInversePatch,
+  buildProjectInversePatch,
+  buildRelationshipInversePatch,
+  buildTechnologyGovernanceInversePatch,
+  buildViewInversePatch,
+  captureViewLayoutSnapshot,
+} from '@/utils/undoHelpers'
 import {
   computeAiDraftLayout,
   computeRowAlignedLayout,
   projectSemanticGridLayout,
 } from '@/utils/diagramAutoLayout'
+import { allocateTechnologyCosts } from '@/utils/technologyCostAllocation'
 import {
   computeVisiblePackageIds,
   planTreeLevels,
@@ -216,6 +229,7 @@ export function createAreaState(): AreaState {
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
+  const undo = useUndoStore()
   const project = ref<ProjectSummaryDto | null>(null)
   const modelRoots = ref<ModelRootDto[]>([])
   const packages = ref<PackageDto[]>([])
@@ -483,7 +497,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  const portfolioItems = computed<ApplicationPortfolioItemDto[]>(() => {
+  const portfolioItemsBase = computed<ApplicationPortfolioItemDto[]>(() => {
     const cfg = portfolioConfig.value
     const bizTotal = cfg?.criteria.filter((c) => c.dimension === 'Business').length ?? 0
     const techTotal = cfg?.criteria.filter((c) => c.dimension === 'Technical').length ?? 0
@@ -556,6 +570,45 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     })
   })
 
+  /** Technology cost per element: portfolio item (PATCH/SignalR) first, then the semantic element. */
+  const technologyCostByElementId = computed(() => {
+    const map = new Map<string, number | null>()
+    for (const el of elements.value) {
+      if (!isTechnologyElementType(el.elementType)) continue
+      const stored = portfolioTechnologiesByElementId.value[el.id]
+      map.set(
+        el.id,
+        stored?.technologyAnnualCost !== undefined
+          ? stored.technologyAnnualCost
+          : (el.technologyAnnualCost ?? null),
+      )
+    }
+    return map
+  })
+
+  const technologyCostAllocation = computed(() =>
+    allocateTechnologyCosts(portfolioItemsBase.value, technologyCostByElementId.value),
+  )
+
+  /** Application portfolio items incl. live technology cost allocation («Eigene», «Anteilige», «Total»). */
+  const portfolioItems = computed<ApplicationPortfolioItemDto[]>(() =>
+    portfolioItemsBase.value.map((item) => {
+      const alloc = technologyCostAllocation.value.byApp.get(item.elementId)
+      return alloc
+        ? {
+            ...item,
+            allocatedTechnologyCost: alloc.allocatedTechnologyCost,
+            totalAnnualCost: alloc.totalAnnualCost,
+            technologyCostShares: alloc.technologyCostShares,
+            technologies: (item.technologies ?? []).map((t) => ({
+              ...t,
+              technologyAnnualCost: technologyCostByElementId.value.get(t.elementId) ?? null,
+            })),
+          }
+        : item
+    }),
+  )
+
   const portfolioItemByElementId = computed(() => {
     const map = new Map<string, ApplicationPortfolioItemDto>()
     for (const item of portfolioItems.value) {
@@ -597,6 +650,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           description: el.description,
           vendorSupportEndDate,
           technologyStandardStatus,
+          technologyAnnualCost: technologyCostByElementId.value.get(el.id) ?? null,
+          costSharingApplications: technologyCostAllocation.value.sharingByTech.get(el.id) ?? 0,
           lastReviewedAt,
           lastReviewedByDisplayName,
           updatedAt: el.updatedAt,
@@ -793,6 +848,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         ...elements.value[idx],
         vendorSupportEndDate: evt.item.vendorSupportEndDate ?? null,
         technologyStandardStatus: evt.item.technologyStandardStatus ?? null,
+        technologyAnnualCost: evt.item.technologyAnnualCost ?? null,
         lastReviewedAt: evt.item.lastReviewedAt ?? null,
         lastReviewedByDisplayName: evt.item.lastReviewedByDisplayName ?? null,
       }
@@ -851,8 +907,48 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: UpdatePortfolioConfigRequest,
   ): Promise<PortfolioOverviewDto> {
     const pid = requireProjectId()
+    const prevCfg = portfolioConfig.value
+    const prevPayload: UpdatePortfolioConfigRequest | null = prevCfg
+      ? {
+          businessThreshold: prevCfg.businessThreshold,
+          technicalThreshold: prevCfg.technicalThreshold,
+          invest: { ...prevCfg.invest },
+          migrate: { ...prevCfg.migrate },
+          sustain: { ...prevCfg.sustain },
+          retire: { ...prevCfg.retire },
+          defaultSizeProperty: prevCfg.defaultSizeProperty,
+          defaultColorProperty: prevCfg.defaultColorProperty,
+          visibleProperties: [...prevCfg.visibleProperties],
+          currencyCode: prevCfg.currencyCode,
+          reviewIntervalMonths: prevCfg.reviewIntervalMonths,
+          criteria: prevCfg.criteria.map((c) => ({
+            id: c.id,
+            dimension: c.dimension,
+            name: c.name,
+            description: c.description,
+            weight: c.weight,
+            sortOrder: c.sortOrder,
+          })),
+          justification: 'Rückgängig gemacht',
+        }
+      : null
+
     const overview = await api.updatePortfolioConfig(pid, payload)
     applyPortfolioOverview(overview)
+
+    if (prevPayload) {
+      undo.record({
+        projectId: pid,
+        label: 'Portfolio-Konfiguration geändert',
+        context: { area: 'portfolio' },
+        undo: async () => {
+          await updatePortfolioConfig(prevPayload)
+        },
+        redo: async () => {
+          await updatePortfolioConfig(payload)
+        },
+      })
+    }
     return overview
   }
 
@@ -860,8 +956,26 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: UpdateActivePlateauRequest,
   ): Promise<PortfolioOverviewDto> {
     const pid = requireProjectId()
+    const prevPlateauId = portfolioConfig.value?.activePlateauElementId ?? null
     const overview = await api.updatePortfolioActivePlateau(pid, payload)
     applyPortfolioOverview(overview)
+
+    if (prevPlateauId !== (payload.plateauElementId ?? null)) {
+      undo.record({
+        projectId: pid,
+        label: 'Aktives Zielbild-Plateau geändert',
+        context: { area: 'portfolio' },
+        undo: async () => {
+          await updatePortfolioActivePlateau({
+            plateauElementId: prevPlateauId,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await updatePortfolioActivePlateau(payload)
+        },
+      })
+    }
     return overview
   }
 
@@ -870,8 +984,42 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: UpdateApplicationAssessmentRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const cfg = portfolioConfig.value
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+    const prevScoresMap = new Map((prevItem?.scores ?? []).map((s) => [s.criterionId, s.score]))
+    const criteriaIds = cfg?.criteria.map((c) => c.id) ?? payload.scores.map((s) => s.criterionId)
+    const beforeScores = criteriaIds.map((criterionId) => ({
+      criterionId,
+      score: prevScoresMap.get(criterionId) ?? null,
+    }))
+    const scoresChanged = payload.scores.some(
+      (s) => (s.score ?? null) !== (prevScoresMap.get(s.criterionId) ?? null),
+    )
+
     const updated = await api.updateApplicationAssessment(pid, elementId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (scoresChanged) {
+      const nextPayload: UpdateApplicationAssessmentRequest = {
+        ...payload,
+        scores: payload.scores.map((s) => ({ ...s })),
+      }
+      undo.record({
+        projectId: pid,
+        label: `Bewertung von „${elTitle}“`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await updateApplicationAssessment(elementId, {
+            scores: beforeScores,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await updateApplicationAssessment(elementId, nextPayload)
+        },
+      })
+    }
     return updated
   }
 
@@ -880,8 +1028,33 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: UpdateManualRecommendationRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+    const prevRec = prevItem?.manualRecommendation ?? null
+    const prevJust = prevItem?.manualJustification ?? ''
+    const nextRec = payload.manualRecommendation ?? null
+    const nextJust = (payload.justification ?? '').trim()
+    const changed = prevRec !== nextRec || (nextRec !== null && prevJust !== nextJust)
+
     const updated = await api.updateApplicationManualRecommendation(pid, elementId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (changed) {
+      undo.record({
+        projectId: pid,
+        label: `Handlungsempfehlung von „${elTitle}“`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await updateApplicationManualRecommendation(elementId, {
+            manualRecommendation: prevRec,
+            justification: prevRec ? prevJust || 'Rückgängig gemacht' : 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await updateApplicationManualRecommendation(elementId, payload)
+        },
+      })
+    }
     return updated
   }
 
@@ -890,8 +1063,28 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: PatchPortfolioMetadataRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevEl = elementById.value.get(elementId)
+    const elTitle = prevEl?.title ?? prevItem?.title ?? 'Applikation'
+    const inversePatch = buildPortfolioMetadataInversePatch(prevItem, prevEl, payload)
+
     const updated = await api.patchApplicationPortfolioMetadata(pid, elementId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (inversePatch) {
+      const forwardPatch: PatchPortfolioMetadataRequest = { ...payload }
+      undo.record({
+        projectId: pid,
+        label: `Eigenschaften von „${elTitle}“`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await patchApplicationPortfolioMetadata(elementId, inversePatch)
+        },
+        redo: async () => {
+          await patchApplicationPortfolioMetadata(elementId, forwardPatch)
+        },
+      })
+    }
     return updated
   }
 
@@ -901,8 +1094,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: SetApplicationPlateauStatusRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+    const prevStatus =
+      prevItem?.plateauStatuses?.find((p) => p.plateauElementId === plateauElementId)?.targetStatus ?? null
+    const nextStatus = payload.targetStatus ?? null
+
     const updated = await api.setApplicationPlateauStatus(pid, elementId, plateauElementId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (prevStatus !== nextStatus) {
+      undo.record({
+        projectId: pid,
+        label: `Zielbildstatus von „${elTitle}“`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await setApplicationPlateauStatus(elementId, plateauElementId, {
+            targetStatus: prevStatus,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await setApplicationPlateauStatus(elementId, plateauElementId, payload)
+        },
+      })
+    }
     return updated
   }
 
@@ -911,8 +1127,33 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: CreateApplicationExceptionRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevIds = new Set((prevItem?.exceptions ?? []).map((e) => e.id))
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+
     const updated = await api.createApplicationException(pid, elementId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    const created = (updated.exceptions ?? []).find((e) => !prevIds.has(e.id))
+    let currentExceptionId = created?.id ?? null
+    if (currentExceptionId) {
+      undo.record({
+        projectId: pid,
+        label: `Ausnahme für „${elTitle}“ erfasst`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          if (currentExceptionId) {
+            await deleteApplicationException(elementId, currentExceptionId)
+          }
+        },
+        redo: async () => {
+          const beforeIds = new Set((getPortfolioItemForElement(elementId)?.exceptions ?? []).map((e) => e.id))
+          const recreated = await createApplicationException(elementId, payload)
+          const match = (recreated.exceptions ?? []).find((e) => !beforeIds.has(e.id))
+          if (match) currentExceptionId = match.id
+        },
+      })
+    }
     return updated
   }
 
@@ -922,8 +1163,51 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: PatchApplicationExceptionRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevEx = (prevItem?.exceptions ?? []).find((e) => e.id === exceptionId)
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+
     const updated = await api.patchApplicationException(pid, elementId, exceptionId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (prevEx) {
+      const inverse: PatchApplicationExceptionRequest = {}
+      let changed = false
+      if ('title' in payload && payload.title !== undefined) {
+        inverse.title = prevEx.title
+        if (payload.title.trim() !== prevEx.title) changed = true
+      }
+      if ('rationale' in payload && payload.rationale !== undefined) {
+        inverse.rationale = prevEx.rationale
+        if (payload.rationale.trim() !== prevEx.rationale) changed = true
+      }
+      if ('expiresAt' in payload) {
+        inverse.expiresAt = prevEx.expiresAt ?? null
+        if ((payload.expiresAt ?? null) !== (prevEx.expiresAt ?? null)) changed = true
+      }
+      if ('linkedElementId' in payload) {
+        inverse.linkedElementId = prevEx.linkedElementId ?? null
+        if ((payload.linkedElementId ?? null) !== (prevEx.linkedElementId ?? null)) changed = true
+      }
+      if ('closedAt' in payload) {
+        inverse.closedAt = prevEx.closedAt ?? null
+        if ((payload.closedAt ?? null) !== (prevEx.closedAt ?? null)) changed = true
+      }
+      if (changed) {
+        inverse.justification = 'Rückgängig gemacht'
+        undo.record({
+          projectId: pid,
+          label: `Ausnahme bei „${elTitle}“ geändert`,
+          context: { area: 'portfolio', elementId },
+          undo: async () => {
+            await patchApplicationException(elementId, exceptionId, inverse)
+          },
+          redo: async () => {
+            await patchApplicationException(elementId, exceptionId, payload)
+          },
+        })
+      }
+    }
     return updated
   }
 
@@ -933,8 +1217,30 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: CloseApplicationExceptionRequest = {},
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevEx = (prevItem?.exceptions ?? []).find((e) => e.id === exceptionId)
+    const prevClosedAt = prevEx?.closedAt ?? null
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+
     const updated = await api.closeApplicationException(pid, elementId, exceptionId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (prevEx && !prevClosedAt) {
+      undo.record({
+        projectId: pid,
+        label: `Ausnahme bei „${elTitle}“ abgeschlossen`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await patchApplicationException(elementId, exceptionId, {
+            closedAt: null,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await closeApplicationException(elementId, exceptionId, payload)
+        },
+      })
+    }
     return updated
   }
 
@@ -943,8 +1249,37 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     exceptionId: string,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevEx = (prevItem?.exceptions ?? []).find((e) => e.id === exceptionId)
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+
     const updated = await api.deleteApplicationException(pid, elementId, exceptionId)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (prevEx) {
+      let currentExceptionId = exceptionId
+      undo.record({
+        projectId: pid,
+        label: `Ausnahme bei „${elTitle}“ gelöscht`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          const beforeIds = new Set((getPortfolioItemForElement(elementId)?.exceptions ?? []).map((e) => e.id))
+          const recreated = await createApplicationException(elementId, {
+            title: prevEx.title,
+            rationale: prevEx.rationale,
+            expiresAt: prevEx.expiresAt ?? null,
+            linkedElementId: prevEx.linkedElementId ?? null,
+            closedAt: prevEx.closedAt ?? null,
+            justification: 'Rückgängig gemacht',
+          })
+          const match = (recreated.exceptions ?? []).find((e) => !beforeIds.has(e.id))
+          if (match) currentExceptionId = match.id
+        },
+        redo: async () => {
+          await deleteApplicationException(elementId, currentExceptionId)
+        },
+      })
+    }
     return updated
   }
 
@@ -953,8 +1288,33 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: CreateApplicationSuccessionRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevIds = new Set((prevItem?.successors ?? []).map((s) => s.id))
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+
     const updated = await api.createApplicationSuccession(pid, elementId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    const created = (updated.successors ?? []).find((s) => !prevIds.has(s.id))
+    let currentSuccessionId = created?.id ?? null
+    if (currentSuccessionId) {
+      undo.record({
+        projectId: pid,
+        label: `Nachfolge für „${elTitle}“ zugeordnet`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          if (currentSuccessionId) {
+            await deleteApplicationSuccession(elementId, currentSuccessionId, 'Rückgängig gemacht')
+          }
+        },
+        redo: async () => {
+          const beforeIds = new Set((getPortfolioItemForElement(elementId)?.successors ?? []).map((s) => s.id))
+          const recreated = await createApplicationSuccession(elementId, payload)
+          const match = (recreated.successors ?? []).find((s) => !beforeIds.has(s.id))
+          if (match) currentSuccessionId = match.id
+        },
+      })
+    }
     return updated
   }
 
@@ -964,8 +1324,34 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: PatchApplicationSuccessionRequest,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevSucc = (prevItem?.successors ?? []).find((s) => s.id === successionId)
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+
     const updated = await api.patchApplicationSuccession(pid, elementId, successionId, payload)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (
+      prevSucc &&
+      ((payload.successorElementId !== undefined && payload.successorElementId !== prevSucc.successorElementId) ||
+        (payload.scope !== undefined && (payload.scope ?? '').trim() !== prevSucc.scope))
+    ) {
+      undo.record({
+        projectId: pid,
+        label: `Nachfolge bei „${elTitle}“ geändert`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await patchApplicationSuccession(elementId, successionId, {
+            successorElementId: prevSucc.successorElementId,
+            scope: prevSucc.scope,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await patchApplicationSuccession(elementId, successionId, payload)
+        },
+      })
+    }
     return updated
   }
 
@@ -975,8 +1361,34 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     justification?: string | null,
   ): Promise<ApplicationPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevItem = getPortfolioItemForElement(elementId)
+    const prevSucc = (prevItem?.successors ?? []).find((s) => s.id === successionId)
+    const elTitle = elementById.value.get(elementId)?.title ?? prevItem?.title ?? 'Applikation'
+
     const updated = await api.deleteApplicationSuccession(pid, elementId, successionId, justification)
     applyPortfolioAssessmentUpdated({ projectId: pid, item: updated })
+
+    if (prevSucc) {
+      let currentSuccessionId = successionId
+      undo.record({
+        projectId: pid,
+        label: `Nachfolge bei „${elTitle}“ entfernt`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          const beforeIds = new Set((getPortfolioItemForElement(elementId)?.successors ?? []).map((s) => s.id))
+          const recreated = await createApplicationSuccession(elementId, {
+            successorElementId: prevSucc.successorElementId,
+            scope: prevSucc.scope,
+            justification: 'Rückgängig gemacht',
+          })
+          const match = (recreated.successors ?? []).find((s) => !beforeIds.has(s.id))
+          if (match) currentSuccessionId = match.id
+        },
+        redo: async () => {
+          await deleteApplicationSuccession(elementId, currentSuccessionId, justification)
+        },
+      })
+    }
     return updated
   }
 
@@ -985,8 +1397,28 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: PatchTechnologyGovernanceRequest,
   ): Promise<TechnologyPortfolioItemDto> {
     const pid = requireProjectId()
+    const prevTech = getTechnologyItemForElement(elementId)
+    const prevEl = elementById.value.get(elementId)
+    const elTitle = prevEl?.title ?? prevTech?.title ?? 'Technologie'
+    const inversePatch = buildTechnologyGovernanceInversePatch(prevTech, prevEl, payload)
+
     const updated = await api.patchTechnologyGovernance(pid, elementId, payload)
     applyPortfolioTechnologyUpdated({ projectId: pid, item: updated })
+
+    if (inversePatch) {
+      const forwardPatch: PatchTechnologyGovernanceRequest = { ...payload }
+      undo.record({
+        projectId: pid,
+        label: `Technologiedaten von „${elTitle}“`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await patchTechnologyGovernance(elementId, inversePatch)
+        },
+        redo: async () => {
+          await patchTechnologyGovernance(elementId, forwardPatch)
+        },
+      })
+    }
     return updated
   }
 
@@ -995,8 +1427,33 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: PatchElementReviewRequest,
   ): Promise<ModelElementReviewItemDto> {
     const pid = requireProjectId()
+    const prevEl = elementById.value.get(elementId)
+    const prevRev = portfolioModelReviewsByElementId.value[elementId]
+    const prevDate = prevEl?.lastReviewedAt ?? prevRev?.lastReviewedAt ?? null
+    const elTitle = prevEl?.title ?? prevRev?.title ?? 'Element'
+
     const updated = await api.patchElementReview(pid, elementId, payload)
     applyPortfolioElementReviewUpdated({ projectId: pid, item: updated })
+
+    const nextDate = updated.lastReviewedAt ?? null
+    if (prevDate !== nextDate) {
+      undo.record({
+        projectId: pid,
+        label: `Review von „${elTitle}“`,
+        context: { area: 'quality', elementId },
+        undo: async () => {
+          await patchElementReview(elementId, {
+            lastReviewedAt: prevDate,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await patchElementReview(elementId, {
+            lastReviewedAt: nextDate,
+          })
+        },
+      })
+    }
     return updated
   }
 
@@ -1005,8 +1462,33 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: ConfirmElementReviewRequest = {},
   ): Promise<ModelElementReviewItemDto> {
     const pid = requireProjectId()
+    const prevEl = elementById.value.get(elementId)
+    const prevRev = portfolioModelReviewsByElementId.value[elementId]
+    const prevDate = prevEl?.lastReviewedAt ?? prevRev?.lastReviewedAt ?? null
+    const elTitle = prevEl?.title ?? prevRev?.title ?? 'Element'
+
     const updated = await api.confirmElementReview(pid, elementId, payload)
     applyPortfolioElementReviewUpdated({ projectId: pid, item: updated })
+
+    const nextDate = updated.lastReviewedAt ?? null
+    if (prevDate !== nextDate) {
+      undo.record({
+        projectId: pid,
+        label: `Review von „${elTitle}“`,
+        context: { area: 'quality', elementId },
+        undo: async () => {
+          await patchElementReview(elementId, {
+            lastReviewedAt: prevDate,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await patchElementReview(elementId, {
+            lastReviewedAt: nextDate,
+          })
+        },
+      })
+    }
     return updated
   }
 
@@ -1122,6 +1604,26 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       localStorage.removeItem('ea_ai_model_id')
     }
   }
+
+  /**
+   * Request to open the context-sensitive element editor popup (radial menu pencil). WorkspaceView mounts the modal
+   * while this is set; `seq` remounts it for repeated requests.
+   */
+  const elementEditorRequest = shallowRef<{ seq: number; elementId: string; tab: string | null } | null>(null)
+  let elementEditorSeq = 0
+  /** True while the element editor popup holds unsaved input (guards tenant/workspace switches). */
+  const elementEditorDirty = ref(false)
+  function openElementEditor(elementId: string, tab: string | null = null) {
+    elementEditorRequest.value = { seq: ++elementEditorSeq, elementId, tab }
+  }
+  function closeElementEditor() {
+    elementEditorRequest.value = null
+    elementEditorDirty.value = false
+  }
+
+  /** Bumped whenever comments are opened programmatically, so a collapsed context panel can open itself. */
+  const commentsFocusRequest = ref<{ seq: number } | null>(null)
+  let commentsFocusSeq = 0
 
   function openAiChat(prefill?: string) {
     inspectorTab.value = 'ai'
@@ -1404,11 +1906,47 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     payload: UpsertSynchronizationPointRequest,
   ): Promise<SynchronizationPointDto> {
     const pid = requireProjectId()
+    const prevSp = synchronizationPointByElementId.value.get(elementId)
+    const prevTitle = elementById.value.get(elementId)?.title
     const dto = await api.upsertSynchronizationPoint(pid, elementId, payload)
     upsertSynchronizationPoint(dto)
     if (payload.title) {
       const el = elements.value.find((e) => e.id === elementId)
       if (el && el.title !== payload.title.trim()) upsertElement({ ...el, title: payload.title.trim() })
+    }
+
+    if (prevSp) {
+      const prevPayload: UpsertSynchronizationPointRequest = {
+        sourcePlateauElementId: prevSp.sourcePlateauElementId,
+        targetPlateauElementId: prevSp.targetPlateauElementId,
+        targetDate: prevSp.targetDate ?? null,
+        approverUserId: prevSp.approverUserId ?? null,
+        approverName: prevSp.approverName ?? null,
+        title: prevTitle,
+      }
+      undo.record({
+        projectId: pid,
+        label: 'Synchronisationspunkt geändert',
+        context: { area: 'transformation', elementId },
+        undo: async () => {
+          await saveSynchronizationPoint(elementId, prevPayload)
+        },
+        redo: async () => {
+          await saveSynchronizationPoint(elementId, payload)
+        },
+      })
+    } else {
+      undo.record({
+        projectId: pid,
+        label: 'Synchronisationspunkt angelegt',
+        context: { area: 'transformation', elementId },
+        undo: async () => {
+          await removeSynchronizationPoint(elementId)
+        },
+        redo: async () => {
+          await saveSynchronizationPoint(elementId, payload)
+        },
+      })
     }
     return dto
   }
@@ -1417,15 +1955,77 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const pid = requireProjectId()
     const existing = synchronizationPointByElementId.value.get(elementId)
     await api.deleteSynchronizationPoint(pid, elementId)
-    if (existing) removeSynchronizationPointLocal(existing)
+    if (existing) {
+      removeSynchronizationPointLocal(existing)
+      const restorePayload: UpsertSynchronizationPointRequest = {
+        sourcePlateauElementId: existing.sourcePlateauElementId,
+        targetPlateauElementId: existing.targetPlateauElementId,
+        targetDate: existing.targetDate ?? null,
+        approverUserId: existing.approverUserId ?? null,
+        approverName: existing.approverName ?? null,
+      }
+      const prevCriteria = existing.criteria.map((c) => ({ ...c }))
+      undo.record({
+        projectId: pid,
+        label: 'Synchronisationspunkt entfernt',
+        context: { area: 'transformation', elementId },
+        undo: async () => {
+          await saveSynchronizationPoint(elementId, restorePayload)
+          for (const c of prevCriteria) {
+            const added = await addSynchronizationPointCriterion(elementId, {
+              condition: c.condition,
+              responsibleTeamId: c.responsibleTeamId ?? null,
+              responsibleUserId: c.responsibleUserId ?? null,
+              responsibleName: c.responsibleName ?? null,
+              deliverableElementId: c.deliverableElementId ?? null,
+              acceptanceNote: c.acceptanceNote ?? null,
+            })
+            if (c.isFulfilled) {
+              const created = added.criteria.find((x) => x.condition === c.condition)
+              if (created) {
+                await setSynchronizationPointCriterionFulfilled(elementId, created.id, true)
+              }
+            }
+          }
+        },
+        redo: async () => {
+          await removeSynchronizationPoint(elementId)
+        },
+      })
+    }
   }
 
   async function addSynchronizationPointCriterion(
     elementId: string,
     payload: CreateSynchronizationPointCriterionRequest,
   ): Promise<SynchronizationPointDto> {
-    const dto = await api.addSynchronizationPointCriterion(requireProjectId(), elementId, payload)
+    const pid = requireProjectId()
+    const prevIds = new Set((synchronizationPointByElementId.value.get(elementId)?.criteria ?? []).map((c) => c.id))
+    const dto = await api.addSynchronizationPointCriterion(pid, elementId, payload)
     upsertSynchronizationPoint(dto)
+
+    const created = dto.criteria.find((c) => !prevIds.has(c.id))
+    let currentCriterionId = created?.id ?? null
+    if (currentCriterionId) {
+      undo.record({
+        projectId: pid,
+        label: 'Abnahmekriterium hinzugefügt',
+        context: { area: 'transformation', elementId },
+        undo: async () => {
+          if (currentCriterionId) {
+            await deleteSynchronizationPointCriterion(elementId, currentCriterionId)
+          }
+        },
+        redo: async () => {
+          const beforeIds = new Set(
+            (synchronizationPointByElementId.value.get(elementId)?.criteria ?? []).map((c) => c.id),
+          )
+          const recreated = await addSynchronizationPointCriterion(elementId, payload)
+          const match = recreated.criteria.find((c) => !beforeIds.has(c.id))
+          if (match) currentCriterionId = match.id
+        },
+      })
+    }
     return dto
   }
 
@@ -1434,13 +2034,63 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     criterionId: string,
     payload: PatchSynchronizationPointCriterionRequest,
   ): Promise<SynchronizationPointDto> {
+    const pid = requireProjectId()
+    const prevCrit = synchronizationPointByElementId.value
+      .get(elementId)
+      ?.criteria.find((c) => c.id === criterionId)
     const dto = await api.patchSynchronizationPointCriterion(
-      requireProjectId(),
+      pid,
       elementId,
       criterionId,
       payload,
     )
     upsertSynchronizationPoint(dto)
+
+    if (prevCrit) {
+      const inverse: PatchSynchronizationPointCriterionRequest = {}
+      let changed = false
+      if ('condition' in payload && payload.condition !== undefined) {
+        inverse.condition = prevCrit.condition
+        if (payload.condition.trim() !== prevCrit.condition) changed = true
+      }
+      if ('responsibleTeamId' in payload) {
+        inverse.responsibleTeamId = prevCrit.responsibleTeamId ?? null
+        if ((payload.responsibleTeamId ?? null) !== (prevCrit.responsibleTeamId ?? null)) changed = true
+      }
+      if ('responsibleUserId' in payload) {
+        inverse.responsibleUserId = prevCrit.responsibleUserId ?? null
+        if ((payload.responsibleUserId ?? null) !== (prevCrit.responsibleUserId ?? null)) changed = true
+      }
+      if ('responsibleName' in payload) {
+        inverse.responsibleName = prevCrit.responsibleName ?? null
+        if ((payload.responsibleName ?? null) !== (prevCrit.responsibleName ?? null)) changed = true
+      }
+      if ('deliverableElementId' in payload) {
+        inverse.deliverableElementId = prevCrit.deliverableElementId ?? null
+        if ((payload.deliverableElementId ?? null) !== (prevCrit.deliverableElementId ?? null)) changed = true
+      }
+      if ('acceptanceNote' in payload) {
+        inverse.acceptanceNote = prevCrit.acceptanceNote ?? null
+        if ((payload.acceptanceNote ?? null) !== (prevCrit.acceptanceNote ?? null)) changed = true
+      }
+      if ('sortOrder' in payload && payload.sortOrder !== undefined) {
+        inverse.sortOrder = prevCrit.sortOrder
+        if (payload.sortOrder !== prevCrit.sortOrder) changed = true
+      }
+      if (changed) {
+        undo.record({
+          projectId: pid,
+          label: 'Abnahmekriterium geändert',
+          context: { area: 'transformation', elementId },
+          undo: async () => {
+            await patchSynchronizationPointCriterion(elementId, criterionId, inverse)
+          },
+          redo: async () => {
+            await patchSynchronizationPointCriterion(elementId, criterionId, payload)
+          },
+        })
+      }
+    }
     return dto
   }
 
@@ -1449,13 +2099,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     criterionId: string,
     isFulfilled: boolean,
   ): Promise<SynchronizationPointDto> {
+    const pid = requireProjectId()
+    const prevFulfilled = synchronizationPointByElementId.value
+      .get(elementId)
+      ?.criteria.find((c) => c.id === criterionId)?.isFulfilled
     const dto = await api.confirmSynchronizationPointCriterion(
-      requireProjectId(),
+      pid,
       elementId,
       criterionId,
       { isFulfilled },
     )
     upsertSynchronizationPoint(dto)
+
+    if (prevFulfilled !== undefined && prevFulfilled !== isFulfilled) {
+      undo.record({
+        projectId: pid,
+        label: isFulfilled ? 'Abnahmekriterium bestätigt' : 'Abnahme zurückgenommen',
+        context: { area: 'transformation', elementId },
+        undo: async () => {
+          await setSynchronizationPointCriterionFulfilled(elementId, criterionId, prevFulfilled)
+        },
+        redo: async () => {
+          await setSynchronizationPointCriterionFulfilled(elementId, criterionId, isFulfilled)
+        },
+      })
+    }
     return dto
   }
 
@@ -1463,12 +2131,48 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     elementId: string,
     criterionId: string,
   ): Promise<SynchronizationPointDto> {
+    const pid = requireProjectId()
+    const prevCrit = synchronizationPointByElementId.value
+      .get(elementId)
+      ?.criteria.find((c) => c.id === criterionId)
     const dto = await api.deleteSynchronizationPointCriterion(
-      requireProjectId(),
+      pid,
       elementId,
       criterionId,
     )
     upsertSynchronizationPoint(dto)
+
+    if (prevCrit) {
+      let currentCriterionId = criterionId
+      undo.record({
+        projectId: pid,
+        label: 'Abnahmekriterium entfernt',
+        context: { area: 'transformation', elementId },
+        undo: async () => {
+          const beforeIds = new Set(
+            (synchronizationPointByElementId.value.get(elementId)?.criteria ?? []).map((c) => c.id),
+          )
+          const recreated = await addSynchronizationPointCriterion(elementId, {
+            condition: prevCrit.condition,
+            responsibleTeamId: prevCrit.responsibleTeamId ?? null,
+            responsibleUserId: prevCrit.responsibleUserId ?? null,
+            responsibleName: prevCrit.responsibleName ?? null,
+            deliverableElementId: prevCrit.deliverableElementId ?? null,
+            acceptanceNote: prevCrit.acceptanceNote ?? null,
+          })
+          const match = recreated.criteria.find((c) => !beforeIds.has(c.id))
+          if (match) {
+            currentCriterionId = match.id
+            if (prevCrit.isFulfilled) {
+              await setSynchronizationPointCriterionFulfilled(elementId, currentCriterionId, true)
+            }
+          }
+        },
+        redo: async () => {
+          await deleteSynchronizationPointCriterion(elementId, currentCriterionId)
+        },
+      })
+    }
     return dto
   }
 
@@ -2404,6 +3108,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function openCommentsForTarget(targetType: CommentTargetType, targetId: string) {
     if (!canComment.value) return
+    commentsFocusRequest.value = { seq: ++commentsFocusSeq }
     if (targetType === 'View') {
       if (viewById.value.has(targetId)) {
         await setActiveView(targetId)
@@ -2632,6 +3337,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
     if (wasEditor && !canEdit.value) {
       discardAiDraft()
+      undo.clear()
     }
     if (previousRole !== snapshot.currentUserRole) {
       useToastStore().push(
@@ -2722,6 +3428,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       onCatalogChanged: () => { catalogRevision.value++ },
       onProjectImported: async (importedProjectId) => {
         if (project.value?.id === importedProjectId) {
+          undo.clear()
           await fetchWorkspaceData(importedProjectId, false)
           await collaborationClient.setActiveView(activeViewId.value)
           if (portfolioLoadedProjectId.value === importedProjectId) {
@@ -2731,6 +3438,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       },
       onAccessRevoked: (revokedProjectId) => {
         if (project.value?.id === revokedProjectId) {
+          undo.clear()
           accessRevoked.value = true
         }
       },
@@ -2760,7 +3468,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function loadProject(projectId: string, initialViewId?: string | null) {
-    if (project.value?.id !== projectId) resetAreaState()
+    if (project.value?.id !== projectId) {
+      resetAreaState()
+      undo.clear()
+    }
     loading.value = true
     error.value = null
     accessRevoked.value = false
@@ -2899,6 +3610,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function unloadProject() {
+    undo.clear()
     await collaborationClient.disconnect()
     resetAreaState()
     project.value = null
@@ -2923,6 +3635,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     presenceUsers.value = []
     connectionStatus.value = 'disconnected'
     inspectorDirty.value = false
+    elementEditorRequest.value = null
+    elementEditorDirty.value = false
     draggingNodeIds.value = new Set()
     draggingEdgeId.value = null
     draggingTreeElementId.value = null
@@ -2961,8 +3675,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     description?: string
     defaultViewId?: string | null
   }): Promise<ProjectSummaryDto> {
-    const updated = await api.updateProject(requireProjectId(), payload)
+    const pid = requireProjectId()
+    const prev = project.value
+    const inversePatch = prev ? buildProjectInversePatch(prev, payload) : null
+    const updated = await api.updateProject(pid, payload)
     project.value = updated
+
+    if (inversePatch) {
+      const onlyDefaultView = 'defaultViewId' in payload && Object.keys(payload).length === 1
+      const forwardPatch = { ...payload }
+      undo.record({
+        projectId: pid,
+        label: onlyDefaultView ? 'Standard-View geändert' : 'Workspace-Einstellungen geändert',
+        context: { area: 'settings' },
+        undo: async () => {
+          await updateProject(inversePatch)
+        },
+        redo: async () => {
+          await updateProject(forwardPatch)
+        },
+      })
+    }
     return updated
   }
 
@@ -3002,8 +3735,26 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       ownerTeamId?: string | null
     },
   ): Promise<PackageDto> {
-    const updated = await api.updatePackage(requireProjectId(), packageId, payload)
+    const pid = requireProjectId()
+    const prev = packageById.value.get(packageId)
+    const inversePatch = prev ? buildPackageInversePatch(prev, payload) : null
+    const updated = await api.updatePackage(pid, packageId, payload)
     upsertPackage(updated)
+
+    if (inversePatch && prev) {
+      const forwardPatch = { ...payload }
+      undo.record({
+        projectId: pid,
+        label: `Package „${prev.name}“ geändert`,
+        context: { area: 'model' },
+        undo: async () => {
+          await updatePackage(packageId, inversePatch)
+        },
+        redo: async () => {
+          await updatePackage(packageId, forwardPatch)
+        },
+      })
+    }
     return updated
   }
 
@@ -3062,8 +3813,26 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       ownerUserId?: string | null
     },
   ): Promise<ModelElementDto> {
-    const updated = await api.updateElement(requireProjectId(), elementId, payload)
+    const pid = requireProjectId()
+    const prev = elementById.value.get(elementId)
+    const inversePatch = prev ? buildElementInversePatch(prev, payload) : null
+    const updated = await api.updateElement(pid, elementId, payload)
     upsertElement(updated)
+
+    if (inversePatch && prev) {
+      const forwardPatch = { ...payload }
+      undo.record({
+        projectId: pid,
+        label: `Eigenschaften von „${prev.title}“`,
+        context: { elementId },
+        undo: async () => {
+          await updateElement(elementId, inversePatch)
+        },
+        redo: async () => {
+          await updateElement(elementId, forwardPatch)
+        },
+      })
+    }
     return updated
   }
 
@@ -3121,8 +3890,26 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       conditionExpression?: string | null
     },
   ): Promise<ModelRelationshipDto> {
-    const updated = await api.updateRelationship(requireProjectId(), relationshipId, payload)
+    const pid = requireProjectId()
+    const prev = relationshipById.value.get(relationshipId)
+    const inversePatch = prev ? buildRelationshipInversePatch(prev, payload) : null
+    const updated = await api.updateRelationship(pid, relationshipId, payload)
     upsertRelationship(updated)
+
+    if (inversePatch) {
+      const forwardPatch = { ...payload }
+      undo.record({
+        projectId: pid,
+        label: 'Beziehung geändert',
+        context: { area: 'model' },
+        undo: async () => {
+          await updateRelationship(relationshipId, inversePatch)
+        },
+        redo: async () => {
+          await updateRelationship(relationshipId, forwardPatch)
+        },
+      })
+    }
     return updated
   }
 
@@ -3156,8 +3943,33 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       ownerUserId?: string | null
     },
   ): Promise<DiagramViewDto> {
-    const updated = await api.updateView(requireProjectId(), viewId, payload)
+    const pid = requireProjectId()
+    const prev = viewById.value.get(viewId)
+    const inversePatch = prev ? buildViewInversePatch(prev, payload) : null
+    const updated = await api.updateView(pid, viewId, payload)
     upsertView(updated)
+
+    if (inversePatch && prev) {
+      const keys = Object.keys(payload)
+      const label =
+        keys.length === 1 && 'isLocked' in payload
+          ? 'Schreibschutz der View geändert'
+          : keys.length === 1 && 'status' in payload
+            ? 'View-Status geändert'
+            : `View „${prev.name}“ geändert`
+      const forwardPatch = { ...payload }
+      undo.record({
+        projectId: pid,
+        label,
+        context: { area: 'model', viewId },
+        undo: async () => {
+          await updateView(viewId, inversePatch)
+        },
+        redo: async () => {
+          await updateView(viewId, forwardPatch)
+        },
+      })
+    }
     return updated
   }
 
@@ -3178,8 +3990,138 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     targetPackageId?: string | null
     targetModelRootId?: string | null
   }): Promise<TreeReorderedEventDto> {
-    const evt = await api.reorderTreeItems(requireProjectId(), payload)
+    const pid = requireProjectId()
+    const capturePreviousReorder = (): Array<{
+      itemType: TreeItemType
+      orderedIds: string[]
+      targetPackageId?: string | null
+      targetModelRootId?: string | null
+    }> => {
+      if (payload.itemType === 'ModelRoot') {
+        return [{ itemType: 'ModelRoot', orderedIds: modelRoots.value.map((r) => r.id) }]
+      }
+      if (payload.itemType === 'Package') {
+        const targetPkgId = payload.targetPackageId ?? null
+        const targetRootId =
+          payload.targetModelRootId ??
+          (targetPkgId ? packageById.value.get(targetPkgId)?.modelRootId ?? null : null)
+        const prevTargetIds = packages.value
+          .filter(
+            (p) =>
+              (p.parentPackageId ?? null) === targetPkgId &&
+              (targetRootId === null || p.modelRootId === targetRootId),
+          )
+          .map((p) => p.id)
+
+        const movedFromOther = payload.orderedIds
+          .map((id) => packageById.value.get(id))
+          .find(
+            (p) =>
+              p &&
+              ((p.parentPackageId ?? null) !== targetPkgId ||
+                (targetRootId !== null && p.modelRootId !== targetRootId)),
+          )
+
+        const steps: Array<{
+          itemType: TreeItemType
+          orderedIds: string[]
+          targetPackageId?: string | null
+          targetModelRootId?: string | null
+        }> = []
+        if (movedFromOther) {
+          const srcParent = movedFromOther.parentPackageId ?? null
+          const srcRoot = movedFromOther.modelRootId
+          const prevSrcIds = packages.value
+            .filter((p) => (p.parentPackageId ?? null) === srcParent && p.modelRootId === srcRoot)
+            .map((p) => p.id)
+          if (prevSrcIds.length > 0) {
+            steps.push({
+              itemType: 'Package',
+              orderedIds: prevSrcIds,
+              targetPackageId: srcParent,
+              targetModelRootId: srcRoot,
+            })
+          }
+        }
+        if (prevTargetIds.length > 0) {
+          steps.push({
+            itemType: 'Package',
+            orderedIds: prevTargetIds,
+            targetPackageId: targetPkgId,
+            targetModelRootId: targetRootId,
+          })
+        }
+        return steps
+      }
+      if (payload.itemType === 'View' && payload.targetPackageId) {
+        const targetPkgId = payload.targetPackageId
+        const prevTargetIds = views.value.filter((v) => v.packageId === targetPkgId).map((v) => v.id)
+        const movedFromOther = payload.orderedIds
+          .map((id) => viewById.value.get(id))
+          .find((v) => v && v.packageId !== targetPkgId)
+        const steps: Array<{
+          itemType: TreeItemType
+          orderedIds: string[]
+          targetPackageId?: string | null
+        }> = []
+        if (movedFromOther) {
+          const srcPkgId = movedFromOther.packageId
+          const prevSrcIds = views.value.filter((v) => v.packageId === srcPkgId).map((v) => v.id)
+          if (prevSrcIds.length > 0) {
+            steps.push({ itemType: 'View', orderedIds: prevSrcIds, targetPackageId: srcPkgId })
+          }
+        }
+        if (prevTargetIds.length > 0) {
+          steps.push({ itemType: 'View', orderedIds: prevTargetIds, targetPackageId: targetPkgId })
+        }
+        return steps
+      }
+      if (payload.itemType === 'Element' && payload.targetPackageId) {
+        const targetPkgId = payload.targetPackageId
+        const prevTargetIds = elements.value.filter((e) => e.packageId === targetPkgId).map((e) => e.id)
+        const movedFromOther = payload.orderedIds
+          .map((id) => elementById.value.get(id))
+          .find((e) => e && e.packageId !== targetPkgId)
+        const steps: Array<{
+          itemType: TreeItemType
+          orderedIds: string[]
+          targetPackageId?: string | null
+        }> = []
+        if (movedFromOther) {
+          const srcPkgId = movedFromOther.packageId
+          const prevSrcIds = elements.value.filter((e) => e.packageId === srcPkgId).map((e) => e.id)
+          if (prevSrcIds.length > 0) {
+            steps.push({ itemType: 'Element', orderedIds: prevSrcIds, targetPackageId: srcPkgId })
+          }
+        }
+        if (prevTargetIds.length > 0) {
+          steps.push({ itemType: 'Element', orderedIds: prevTargetIds, targetPackageId: targetPkgId })
+        }
+        return steps
+      }
+      return []
+    }
+
+    const undoSteps = undo.isSuppressed() ? [] : capturePreviousReorder()
+    const evt = await api.reorderTreeItems(pid, payload)
     applyTreeReordered(evt)
+
+    if (undoSteps.length > 0) {
+      const forwardPayload = { ...payload, orderedIds: [...payload.orderedIds] }
+      undo.record({
+        projectId: pid,
+        label: 'Reihenfolge im Modell-Explorer geändert',
+        context: { area: 'model' },
+        undo: async () => {
+          for (const step of undoSteps) {
+            await reorderTreeItems(step)
+          }
+        },
+        redo: async () => {
+          await reorderTreeItems(forwardPayload)
+        },
+      })
+    }
     return evt
   }
 
@@ -3269,11 +4211,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     coords?: { x: number; y: number },
     parentNodeId?: string | null,
   ) {
-    if (!activeViewId.value) throw new Error('Keine aktive View geöffnet')
+    const viewId = activeViewId.value
+    if (!viewId) throw new Error('Keine aktive View geöffnet')
+    const pid = requireProjectId()
     const el = elementById.value.get(elementId)
     const meta = el ? ELEMENT_TYPE_META[el.elementType] : null
-    const pos = coords ?? nextPlacementCoords(activeViewId.value)
-    const res = await api.placeElementInView(requireProjectId(), activeViewId.value, {
+    const pos = coords ?? nextPlacementCoords(viewId)
+    const res = await api.placeElementInView(pid, viewId, {
       elementId,
       parentNodeId: parentNodeId ?? undefined,
       x: Math.round(pos.x),
@@ -3287,6 +4231,60 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       upsertViewEdge(edge)
     }
     selectElement(elementId, res.node.id)
+
+    const createdNode: ViewNodeDto = { ...res.node }
+    const createdEdges: ViewEdgeDto[] = (res.addedEdges || []).map((e) => ({
+      ...e,
+      waypoints: (e.waypoints ?? []).map((wp) => ({ ...wp })),
+    }))
+    const elTitle = el?.title ?? 'Element'
+    undo.record({
+      projectId: pid,
+      label: `„${elTitle}“ in View platziert`,
+      context: { area: 'model', viewId, elementId },
+      undo: async () => {
+        await removeNodeFromView(viewId, createdNode.id)
+      },
+      redo: async () => {
+        const currentView = viewById.value.get(viewId)
+        const resolvedParent =
+          createdNode.parentNodeId && currentView?.nodes.some((n) => n.id === createdNode.parentNodeId)
+            ? createdNode.parentNodeId
+            : undefined
+        const placed = await api.placeElementInView(pid, viewId, {
+          id: createdNode.id,
+          elementId: createdNode.elementId,
+          parentNodeId: resolvedParent,
+          x: Math.round(createdNode.x),
+          y: Math.round(createdNode.y),
+          width: Math.round(createdNode.width),
+          height: Math.round(createdNode.height),
+          autoConnectExistingRelationships: false,
+        })
+        upsertViewNode(placed.node)
+        const viewAfter = viewById.value.get(viewId)
+        for (const edge of createdEdges) {
+          if (
+            viewAfter &&
+            viewAfter.nodes.some((n) => n.id === edge.sourceNodeId) &&
+            viewAfter.nodes.some((n) => n.id === edge.targetNodeId) &&
+            relationshipById.value.has(edge.relationshipId) &&
+            !viewAfter.edges.some((e) => e.id === edge.id)
+          ) {
+            const restoredEdge = await api.createViewEdge(pid, viewId, {
+              id: edge.id,
+              relationshipId: edge.relationshipId,
+              sourceNodeId: edge.sourceNodeId,
+              targetNodeId: edge.targetNodeId,
+              sourceHandle: edge.sourceHandle ?? null,
+              targetHandle: edge.targetHandle ?? null,
+              waypoints: edge.waypoints ?? [],
+            })
+            upsertViewEdge(restoredEdge)
+          }
+        }
+      },
+    })
     return res
   }
 
@@ -3361,6 +4359,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (stagedAiDraft.value) {
       const stagedNode = stagedAiDraft.value.stagedNodes.find((n) => n.id === nodeId)
       if (stagedNode) {
+        const before = {
+          x: Math.round(stagedNode.x),
+          y: Math.round(stagedNode.y),
+          width: Math.round(stagedNode.width),
+          height: Math.round(stagedNode.height),
+          parentNodeId: stagedNode.parentNodeId ?? null,
+        }
         stagedNode.x = roundedX
         stagedNode.y = roundedY
         if (width !== undefined) stagedNode.width = Math.round(width)
@@ -3368,12 +4373,47 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         if (opts?.updateParent) {
           stagedNode.parentNodeId = opts.parentNodeId ?? null
         }
+        const after = {
+          x: Math.round(stagedNode.x),
+          y: Math.round(stagedNode.y),
+          width: Math.round(stagedNode.width),
+          height: Math.round(stagedNode.height),
+          parentNodeId: stagedNode.parentNodeId ?? null,
+        }
+        if (
+          project.value &&
+          (before.x !== after.x ||
+            before.y !== after.y ||
+            before.width !== after.width ||
+            before.height !== after.height ||
+            before.parentNodeId !== after.parentNodeId)
+        ) {
+          const elTitle = elementById.value.get(stagedNode.elementId)?.title ?? 'Darstellung'
+          undo.record({
+            projectId: project.value.id,
+            label: `„${elTitle}“ im Entwurf angepasst`,
+            context: { area: 'model', viewId, stagedDraftOnly: true },
+            undo: async () => {
+              await commitNodePosition(viewId, nodeId, before.x, before.y, before.width, before.height, {
+                parentNodeId: before.parentNodeId,
+                updateParent: before.parentNodeId !== after.parentNodeId,
+              })
+            },
+            redo: async () => {
+              await commitNodePosition(viewId, nodeId, after.x, after.y, after.width, after.height, {
+                parentNodeId: after.parentNodeId,
+                updateParent: before.parentNodeId !== after.parentNodeId,
+              })
+            },
+          })
+        }
         stopDraggingNode(nodeId)
         return
       }
     }
 
     // Optimistically update local store position first
+    const pid = requireProjectId()
     const view = views.value.find((v) => v.id === viewId)
     const node = view?.nodes.find((n) => n.id === nodeId)
     const snapshot = node ? { ...node } : null
@@ -3402,8 +4442,51 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       payload.parentNodeId = opts.parentNodeId ?? null
     }
     try {
-      const saved = await api.moveViewNode(requireProjectId(), viewId, nodeId, payload)
+      const saved = await api.moveViewNode(pid, viewId, nodeId, payload)
       upsertViewNode(saved)
+      if (snapshot) {
+        const beforeParent = snapshot.parentNodeId ?? null
+        const afterParent = saved.parentNodeId ?? null
+        const sizeChanged =
+          Math.round(snapshot.width) !== Math.round(saved.width) ||
+          Math.round(snapshot.height) !== Math.round(saved.height)
+        const movedOrChanged =
+          Math.round(snapshot.x) !== Math.round(saved.x) ||
+          Math.round(snapshot.y) !== Math.round(saved.y) ||
+          sizeChanged ||
+          beforeParent !== afterParent
+        if (movedOrChanged) {
+          const elTitle = elementById.value.get(saved.elementId)?.title ?? 'Darstellung'
+          const parentChanged = beforeParent !== afterParent
+          undo.record({
+            projectId: pid,
+            label: sizeChanged ? `Grösse von „${elTitle}“ geändert` : `„${elTitle}“ verschoben`,
+            context: { area: 'model', viewId },
+            undo: async () => {
+              await commitNodePosition(
+                viewId,
+                nodeId,
+                snapshot.x,
+                snapshot.y,
+                snapshot.width,
+                snapshot.height,
+                parentChanged ? { parentNodeId: beforeParent, updateParent: true } : undefined,
+              )
+            },
+            redo: async () => {
+              await commitNodePosition(
+                viewId,
+                nodeId,
+                saved.x,
+                saved.y,
+                saved.width,
+                saved.height,
+                parentChanged ? { parentNodeId: afterParent, updateParent: true } : undefined,
+              )
+            },
+          })
+        }
+      }
     } catch (err) {
       if (snapshot) {
         upsertViewNode(snapshot)
@@ -3429,22 +4512,68 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const ids = updates.map((u) => u.nodeId)
     startDraggingNodes(ids)
 
-    // Handle local multi-drag on staged AI preview nodes without writing to DB yet
+    const view = views.value.find((v) => v.id === viewId)
+
+    // While an AI draft is staged, its preview nodes only move locally (they are not persisted yet).
+    // Existing nodes of the extended view are still persisted right away, otherwise the user's
+    // adjustments during the preview would be dropped and reverted when the draft is applied.
     if (stagedAiDraft.value) {
+      const persisted: typeof updates = []
+      const beforeStaged: Array<{ nodeId: string; x: number; y: number; width: number; height: number }> = []
+      const afterStaged: Array<{ nodeId: string; x: number; y: number; width: number; height: number }> = []
       for (const u of updates) {
         const stagedNode = stagedAiDraft.value.stagedNodes.find((n) => n.id === u.nodeId)
-        if (!stagedNode) continue
+        if (!stagedNode) {
+          if (view?.nodes.some((n) => n.id === u.nodeId)) persisted.push(u)
+          continue
+        }
+        const bx = Math.round(stagedNode.x)
+        const by = Math.round(stagedNode.y)
+        const bw = Math.round(stagedNode.width)
+        const bh = Math.round(stagedNode.height)
         stagedNode.x = Math.round(u.x)
         stagedNode.y = Math.round(u.y)
         if (u.width !== undefined) stagedNode.width = Math.round(u.width)
         if (u.height !== undefined) stagedNode.height = Math.round(u.height)
+        if (
+          bx !== stagedNode.x ||
+          by !== stagedNode.y ||
+          bw !== stagedNode.width ||
+          bh !== stagedNode.height
+        ) {
+          beforeStaged.push({ nodeId: stagedNode.id, x: bx, y: by, width: bw, height: bh })
+          afterStaged.push({
+            nodeId: stagedNode.id,
+            x: stagedNode.x,
+            y: stagedNode.y,
+            width: stagedNode.width,
+            height: stagedNode.height,
+          })
+        }
       }
-      stopDraggingNodes(ids)
-      return
+      if (project.value && beforeStaged.length > 0 && persisted.length === 0) {
+        undo.record({
+          projectId: project.value.id,
+          label:
+            beforeStaged.length === 1
+              ? 'Darstellung im Entwurf verschoben'
+              : `${beforeStaged.length} Darstellungen im Entwurf verschoben`,
+          context: { area: 'model', viewId, stagedDraftOnly: true },
+          undo: async () => {
+            await commitNodePositions(viewId, beforeStaged)
+          },
+          redo: async () => {
+            await commitNodePositions(viewId, afterStaged)
+          },
+        })
+      }
+      const persistedIds = new Set(persisted.map((u) => u.nodeId))
+      stopDraggingNodes(ids.filter((id) => !persistedIds.has(id)))
+      if (persisted.length === 0) return
+      updates = persisted
     }
 
     // Optimistically update ALL moved nodes synchronously in one pass so Vue watchers never revert siblings
-    const view = views.value.find((v) => v.id === viewId)
     const snapshots = new Map<string, ViewNodeDto>()
     const requests: Array<{
       nodeId: string
@@ -3482,17 +4611,67 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         }),
       )
 
+      const beforeChanged: Array<{ nodeId: string; x: number; y: number; width: number; height: number }> = []
+      const afterChanged: Array<{ nodeId: string; x: number; y: number; width: number; height: number }> = []
       let firstError: unknown = null
       settled.forEach((result, idx) => {
         const nodeId = requests[idx].nodeId
+        const snap = snapshots.get(nodeId)
         if (result.status === 'fulfilled') {
-          upsertViewNode(result.value.saved)
+          const saved = result.value.saved
+          upsertViewNode(saved)
+          if (
+            snap &&
+            (Math.round(snap.x) !== Math.round(saved.x) ||
+              Math.round(snap.y) !== Math.round(saved.y) ||
+              Math.round(snap.width) !== Math.round(saved.width) ||
+              Math.round(snap.height) !== Math.round(saved.height))
+          ) {
+            beforeChanged.push({
+              nodeId,
+              x: Math.round(snap.x),
+              y: Math.round(snap.y),
+              width: Math.round(snap.width),
+              height: Math.round(snap.height),
+            })
+            afterChanged.push({
+              nodeId,
+              x: Math.round(saved.x),
+              y: Math.round(saved.y),
+              width: Math.round(saved.width),
+              height: Math.round(saved.height),
+            })
+          }
         } else {
-          const snap = snapshots.get(nodeId)
           if (snap) upsertViewNode(snap)
           if (!firstError) firstError = result.reason
         }
       })
+
+      if (beforeChanged.length > 0) {
+        undo.record({
+          projectId,
+          label:
+            beforeChanged.length === 1
+              ? 'Darstellung verschoben'
+              : `${beforeChanged.length} Darstellungen verschoben`,
+          context: { area: 'model', viewId },
+          undo: async () => {
+            const updated = await api.batchUpdateViewLayout(projectId, viewId, {
+              nodes: beforeChanged,
+              edges: [],
+            })
+            upsertView(updated)
+          },
+          redo: async () => {
+            const updated = await api.batchUpdateViewLayout(projectId, viewId, {
+              nodes: afterChanged,
+              edges: [],
+            })
+            upsertView(updated)
+          },
+        })
+      }
 
       if (firstError) throw firstError
     } finally {
@@ -3501,8 +4680,93 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function removeNodeFromView(viewId: string, nodeId: string): Promise<void> {
-    await api.removeViewNode(requireProjectId(), viewId, nodeId)
+    const pid = requireProjectId()
+    const view = viewById.value.get(viewId)
+    const targetNode = view?.nodes.find((n) => n.id === nodeId)
+    const removedNode = targetNode ? { ...targetNode } : null
+    const directChildren = removedNode
+      ? (view?.nodes ?? [])
+          .filter((c) => c.parentNodeId === nodeId)
+          .map((c) => ({
+            id: c.id,
+            x: Math.round(c.x),
+            y: Math.round(c.y),
+            width: Math.round(c.width),
+            height: Math.round(c.height),
+          }))
+      : []
+    const incidentEdges = removedNode
+      ? (view?.edges ?? [])
+          .filter((e) => e.sourceNodeId === nodeId || e.targetNodeId === nodeId)
+          .map((e) => ({
+            ...e,
+            waypoints: (e.waypoints ?? []).map((wp) => ({ ...wp })),
+          }))
+      : []
+
+    await api.removeViewNode(pid, viewId, nodeId)
     removeViewNodeLocal(viewId, nodeId)
+
+    if (removedNode) {
+      const elTitle = elementById.value.get(removedNode.elementId)?.title ?? 'Element'
+      undo.record({
+        projectId: pid,
+        label: `Darstellung „${elTitle}“ aus View entfernt`,
+        context: { area: 'model', viewId },
+        undo: async () => {
+          const curView = viewById.value.get(viewId)
+          const parentNodeId =
+            removedNode.parentNodeId && curView?.nodes.some((n) => n.id === removedNode.parentNodeId)
+              ? removedNode.parentNodeId
+              : undefined
+          const placed = await api.placeElementInView(pid, viewId, {
+            id: removedNode.id,
+            elementId: removedNode.elementId,
+            parentNodeId,
+            x: Math.round(removedNode.x),
+            y: Math.round(removedNode.y),
+            width: Math.round(removedNode.width),
+            height: Math.round(removedNode.height),
+            autoConnectExistingRelationships: false,
+          })
+          upsertViewNode(placed.node)
+
+          for (const child of directChildren) {
+            if (viewById.value.get(viewId)?.nodes.some((n) => n.id === child.id)) {
+              await commitNodePosition(viewId, child.id, child.x, child.y, child.width, child.height, {
+                parentNodeId: removedNode.id,
+                updateParent: true,
+              })
+            }
+          }
+
+          const latestView = viewById.value.get(viewId)
+          for (const edge of incidentEdges) {
+            if (
+              latestView &&
+              latestView.nodes.some((n) => n.id === edge.sourceNodeId) &&
+              latestView.nodes.some((n) => n.id === edge.targetNodeId) &&
+              relationshipById.value.has(edge.relationshipId) &&
+              !latestView.edges.some((e) => e.id === edge.id)
+            ) {
+              const restoredEdge = await api.createViewEdge(pid, viewId, {
+                id: edge.id,
+                relationshipId: edge.relationshipId,
+                sourceNodeId: edge.sourceNodeId,
+                targetNodeId: edge.targetNodeId,
+                sourceHandle: edge.sourceHandle ?? null,
+                targetHandle: edge.targetHandle ?? null,
+                waypoints: edge.waypoints ?? [],
+              })
+              upsertViewEdge(restoredEdge)
+            }
+          }
+        },
+        redo: async () => {
+          await removeNodeFromView(viewId, removedNode.id)
+        },
+      })
+    }
   }
 
   function startDraggingEdge(edgeId: string) {
@@ -3572,9 +4836,46 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         : []
     }
 
+    const pid = requireProjectId()
     try {
-      const saved = await api.updateViewEdge(requireProjectId(), viewId, edgeId, sanitizedPayload)
+      const saved = await api.updateViewEdge(pid, viewId, edgeId, sanitizedPayload)
       upsertViewEdge(saved)
+      if (snapshot) {
+        const wpBefore = snapshot.waypoints ?? []
+        const wpAfter = saved.waypoints ?? []
+        const wpChanged =
+          wpBefore.length !== wpAfter.length ||
+          wpBefore.some(
+            (wp, idx) =>
+              Math.round(wp.x) !== Math.round(wpAfter[idx].x) ||
+              Math.round(wp.y) !== Math.round(wpAfter[idx].y),
+          )
+        const changed =
+          (snapshot.sourceHandle ?? null) !== (saved.sourceHandle ?? null) ||
+          (snapshot.targetHandle ?? null) !== (saved.targetHandle ?? null) ||
+          wpChanged
+        if (changed) {
+          undo.record({
+            projectId: pid,
+            label: `Linienführung in „${view?.name ?? 'View'}“ angepasst`,
+            context: { area: 'model', viewId },
+            undo: async () => {
+              await updateViewEdge(viewId, edgeId, {
+                sourceHandle: snapshot.sourceHandle ?? null,
+                targetHandle: snapshot.targetHandle ?? null,
+                waypoints: wpBefore.map((wp) => ({ ...wp })),
+              })
+            },
+            redo: async () => {
+              await updateViewEdge(viewId, edgeId, {
+                sourceHandle: saved.sourceHandle ?? null,
+                targetHandle: saved.targetHandle ?? null,
+                waypoints: wpAfter.map((wp) => ({ ...wp })),
+              })
+            },
+          })
+        }
+      }
       return saved
     } catch (err) {
       if (snapshot) {
@@ -3589,12 +4890,46 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function removeEdgeFromView(viewId: string, edgeId: string): Promise<void> {
-    await api.removeViewEdge(requireProjectId(), viewId, edgeId)
+    const pid = requireProjectId()
+    const view = viewById.value.get(viewId)
+    const existing = view?.edges.find((e) => e.id === edgeId)
+    const removedEdge = existing
+      ? {
+          ...existing,
+          waypoints: (existing.waypoints ?? []).map((wp) => ({ ...wp })),
+        }
+      : null
+
+    await api.removeViewEdge(pid, viewId, edgeId)
     removeViewEdgeLocal(viewId, edgeId)
+
+    if (removedEdge) {
+      undo.record({
+        projectId: pid,
+        label: 'Beziehung aus View entfernt',
+        context: { area: 'model', viewId },
+        undo: async () => {
+          const restored = await api.createViewEdge(pid, viewId, {
+            id: removedEdge.id,
+            relationshipId: removedEdge.relationshipId,
+            sourceNodeId: removedEdge.sourceNodeId,
+            targetNodeId: removedEdge.targetNodeId,
+            sourceHandle: removedEdge.sourceHandle ?? null,
+            targetHandle: removedEdge.targetHandle ?? null,
+            waypoints: removedEdge.waypoints ?? [],
+          })
+          upsertViewEdge(restored)
+        },
+        redo: async () => {
+          await removeEdgeFromView(viewId, removedEdge.id)
+        },
+      })
+    }
   }
 
   async function reloadAfterImport() {
     if (!project.value) return
+    undo.clear()
     await fetchWorkspaceData(project.value.id, false)
     await collaborationClient.setActiveView(activeViewId.value)
   }
@@ -3891,6 +5226,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     upsertView(res.view)
 
     stagedAiDraft.value = null
+    undo.clearStagedDraftEntries()
     clearSelection()
     await setActiveView(res.view.id)
     return res
@@ -3900,6 +5236,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!stagedAiDraft.value) return
     const prevViewId = stagedAiDraft.value.previousActiveViewId
     stagedAiDraft.value = null
+    undo.clearStagedDraftEntries()
     clearSelection()
     if (prevViewId && viewById.value.has(prevViewId)) {
       activeViewId.value = prevViewId
@@ -4001,6 +5338,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
       if (stagedAiDraft.value) {
         // Apply locally on the staged AI draft without persisting yet
+        const beforeStaged = captureViewLayoutSnapshot({
+          ...view,
+          nodes: stagedAiDraft.value.stagedNodes,
+          edges: stagedAiDraft.value.stagedEdges,
+        })
         const posById = new Map(solved.nodes.map((n) => [n.nodeId, n]))
         const handleById = new Map(solved.edges.map((e) => [e.edgeId, e]))
 
@@ -4019,9 +5361,46 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             se.waypoints = []
           }
         }
+        const afterStaged = captureViewLayoutSnapshot({
+          ...view,
+          nodes: stagedAiDraft.value.stagedNodes,
+          edges: stagedAiDraft.value.stagedEdges,
+        })
+        if (!areViewLayoutsEqual(beforeStaged, afterStaged)) {
+          const applyStagedSnapshot = (snap: typeof beforeStaged) => {
+            const draft = stagedAiDraft.value
+            if (!draft) return
+            const nodePos = new Map(snap.nodes.map((n) => [n.nodeId, n]))
+            const edgeMeta = new Map(snap.edges.map((e) => [e.edgeId, e]))
+            for (const sn of draft.stagedNodes) {
+              const p = nodePos.get(sn.id)
+              if (p) {
+                sn.x = p.x
+                sn.y = p.y
+              }
+            }
+            for (const se of draft.stagedEdges) {
+              const e = edgeMeta.get(se.id)
+              if (e) {
+                se.sourceHandle = e.sourceHandle ?? null
+                se.targetHandle = e.targetHandle ?? null
+                se.waypoints = (e.waypoints ?? []).map((wp) => ({ ...wp }))
+              }
+            }
+            aiLayoutVersion.value++
+          }
+          undo.record({
+            projectId,
+            label: 'KI-Layout im Entwurf',
+            context: { area: 'model', viewId: view.id, stagedDraftOnly: true },
+            undo: async () => applyStagedSnapshot(beforeStaged),
+            redo: async () => applyStagedSnapshot(afterStaged),
+          })
+        }
         aiLayoutVersion.value++
       } else {
         // Persist atomically for saved views and broadcast via SignalR
+        const beforeLayout = captureViewLayoutSnapshot(view)
         const updatedView = await api.batchUpdateViewLayout(projectId, view.id, {
           nodes: solved.nodes.map((n) => ({
             nodeId: n.nodeId,
@@ -4036,6 +5415,25 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           })),
         })
         upsertView(updatedView)
+        const afterLayout = captureViewLayoutSnapshot(updatedView)
+        if (!areViewLayoutsEqual(beforeLayout, afterLayout)) {
+          const viewId = view.id
+          undo.record({
+            projectId,
+            label: `KI-Layout in „${view.name}“`,
+            context: { area: 'model', viewId },
+            undo: async () => {
+              const restored = await api.batchUpdateViewLayout(projectId, viewId, beforeLayout)
+              upsertView(restored)
+              aiLayoutVersion.value++
+            },
+            redo: async () => {
+              const reapplied = await api.batchUpdateViewLayout(projectId, viewId, afterLayout)
+              upsertView(reapplied)
+              aiLayoutVersion.value++
+            },
+          })
+        }
         aiLayoutVersion.value++
       }
 
@@ -4072,7 +5470,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         x: n.x,
         y: n.y,
         width: measured?.width && measured.width > 0 ? measured.width : n.width || 220,
-        height: measured?.height && measured.height > 0 ? measured.height : n.height || 98,
+        height: measured?.height && measured.height > 0 ? measured.height : n.height || 100,
       }
     })
 
@@ -4096,6 +5494,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     rowLayoutAligning.value = true
     try {
       if (stagedAiDraft.value) {
+        const beforeStaged = captureViewLayoutSnapshot({
+          ...view,
+          nodes: stagedAiDraft.value.stagedNodes,
+          edges: stagedAiDraft.value.stagedEdges,
+        })
         const posById = new Map(solved.nodes.map((n) => [n.nodeId, n]))
         const handleById = new Map(solved.edges.map((e) => [e.edgeId, e]))
 
@@ -4114,8 +5517,45 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             se.waypoints = []
           }
         }
+        const afterStaged = captureViewLayoutSnapshot({
+          ...view,
+          nodes: stagedAiDraft.value.stagedNodes,
+          edges: stagedAiDraft.value.stagedEdges,
+        })
+        if (!areViewLayoutsEqual(beforeStaged, afterStaged)) {
+          const applyStagedSnapshot = (snap: typeof beforeStaged) => {
+            const draft = stagedAiDraft.value
+            if (!draft) return
+            const nodePos = new Map(snap.nodes.map((n) => [n.nodeId, n]))
+            const edgeMeta = new Map(snap.edges.map((e) => [e.edgeId, e]))
+            for (const sn of draft.stagedNodes) {
+              const p = nodePos.get(sn.id)
+              if (p) {
+                sn.x = p.x
+                sn.y = p.y
+              }
+            }
+            for (const se of draft.stagedEdges) {
+              const e = edgeMeta.get(se.id)
+              if (e) {
+                se.sourceHandle = e.sourceHandle ?? null
+                se.targetHandle = e.targetHandle ?? null
+                se.waypoints = (e.waypoints ?? []).map((wp) => ({ ...wp }))
+              }
+            }
+            aiLayoutVersion.value++
+          }
+          undo.record({
+            projectId,
+            label: 'Zeilen ausrichten im Entwurf',
+            context: { area: 'model', viewId: view.id, stagedDraftOnly: true },
+            undo: async () => applyStagedSnapshot(beforeStaged),
+            redo: async () => applyStagedSnapshot(afterStaged),
+          })
+        }
         aiLayoutVersion.value++
       } else {
+        const beforeLayout = captureViewLayoutSnapshot(view)
         const updatedView = await api.batchUpdateViewLayout(projectId, view.id, {
           nodes: solved.nodes.map((n) => ({
             nodeId: n.nodeId,
@@ -4130,6 +5570,25 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           })),
         })
         upsertView(updatedView)
+        const afterLayout = captureViewLayoutSnapshot(updatedView)
+        if (!areViewLayoutsEqual(beforeLayout, afterLayout)) {
+          const viewId = view.id
+          undo.record({
+            projectId,
+            label: `Zeilen ausrichten in „${view.name}“`,
+            context: { area: 'model', viewId },
+            undo: async () => {
+              const restored = await api.batchUpdateViewLayout(projectId, viewId, beforeLayout)
+              upsertView(restored)
+              aiLayoutVersion.value++
+            },
+            redo: async () => {
+              const reapplied = await api.batchUpdateViewLayout(projectId, viewId, afterLayout)
+              upsertView(reapplied)
+              aiLayoutVersion.value++
+            },
+          })
+        }
         aiLayoutVersion.value++
       }
 
@@ -4289,7 +5748,76 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     consistencyReport.value = null
   }
 
+  const canUndo = computed(() => canEdit.value && undo.canUndo)
+  const canRedo = computed(() => canEdit.value && undo.canRedo)
+  const undoBusy = computed(() => undo.busy !== null)
+  const nextUndoLabel = computed(() => undo.nextUndoLabel)
+  const nextRedoLabel = computed(() => undo.nextRedoLabel)
+  const lastUndoEntryId = computed(() => undo.lastRecordedId)
+
+  async function revealUndoContext(entry: UndoEntry, currentArea?: string) {
+    if (
+      currentArea === 'model' &&
+      !stagedAiDraft.value &&
+      entry.context?.viewId &&
+      viewById.value.has(entry.context.viewId) &&
+      activeViewId.value !== entry.context.viewId
+    ) {
+      await setActiveView(entry.context.viewId)
+    }
+  }
+
+  async function undoLastAction(opts?: { currentArea?: string; silent?: boolean }): Promise<boolean> {
+    if (!canEdit.value) return false
+    return undo.undo({
+      silent: opts?.silent,
+      onApplied: (entry) => revealUndoContext(entry, opts?.currentArea),
+    })
+  }
+
+  async function redoLastAction(opts?: { currentArea?: string; silent?: boolean }): Promise<boolean> {
+    if (!canEdit.value) return false
+    return undo.redo({
+      silent: opts?.silent,
+      onApplied: (entry) => revealUndoContext(entry, opts?.currentArea),
+    })
+  }
+
+  async function runUndoGroup<T>(
+    label: string,
+    fn: () => Promise<T>,
+    context?: UndoEntry['context'],
+  ): Promise<{ result: T; entryId: number | null }> {
+    const pid = project.value?.id
+    if (!pid) {
+      const result = await fn()
+      return { result, entryId: null }
+    }
+    return undo.runGroup({ projectId: pid, label, context }, fn)
+  }
+
+  function makeUndoToastAction(entryId: number | null | undefined = undo.lastRecordedId) {
+    return undo.makeToastAction(entryId, (entry) => revealUndoContext(entry, 'model'))
+  }
+
+  function consumeUndoToastAction(prevEntryId: number | null | undefined) {
+    const cur = undo.lastRecordedId
+    if (!cur || cur === prevEntryId) return undefined
+    return makeUndoToastAction(cur)
+  }
+
   return {
+    canUndo,
+    canRedo,
+    undoBusy,
+    nextUndoLabel,
+    nextRedoLabel,
+    lastUndoEntryId,
+    undoLastAction,
+    redoLastAction,
+    runUndoGroup,
+    makeUndoToastAction,
+    consumeUndoToastAction,
     project,
     modelRoots,
     packages,
@@ -4348,6 +5876,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     resetAreaState,
     setSelectedAiModel,
     openAiChat,
+    elementEditorRequest,
+    elementEditorDirty,
+    openElementEditor,
+    closeElementEditor,
+    commentsFocusRequest,
     openAnalysisPanel,
     loading,
     error,

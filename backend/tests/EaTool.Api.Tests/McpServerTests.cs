@@ -1162,4 +1162,276 @@ public sealed class McpServerTests
             Assert.Equal(2, unlockedDoc.RootElement.GetProperty("addedViewNodeCount").GetInt32());
         }
     }
+
+    [Fact]
+    public async Task AlignViewRows_AlignsLikeStudio_SnapsFreeShapeSizes_And_RespectsWriteLock()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupFixtureAsync(factory);
+
+        var pat = (await (await fx.EditorClient.PostAsJsonAsync("/api/mcp/tokens",
+            new CreatePersonalAccessTokenRequest("Layout PAT", [McpScopes.Read, McpScopes.Write]))).Content.ReadFromJsonAsync<CreatePersonalAccessTokenResponse>(JsonOptions))!;
+        var mcp = CreatePatClient(factory, pat.RawToken);
+
+        var (_, toolsDoc) = await PostMcpAsync(mcp, new { jsonrpc = "2.0", id = 1, method = "tools/list" });
+        using (toolsDoc)
+        {
+            var names = toolsDoc!.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
+                .Select(t => t.GetProperty("name").GetString()).ToList();
+            Assert.Contains("align_view_rows", names);
+        }
+
+        // createView with an odd explicit size (230 x 98) and alignRows=true
+        var (viewErr, viewDoc) = await CallMcpToolAsync(mcp, "create_or_extend_diagram_view", new
+        {
+            projectId = fx.ProjectAId,
+            mode = "createView",
+            viewName = "Ausgerichtete View",
+            viewType = ViewTypes.ArchiMateApplication,
+            nodes = new object[]
+            {
+                new { refId = "a", elementType = ElementTypes.ArchiMateApplicationComponent, title = "Portal", row = 0, col = 0, width = 230, height = 98 },
+                new { refId = "b", elementType = ElementTypes.ArchiMateApplicationComponent, title = "Bestellung", row = 0, col = 1 },
+                new { refId = "c", elementType = ElementTypes.ArchiMateApplicationService, title = "Bestellservice", row = 1, col = 0 }
+            },
+            edges = new object[]
+            {
+                new { sourceRefId = "a", targetRefId = "b", relationshipType = RelationshipTypes.Serving },
+                new { sourceRefId = "b", targetRefId = "c", relationshipType = RelationshipTypes.Realization }
+            },
+            alignRows = true
+        });
+        Guid viewId;
+        using (viewDoc)
+        {
+            Assert.False(viewErr, viewDoc.RootElement.ToString());
+            viewId = viewDoc.RootElement.GetProperty("view").GetProperty("id").GetGuid();
+            var alignment = viewDoc.RootElement.GetProperty("rowAlignment");
+            Assert.True(alignment.GetProperty("applied").GetBoolean(), alignment.ToString());
+            Assert.Equal(2, alignment.GetProperty("rowCount").GetInt32());
+        }
+
+        async Task<DiagramViewDto> LoadViewAsync()
+        {
+            var ws = (await (await fx.EditorClient.GetAsync($"/api/projects/{fx.ProjectAId}/workspace"))
+                .Content.ReadFromJsonAsync<ProjectWorkspaceDto>(JsonOptions))!;
+            return ws.Views.Single(v => v.Id == viewId);
+        }
+
+        var view = await LoadViewAsync();
+        Assert.Equal(3, view.Nodes.Count);
+        Assert.Contains(view.Nodes, n => n.Width == 240 && n.Height == 100); // 230 x 98 snapped to 20px steps
+        Assert.All(view.Nodes, n =>
+        {
+            Assert.Equal(0, n.Width % 20);
+            Assert.Equal(0, n.Height % 20);
+            Assert.Equal(0, n.X % 10);
+            Assert.Equal(0, n.Y % 10);
+        });
+        // Nodes of one row share one centre line -> the same-row edge is perfectly horizontal
+        var rowZero = view.Nodes.Where(n => n.Y + n.Height / 2 == view.Nodes.Min(m => m.Y + m.Height / 2)).ToList();
+        Assert.Equal(2, rowZero.Count);
+        Assert.Contains(view.Edges, e => e.SourceHandle == EdgeHandles.Right && e.TargetHandle == EdgeHandles.Left);
+        Assert.Contains(view.Edges, e => e.SourceHandle == EdgeHandles.Bottom && e.TargetHandle == EdgeHandles.Top);
+        Assert.All(view.Edges, e => Assert.True(e.Waypoints is null || e.Waypoints.Count == 0));
+
+        // Standalone tool on a messed-up view moves nodes back onto the row layout (idempotent)
+        var moved = view.Nodes.First();
+        Assert.Equal(HttpStatusCode.OK, (await fx.EditorClient.PutAsJsonAsync(
+            $"/api/projects/{fx.ProjectAId}/views/{viewId}/layout",
+            new BatchUpdateViewLayoutRequest(
+                [new BatchViewNodeLayoutItem(moved.Id, moved.X + 17, moved.Y + 13)],
+                []))).StatusCode);
+
+        var (alignErr, alignDoc) = await CallMcpToolAsync(mcp, "align_view_rows", new { projectId = fx.ProjectAId, viewId });
+        using (alignDoc)
+        {
+            Assert.False(alignErr, alignDoc.RootElement.ToString());
+            Assert.True(alignDoc.RootElement.GetProperty("aligned").GetBoolean());
+            Assert.Equal(2, alignDoc.RootElement.GetProperty("rowCount").GetInt32());
+        }
+        var realigned = await LoadViewAsync();
+        Assert.Equal(
+            view.Nodes.OrderBy(n => n.Id).Select(n => (n.X, n.Y)),
+            realigned.Nodes.OrderBy(n => n.Id).Select(n => (n.X, n.Y)));
+
+        // Write lock is respected
+        Assert.Equal(HttpStatusCode.OK, (await fx.EditorClient.PatchAsJsonAsync(
+            $"/api/projects/{fx.ProjectAId}/views/{viewId}",
+            new PatchViewRequest(IsLocked: true))).StatusCode);
+        var (lockedErr, lockedDoc) = await CallMcpToolAsync(mcp, "align_view_rows", new { projectId = fx.ProjectAId, viewId });
+        using (lockedDoc)
+        {
+            Assert.True(lockedErr);
+            Assert.Contains("schreibgeschützt", lockedDoc.RootElement.GetProperty("error").GetString());
+        }
+    }
+
+    private async Task<(JsonDocument Result, List<(string Title, ViewNode Node)> Nodes)> CreateNestedViewAsync(
+        TestWebApplicationFactory factory, McpFixture fx, object[] nodes, string viewType = "ArchiMateLayered")
+    {
+        var pat = (await (await fx.EditorClient.PostAsJsonAsync("/api/mcp/tokens",
+            new CreatePersonalAccessTokenRequest("Nesting PAT", [McpScopes.Read, McpScopes.Write]))).Content.ReadFromJsonAsync<CreatePersonalAccessTokenResponse>(JsonOptions))!;
+        var mcp = CreatePatClient(factory, pat.RawToken);
+
+        var (err, doc) = await CallMcpToolAsync(mcp, "create_or_extend_diagram_view", new
+        {
+            projectId = fx.ProjectAId,
+            mode = "createView",
+            viewName = "Nesting " + Guid.NewGuid().ToString("N")[..6],
+            viewType,
+            nodes
+        });
+        Assert.False(err, doc.RootElement.ToString());
+
+        var viewId = doc.RootElement.GetProperty("view").GetProperty("id").GetGuid();
+        var titleById = doc.RootElement.GetProperty("createdElements").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetGuid(), e => e.GetProperty("title").GetString()!);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EaToolDbContext>();
+        var viewNodes = await db.ViewNodes.AsNoTracking().Where(n => n.ViewId == viewId).ToListAsync();
+        return (doc, viewNodes.Select(n => (titleById[n.ElementId], n)).ToList());
+    }
+
+    private static bool Overlaps(ViewNode a, ViewNode b) =>
+        a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+
+    [Fact]
+    public async Task CreateOrExtendDiagramView_ArchiMateGrouping_EnclosesValueStreamsVisually()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupFixtureAsync(factory);
+
+        var (doc, nodes) = await CreateNestedViewAsync(factory, fx, new object[]
+        {
+            new { refId = "grp", elementType = ElementTypes.ArchiMateGrouping, title = "Wertschöpfung" },
+            new { refId = "s1", elementType = ElementTypes.ArchiMateValueStream, title = "Akquirieren", parentRefId = "grp" },
+            new { refId = "s2", elementType = ElementTypes.ArchiMateValueStream, title = "Beraten", parentRefId = "grp" },
+            new { refId = "s3", elementType = ElementTypes.ArchiMateValueStream, title = "Liefern", parentRefId = "grp" },
+            new { refId = "other", elementType = ElementTypes.ArchiMateBusinessActor, title = "Kunde" }
+        });
+        using (doc)
+        {
+            Assert.Empty(doc.RootElement.GetProperty("warnings").EnumerateArray());
+        }
+
+        var grp = nodes.Single(n => n.Title == "Wertschöpfung").Node;
+        var streams = nodes.Where(n => n.Title is "Akquirieren" or "Beraten" or "Liefern").Select(n => n.Node).ToList();
+        Assert.Equal(3, streams.Count);
+
+        // Visual enclosure only: no structural parent, absolute coordinates inside the container's box
+        Assert.All(nodes, n => Assert.Null(n.Node.ParentNodeId));
+        foreach (var child in streams)
+        {
+            Assert.True(child.X >= grp.X && child.Y >= grp.Y, "child must start inside the Grouping");
+            Assert.True(child.X + child.Width <= grp.X + grp.Width, "child must end inside the Grouping (x)");
+            Assert.True(child.Y + child.Height <= grp.Y + grp.Height, "child must end inside the Grouping (y)");
+        }
+
+        for (var i = 0; i < streams.Count; i++)
+        {
+            for (var j = i + 1; j < streams.Count; j++)
+            {
+                Assert.False(Overlaps(streams[i], streams[j]));
+            }
+        }
+
+        // Unrelated top-level node must not collide with the (grown) container
+        Assert.False(Overlaps(grp, nodes.Single(n => n.Title == "Kunde").Node));
+    }
+
+    [Fact]
+    public async Task CreateOrExtendDiagramView_NestedGroupings_GrowParentsAndStayInside()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupFixtureAsync(factory);
+
+        var (doc, nodes) = await CreateNestedViewAsync(factory, fx, new object[]
+        {
+            new { refId = "outer", elementType = ElementTypes.ArchiMateGrouping, title = "Aussen" },
+            new { refId = "inner", elementType = ElementTypes.ArchiMateGrouping, title = "Innen", parentRefId = "outer" },
+            new { refId = "vs", elementType = ElementTypes.ArchiMateValueStream, title = "Strom", parentRefId = "inner" }
+        });
+        doc.Dispose();
+
+        var outer = nodes.Single(n => n.Title == "Aussen").Node;
+        var inner = nodes.Single(n => n.Title == "Innen").Node;
+        var vs = nodes.Single(n => n.Title == "Strom").Node;
+        Assert.True(inner.X >= outer.X && inner.X + inner.Width <= outer.X + outer.Width);
+        Assert.True(inner.Y >= outer.Y && inner.Y + inner.Height <= outer.Y + outer.Height);
+        Assert.True(vs.X >= inner.X && vs.X + vs.Width <= inner.X + inner.Width);
+        Assert.True(vs.Y >= inner.Y && vs.Y + vs.Height <= inner.Y + inner.Height);
+    }
+
+    [Fact]
+    public async Task CreateOrExtendDiagramView_DisallowedNesting_FallsBackToTopLevelWithWarning()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupFixtureAsync(factory);
+
+        var (doc, nodes) = await CreateNestedViewAsync(factory, fx, new object[]
+        {
+            new { refId = "parent", elementType = ElementTypes.ArchiMateValueStream, title = "Gesamtstrom" },
+            new { refId = "a", elementType = ElementTypes.ArchiMateValueStream, title = "Etappe A", parentRefId = "parent" },
+            new { refId = "b", elementType = ElementTypes.ArchiMateValueStream, title = "Etappe B", parentRefId = "parent", x = 30, y = 20 }
+        });
+        using (doc)
+        {
+            var warnings = doc.RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).ToList();
+            Assert.Equal(2, warnings.Count);
+            Assert.Contains(warnings, w => w.Contains("Etappe A") && w.Contains("Gesamtstrom") && w.Contains("Composition"));
+            Assert.Contains(warnings, w => w.Contains("Etappe B") && w.Contains("Gesamtstrom"));
+        }
+
+        Assert.All(nodes, n => Assert.Null(n.Node.ParentNodeId));
+
+        // Parent keeps its default size (no growth), everything sits at sane absolute positions without overlaps
+        var parent = nodes.Single(n => n.Title == "Gesamtstrom").Node;
+        Assert.True(parent.Width <= 300 && parent.Height <= 150);
+        Assert.All(nodes, n => Assert.True(n.Node.X >= 30 && n.Node.Y >= 20));
+
+        // Explicit coordinates are honoured as absolute for the stripped child
+        var b = nodes.Single(n => n.Title == "Etappe B").Node;
+        Assert.Equal(30, b.X);
+        Assert.Equal(20, b.Y);
+
+        var list = nodes.Select(n => n.Node).ToList();
+        for (var i = 0; i < list.Count; i++)
+        {
+            for (var j = i + 1; j < list.Count; j++)
+            {
+                if (list[i] == b || list[j] == b) continue; // explicit position chosen by the caller
+                Assert.False(Overlaps(list[i], list[j]));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task CreateOrExtendDiagramView_BpmnPoolLane_StaysStructuralWithRelativeCoordinates()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupFixtureAsync(factory);
+
+        var (doc, nodes) = await CreateNestedViewAsync(factory, fx, new object[]
+        {
+            new { refId = "pool", elementType = ElementTypes.BpmnPool, title = "Vertrieb" },
+            new { refId = "lane", elementType = ElementTypes.BpmnLane, title = "Innendienst", parentRefId = "pool" },
+            new { refId = "task", elementType = ElementTypes.BpmnTask, title = "Offerte erstellen", parentRefId = "lane" }
+        }, ViewTypes.BpmnCollaboration);
+        using (doc)
+        {
+            Assert.Empty(doc.RootElement.GetProperty("warnings").EnumerateArray());
+        }
+
+        var pool = nodes.Single(n => n.Title == "Vertrieb").Node;
+        var lane = nodes.Single(n => n.Title == "Innendienst").Node;
+        var task = nodes.Single(n => n.Title == "Offerte erstellen").Node;
+        Assert.Null(pool.ParentNodeId);
+        Assert.Equal(pool.Id, lane.ParentNodeId);
+        Assert.Equal(lane.Id, task.ParentNodeId);
+        // Relative coordinates: the child sits inside the parent's own extent
+        Assert.True(lane.X + lane.Width <= pool.Width && lane.Y + lane.Height <= pool.Height);
+        Assert.True(task.X + task.Width <= lane.Width && task.Y + task.Height <= lane.Height);
+    }
 }

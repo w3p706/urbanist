@@ -123,6 +123,8 @@ openssl rand -base64 48
 2. Pflichtwerte `POSTGRES_PASSWORD`, `JWT_SECRET` (mind. 32 Zeichen), `PUBLIC_ORIGIN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` sowie die gewünschten E-Mail-Variablen (`Smtp` oder `Scaleway`) in `.env` konfigurieren.
    > **Sicherheitshinweis:** Ausserhalb von `Development` und `Testing` (also insbesondere in `Production` und `Staging`) verweigert das Backend bewusst den Start, falls `JWT_SECRET` oder `ADMIN_PASSWORD` leer, zu kurz oder auf bekannten Entwicklungs-/Platzhalter-Werten belassen wurden. Demo-Konten werden nur im Modus `Development` automatisch angelegt.
    >
+   > **Wiederhergestellte Datenbank (z. B. Produktions-Dump):** Das Admin-Konto behält seine bestehende E-Mail. Weicht `ADMIN_EMAIL` davon ab, startet das Backend trotzdem und warnt im Log; trage die E-Mail des vorhandenen Admin-Kontos in `.env` ein, um die Warnung zu beseitigen. Die Passwörter der vorhandenen Konten werden nie überschrieben.
+   >
    > **KI-Anbieter einrichten:** API-Schlüssel und freigeschaltete Modelle für **OpenAI**, **Anthropic** und **Google Gemini** werden nicht in `.env`, sondern nach dem Start direkt in der Web-Administration (`/admin` → *KI-Anbieter & Modelle*) hinterlegt und mit AES-256-GCM verschlüsselt in PostgreSQL gespeichert.
 
 3. Externes Reverse-Proxy-Netzwerk (falls noch nicht vorhanden) anlegen und Stack starten – ein vorgeschalteter Reverse Proxy terminiert HTTPS und leitet an `${FRONTEND_CONTAINER_NAME:-ea-tool-frontend}:80` weiter:

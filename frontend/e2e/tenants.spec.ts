@@ -1,43 +1,77 @@
-import { expect, test, type Page } from '@playwright/test'
+import {
+  E2eApiClient,
+  expect,
+  loginViaApi,
+  seedTabSession,
+  test,
+  uniqueName,
+} from './fixtures'
 
-test('a consultant can work in two isolated browser tabs', async ({ context, page, request }) => {
-  const adminLogin = await request.post('/api/auth/login', { data: { email: 'admin@example.com', password: 'Admin1234!' } })
-  await expect(adminLogin).toBeOK()
-  const headers = { Authorization: `Bearer ${(await adminLogin.json()).token}` }
+test('a consultant can work in two isolated browser tabs', async ({ context, adminApi, request }) => {
   const email = `consultant-${crypto.randomUUID()}@example.org`
   const password = 'TenantTest123!'
-  const account = await request.post('/api/admin/users', { headers, data: { email, displayName: 'Consultant', password, isSuperAdmin: false } })
-  await expect(account).toBeOK()
-  const userId = (await account.json()).id
-  const login = await request.post('/api/auth/login', { data: { email, password } })
-  const token = (await login.json()).token
-  const createWorkspace = async (name: string) => {
-    const tenant = await request.post('/api/tenants', { headers, data: { name, administratorUserId: userId } })
-    await expect(tenant).toBeOK()
-    const id = (await tenant.json()).id
-    const team = await request.post(`/api/tenants/${id}/teams`, { headers, data: { name: 'Architektur' } })
-    await expect(team).toBeOK()
-    const teamId = (await team.json()).id
-    await expect(await request.put(`/api/tenants/${id}/teams/${teamId}/members/${userId}`, { headers, data: { role: 'Editor' } })).toBeOK()
-    await expect(await request.post('/api/projects', { headers: { Authorization: `Bearer ${token}`, 'X-Tenant-Id': id }, data: { name, teamId } })).toBeOK()
-    return id
+  const account = await adminApi.post<{ id: string }>('/api/admin/users', {
+    email,
+    displayName: 'Consultant',
+    password,
+    isSuperAdmin: false,
+  })
+  const userId = account.id
+  const session = await loginViaApi(request, email, password, { bypassCache: true })
+  const consultantApi = new E2eApiClient(request, { token: session.token })
+
+  const companyNorth = uniqueName('Firma Nord')
+  const companySouth = uniqueName('Firma Süd')
+
+  const createTenantWithWorkspace = async (name: string) => {
+    const tenant = await adminApi.post<{ id: string }>('/api/tenants', {
+      name,
+      administratorUserId: userId,
+    })
+    const team = await adminApi.post<{ id: string }>(`/api/tenants/${tenant.id}/teams`, {
+      name: 'Architektur',
+    })
+    await adminApi.put(`/api/tenants/${tenant.id}/teams/${team.id}/members/${userId}`, {
+      role: 'Editor',
+    })
+    await consultantApi.post(
+      '/api/projects',
+      { name, teamId: team.id },
+      { 'X-Tenant-Id': tenant.id },
+    )
+    return tenant.id
   }
-  const a = await createWorkspace('Firma Nord')
-  const b = await createWorkspace('Firma Süd')
-  const openTab = async (tab: Page, id: string) => {
-    await tab.goto('/login')
-    await tab.getByLabel('E-Mail-Adresse').fill(email)
-    await tab.getByLabel('Passwort', { exact: true }).fill(password)
-    await tab.getByRole('button', { name: 'Anmelden', exact: true }).click()
-    await tab.getByLabel('Mandant', { exact: true }).selectOption(id)
-  }
-  const second = await context.newPage()
-  await openTab(page, a)
-  await openTab(second, b)
-  await expect(page.locator('.project-card').filter({ hasText: 'Firma Nord' })).toBeVisible()
-  await expect(page.locator('.project-card').filter({ hasText: 'Firma Süd' })).toHaveCount(0)
-  await expect(second.locator('.project-card').filter({ hasText: 'Firma Süd' })).toBeVisible()
-  await second.getByLabel('Mandant', { exact: true }).selectOption(a)
-  await expect(second.locator('.project-card').filter({ hasText: 'Firma Nord' })).toBeVisible()
-  await expect(second.locator('.project-card').filter({ hasText: 'Firma Süd' })).toHaveCount(0)
+
+  await createTenantWithWorkspace(companyNorth)
+  await createTenantWithWorkspace(companySouth)
+
+  // Both tabs belong to the same BrowserContext (same Playwright process), yet sessionStorage stays strictly per-tab.
+  const tabA = await context.newPage()
+  const tabB = await context.newPage()
+  await Promise.all([seedTabSession(tabA, session), seedTabSession(tabB, session)])
+
+  await Promise.all([tabA.goto('/projects'), tabB.goto('/projects')])
+
+  await tabA.getByRole('button', { name: `Mandant „${companyNorth}“ öffnen` }).click()
+  await tabB.getByRole('button', { name: `Mandant „${companySouth}“ öffnen` }).click()
+
+  await Promise.all([
+    tabA.getByRole('tab', { name: 'Workspaces', exact: true }).click(),
+    tabB.getByRole('tab', { name: 'Workspaces', exact: true }).click(),
+  ])
+
+  await expect(tabA.locator('.project-card').filter({ hasText: companyNorth })).toBeVisible()
+  await expect(tabA.locator('.project-card').filter({ hasText: companySouth })).toHaveCount(0)
+
+  await expect(tabB.locator('.project-card').filter({ hasText: companySouth })).toBeVisible()
+  await expect(tabB.locator('.project-card').filter({ hasText: companyNorth })).toHaveCount(0)
+
+  // Switch Tab B to Firma Nord via GlobalBar tenant switcher; Tab A remains isolated on Firma Nord.
+  await tabB.getByRole('button', { name: 'Mandant wechseln' }).click()
+  await tabB.getByRole('menuitem', { name: companyNorth }).click()
+  await tabB.getByRole('tab', { name: 'Workspaces', exact: true }).click()
+
+  await expect(tabB.locator('.project-card').filter({ hasText: companyNorth })).toBeVisible()
+  await expect(tabB.locator('.project-card').filter({ hasText: companySouth })).toHaveCount(0)
+  await expect(tabA.locator('.project-card').filter({ hasText: companyNorth })).toBeVisible()
 })

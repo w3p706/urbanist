@@ -257,6 +257,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 "update_view_fields",
                 "Aktualisiert Name, Beschreibung, Status und/oder verantwortlichen Owner einer bestehenden View."));
             list.Add(CreateTool(
+                AlignViewRowsAsync,
+                "align_view_rows",
+                "Richtet eine gespeicherte View (standardmässig die aktuell geöffnete View) sofort aus wie „Anordnen → Zeilen ausrichten“: Zeilen nach Y-Position, einheitliche Abstände, zentrierte Zeilen, Mittelpunkte im 10-px-Raster und gerade Anschlüsse. Entfernt manuelle Knickpunkte. Nutze es, wenn der Benutzer ein aufgeräumteres Layout oder gerade Verbindungen möchte. Gilt nicht für einen noch nicht gespeicherten Entwurf."));
+            list.Add(CreateTool(
                 UpdatePackageFieldsAsync,
                 "update_package_fields",
                 "Aktualisiert Name und/oder Beschreibung eines bestehenden Packages."));
@@ -291,7 +295,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             list.Add(CreateTool(
                 UpdateTechnologyGovernanceAsync,
                 "update_technology_governance",
-                "Pflegt Hersteller-Supportende (YYYY-MM-DD) und Standardstatus (Approved, Trial, Restricted, Retired) direkt am semantischen Technologieelement (System Software, Node, Technology Service) inkl. Historisierung & SignalR-Sync."));
+                "Pflegt Hersteller-Supportende (YYYY-MM-DD), Standardstatus (Approved, Trial, Restricted, Retired) und jährliche Betriebskosten direkt am semantischen Technologieelement (System Software, Node, Technology Service) inkl. Historisierung & SignalR-Sync. Die Kosten werden gleichmässig auf die nutzenden Applikationen umgelegt (ausgemusterte ausgenommen)."));
             list.Add(CreateTool(
                 UpsertSynchronizationPointAsync,
                 "upsert_synchronization_point",
@@ -588,6 +592,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 hasNotes = !string.IsNullOrWhiteSpace(e.Notes),
                 e.VendorSupportEndDate,
                 e.TechnologyStandardStatus,
+                e.TechnologyAnnualCost,
                 e.LastReviewedAt,
                 e.OwnerUserId,
                 ownerDisplayName = e.OwnerUser?.DisplayName,
@@ -700,6 +705,9 @@ public sealed partial class AiModelChatTools : IChatToolHost
                     appItem.ManualRecommendation,
                     appItem.EffectiveRecommendation,
                     appItem.AnnualOperatingCost,
+                    appItem.AllocatedTechnologyCost,
+                    appItem.TotalAnnualCost,
+                    appItem.TechnologyCostShares,
                     appItem.BusinessCriticality,
                     appItem.LifecycleStatus,
                     appItem.Owner,
@@ -736,6 +744,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 {
                     techItem.VendorSupportEndDate,
                     techItem.TechnologyStandardStatus,
+                    techItem.TechnologyAnnualCost,
+                    techItem.CostSharingApplications,
                     techItem.LinkedApplications,
                     techItem.MissingFields
                 };
@@ -774,6 +784,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             stereotype = element.Stereotype,
             vendorSupportEndDate = element.VendorSupportEndDate,
             technologyStandardStatus = element.TechnologyStandardStatus,
+            technologyAnnualCost = element.TechnologyAnnualCost,
             lastReviewedAt = element.LastReviewedAt,
             lastReviewedByDisplayName = element.LastReviewedByUser?.DisplayName,
             ownerUserId = element.OwnerUserId,
@@ -1732,6 +1743,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 {
                     setters.SetProperty(e => e.VendorSupportEndDate, (DateOnly?)null);
                     setters.SetProperty(e => e.TechnologyStandardStatus, (string?)null);
+                    setters.SetProperty(e => e.TechnologyAnnualCost, (decimal?)null);
                 }
             }, ct);
         }

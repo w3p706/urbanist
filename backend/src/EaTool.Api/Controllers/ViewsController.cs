@@ -17,8 +17,8 @@ namespace EaTool.Api.Controllers;
 [Route("api/projects/{projectId:guid}/views")]
 public sealed class ViewsController : ControllerBase
 {
-    private const double DefaultNodeWidth = 200;
-    private const double DefaultNodeHeight = 84;
+    private const double DefaultNodeWidth = 220;
+    private const double DefaultNodeHeight = 100;
 
     internal static (double Width, double Height) GetDefaultSizeForElementType(string elementType)
     {
@@ -773,9 +773,21 @@ public sealed class ViewsController : ControllerBase
         var height = request.Height.HasValue && request.Height.Value > 0 ? request.Height.Value : defaultH;
         var autoConnect = request.AutoConnectExistingRelationships ?? true;
 
+        var requestedId = request.Id.HasValue && request.Id.Value != Guid.Empty ? request.Id.Value : (Guid?)null;
+        if (requestedId.HasValue)
+        {
+            var idExists = await _db.ViewNodes
+                .AsNoTracking()
+                .AnyAsync(n => n.Id == requestedId.Value, ct);
+            if (idExists)
+            {
+                return Conflict(new { message = "A view node with this ID already exists." });
+            }
+        }
+
         var newNode = new ViewNode
         {
-            Id = Guid.NewGuid(),
+            Id = requestedId ?? Guid.NewGuid(),
             ViewId = viewId,
             ElementId = request.ElementId,
             ParentNodeId = request.ParentNodeId,
@@ -1119,9 +1131,21 @@ public sealed class ViewsController : ControllerBase
             return BadRequest(new { message = waypointError });
         }
 
+        var requestedId = request.Id.HasValue && request.Id.Value != Guid.Empty ? request.Id.Value : (Guid?)null;
+        if (requestedId.HasValue)
+        {
+            var idExists = await _db.ViewEdges
+                .AsNoTracking()
+                .AnyAsync(e => e.Id == requestedId.Value, ct);
+            if (idExists)
+            {
+                return Conflict(new { message = "A view edge with this ID already exists." });
+            }
+        }
+
         var edge = new ViewEdge
         {
-            Id = Guid.NewGuid(),
+            Id = requestedId ?? Guid.NewGuid(),
             ViewId = viewId,
             RelationshipId = request.RelationshipId,
             SourceNodeId = request.SourceNodeId,

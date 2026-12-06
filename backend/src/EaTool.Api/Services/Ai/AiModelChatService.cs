@@ -968,6 +968,7 @@ public sealed class AiModelChatService
         {
             sb.AppendLine("5. **Aktiver Modus: BEARBEITEN, VIEWS & KOMMENTARE ERLAUBT (Rolle Bearbeiten)**: Du darfst auf expliziten Wunsch bestehende Element-, Beziehungs-, View- und Package-Felder bearbeiten, Kommentare erfassen/auflösen sowie **neue Views entwerfen (`propose_new_diagram_view`) oder bestehende Views erweitern (`propose_extend_diagram_view`)**.");
             sb.AppendLine("6. **View-Workflow**: Wenn der Nutzer eine neue View erstellen oder die aktuelle View um Elemente/Beziehungen erweitern möchte, rufe `propose_new_diagram_view` bzw. `propose_extend_diagram_view` auf. Der Entwurf wird automatisch als interaktive Vorschau auf dem Canvas angezeigt und erst gespeichert, wenn der Nutzer oben auf „Übernehmen & Speichern“ klickt. Erkläre in deiner Antwort kurz, welche bestehenden und neuen Elemente im Vorschau-Entwurf enthalten sind.");
+            sb.AppendLine("7. **Layout aufräumen**: Möchte der Nutzer eine gespeicherte View ordnen, ausrichten oder gerade Verbindungen, rufe `align_view_rows` auf (ohne viewId für die geöffnete View). Das wirkt sofort wie „Anordnen → Zeilen ausrichten“ und erzeugt keinen Entwurf.");
         }
         else if (canComment)
         {

@@ -14,6 +14,7 @@ import {
   type TechnologyStandardStatus,
 } from '@/types/models'
 import { parseSort } from '@/utils/dataTableColumns'
+import { formatPortfolioCurrency } from '@/utils/portfolioCalculator'
 import { TECHNOLOGY_COLUMNS, TECHNOLOGY_FIRST_COLUMN_WIDTH } from '@/utils/portfolioColumns'
 import { ROW_ACTION_COLUMN_WIDTH } from '@/utils/portfolioColumns'
 
@@ -32,6 +33,7 @@ const nav = usePortfolioNavigation()
 
 const tableRef = ref<{ setScrollTop: (top: number) => void } | null>(null)
 const rows = filters.sortedTechnologies
+const currencyCode = computed(() => workspace.portfolioConfig?.currencyCode ?? 'CHF')
 const sort = computed(() => parseSort(filters.state.value.sort, { key: 'title', dir: 'asc' }))
 
 function rowKey(tech: TechnologyPortfolioItemDto) {
@@ -128,6 +130,9 @@ function onScroll(top: number) {
       </template>
       <template #cell-support="{ row }">
         <span :class="{ danger: isPast(row.vendorSupportEndDate) }">{{ formatDate(row.vendorSupportEndDate) }}</span>
+      </template>
+      <template #cell-techAnnualCost="{ row }">
+        {{ formatPortfolioCurrency(row.technologyAnnualCost, currencyCode) }}
       </template>
       <template #cell-usage="{ row }">
         <span v-if="row.linkedApplications.length === 0" class="muted">Keine Zuordnung</span>

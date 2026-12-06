@@ -259,7 +259,7 @@ function udef(
     defaultStereotype,
     shape,
     defaultWidth: opts.w ?? 220,
-    defaultHeight: opts.h ?? 104,
+    defaultHeight: opts.h ?? 100,
     supportsAttributes: opts.attrs,
     attributesLabel: opts.attrsLabel,
     supportsOperations: opts.ops,
@@ -271,7 +271,7 @@ function udef(
 export const UML_ELEMENT_DEFS: readonly UmlElementDef[] = [
   // Class & Structure (10)
   udef('Class', 'Class', 'class', '', 'classifier', {
-    w: 230,
+    w: 240,
     h: 120,
     attrs: true,
     attrsLabel: 'Attribute',
@@ -279,7 +279,7 @@ export const UML_ELEMENT_DEFS: readonly UmlElementDef[] = [
     opsLabel: 'Operationen',
   }),
   udef('AbstractClass', 'Abstract Class', 'class', '«abstract»', 'abstract', {
-    w: 230,
+    w: 240,
     h: 120,
     attrs: true,
     attrsLabel: 'Attribute',
@@ -287,37 +287,37 @@ export const UML_ELEMENT_DEFS: readonly UmlElementDef[] = [
     opsLabel: 'Operationen',
   }),
   udef('Interface', 'Interface', 'class', '«interface»', 'classifier', {
-    w: 225,
-    h: 106,
+    w: 220,
+    h: 100,
     attrs: true,
     attrsLabel: 'Konstanten / Attribute',
     ops: true,
     opsLabel: 'Operationen',
   }),
   udef('Enumeration', 'Enumeration', 'class', '«enumeration»', 'classifier', {
-    w: 215,
-    h: 112,
+    w: 220,
+    h: 120,
     attrs: true,
     attrsLabel: 'Literale',
   }),
   udef('DataType', 'Data Type', 'class', '«dataType»', 'classifier', {
     w: 220,
-    h: 108,
+    h: 100,
     attrs: true,
     attrsLabel: 'Attribute',
     ops: true,
     opsLabel: 'Operationen',
   }),
-  udef('PrimitiveType', 'Primitive Type', 'class', '«primitive»', 'classifier', { w: 205, h: 86 }),
+  udef('PrimitiveType', 'Primitive Type', 'class', '«primitive»', 'classifier', { w: 200, h: 80 }),
   udef('Signal', 'Signal', 'class', '«signal»', 'classifier', {
-    w: 215,
-    h: 102,
+    w: 220,
+    h: 100,
     attrs: true,
     attrsLabel: 'Parameter / Attribute',
   }),
   udef('AssociationClass', 'Association Class', 'class', '«associationClass»', 'classifier', {
-    w: 230,
-    h: 118,
+    w: 240,
+    h: 120,
     attrs: true,
     attrsLabel: 'Attribute',
     ops: true,
@@ -325,16 +325,16 @@ export const UML_ELEMENT_DEFS: readonly UmlElementDef[] = [
   }),
   udef('Object', 'Object (Instance)', 'class', '', 'object', {
     w: 220,
-    h: 104,
+    h: 100,
     attrs: true,
     attrsLabel: 'Slots (Werte)',
   }),
-  udef('Collaboration', 'Collaboration', 'class', '«collaboration»', 'oval', { w: 220, h: 92 }),
+  udef('Collaboration', 'Collaboration', 'class', '«collaboration»', 'oval', { w: 220, h: 100 }),
 
   // Component & Composite Structure (5)
   udef('Component', 'Component', 'component', '«component»', 'classifier', {
-    w: 230,
-    h: 110,
+    w: 240,
+    h: 120,
     attrs: true,
     attrsLabel: 'Properties / Ports',
     ops: true,
@@ -342,98 +342,98 @@ export const UML_ELEMENT_DEFS: readonly UmlElementDef[] = [
   }),
   udef('Port', 'Port', 'component', '«port»', 'port', { w: 150, h: 72 }),
   udef('Part', 'Part (Property)', 'component', '«part»', 'classifier', {
-    w: 210,
-    h: 92,
+    w: 220,
+    h: 100,
     attrs: true,
     attrsLabel: 'Properties',
   }),
   udef('Subsystem', 'Subsystem', 'component', '«subsystem»', 'classifier', {
-    w: 230,
-    h: 108,
+    w: 240,
+    h: 100,
     attrs: true,
     attrsLabel: 'Properties',
     ops: true,
     opsLabel: 'Operationen',
   }),
   udef('InformationItem', 'Information Item', 'component', '«information»', 'classifier', {
-    w: 215,
-    h: 92,
+    w: 220,
+    h: 100,
   }),
 
   // Deployment (5)
-  udef('Node', 'Node', 'deployment', '«node»', 'cube', { w: 230, h: 108 }),
-  udef('Device', 'Device', 'deployment', '«device»', 'cube', { w: 230, h: 108 }),
+  udef('Node', 'Node', 'deployment', '«node»', 'cube', { w: 240, h: 100 }),
+  udef('Device', 'Device', 'deployment', '«device»', 'cube', { w: 240, h: 100 }),
   udef('ExecutionEnvironment', 'Execution Environment', 'deployment', '«executionEnvironment»', 'cube', {
     w: 240,
-    h: 108,
+    h: 100,
   }),
   udef('Artifact', 'Artifact', 'deployment', '«artifact»', 'artifact', {
     w: 220,
-    h: 98,
+    h: 100,
     attrs: true,
     attrsLabel: 'Properties',
   }),
   udef('DeploymentSpecification', 'Deployment Spec', 'deployment', '«deployment spec»', 'classifier', {
-    w: 235,
-    h: 108,
+    w: 240,
+    h: 100,
     attrs: true,
     attrsLabel: 'Konfigurationsparameter',
   }),
 
   // Package & Profile (5)
-  udef('Package', 'Package', 'package', '', 'package', { w: 225, h: 106 }),
-  udef('Model', 'Model', 'package', '«model»', 'package', { w: 225, h: 106 }),
-  udef('Profile', 'Profile', 'package', '«profile»', 'package', { w: 225, h: 106 }),
+  udef('Package', 'Package', 'package', '', 'package', { w: 220, h: 100 }),
+  udef('Model', 'Model', 'package', '«model»', 'package', { w: 220, h: 100 }),
+  udef('Profile', 'Profile', 'package', '«profile»', 'package', { w: 220, h: 100 }),
   udef('Stereotype', 'Stereotype', 'package', '«stereotype»', 'classifier', {
     w: 220,
-    h: 106,
+    h: 100,
     attrs: true,
     attrsLabel: 'Tag-Definitionen',
   }),
-  udef('Metaclass', 'Metaclass', 'package', '«metaclass»', 'classifier', { w: 215, h: 92 }),
+  udef('Metaclass', 'Metaclass', 'package', '«metaclass»', 'classifier', { w: 220, h: 100 }),
 
   // Use Case (3)
   udef('Actor', 'Actor', 'usecase', '«actor»', 'actor', { w: 150, h: 118 }),
   udef('UseCase', 'Use Case', 'usecase', '', 'oval', {
     w: 220,
-    h: 96,
+    h: 100,
     attrs: true,
     attrsLabel: 'Extension Points',
   }),
   udef('SystemBoundary', 'System Boundary', 'usecase', '«system»', 'frame', {
-    w: 250,
-    h: 112,
+    w: 260,
+    h: 120,
     frameKeyword: 'subject',
   }),
 
   // Activity (9)
   udef('Activity', 'Activity', 'activity', '«activity»', 'frame', {
     w: 240,
-    h: 108,
+    h: 100,
     frameKeyword: 'act',
   }),
-  udef('Action', 'Action', 'activity', '', 'action', { w: 210, h: 86 }),
+  udef('Action', 'Action', 'activity', '', 'action', { w: 220, h: 80 }),
   udef('InitialNode', 'Initial Node', 'activity', '', 'initial', { w: 110, h: 74 }),
   udef('ActivityFinalNode', 'Activity Final', 'activity', '', 'final', { w: 116, h: 74 }),
   udef('FlowFinalNode', 'Flow Final', 'activity', '', 'flow-final', { w: 116, h: 74 }),
   udef('DecisionMergeNode', 'Decision / Merge', 'activity', '', 'diamond', { w: 148, h: 92 }),
   udef('ForkJoinNode', 'Fork / Join', 'activity', '', 'fork-join', { w: 170, h: 64 }),
-  udef('ObjectNode', 'Object Node', 'activity', '«objectNode»', 'classifier', { w: 210, h: 88 }),
+  udef('ObjectNode', 'Object Node', 'activity', '«objectNode»', 'classifier', { w: 220, h: 80 }),
   udef('ActivityPartition', 'Activity Partition', 'activity', '«swimlane»', 'frame', {
     w: 240,
-    h: 110,
+    h: 120,
     frameKeyword: 'partition',
   }),
 
   // State Machine (6)
   udef('StateMachine', 'State Machine', 'statemachine', '«stateMachine»', 'frame', {
     w: 240,
-    h: 108,
+    h: 100,
     frameKeyword: 'stm',
   }),
   udef('State', 'State', 'statemachine', '', 'state', {
-    w: 225,
-    h: 106,
+    w: 220,
+    h: 100,
     ops: true,
     opsLabel: 'Interne Aktivitäten (entry / do / exit)',
   }),
@@ -477,8 +477,8 @@ export const UML_ELEMENT_DEFS: readonly UmlElementDef[] = [
   }),
 
   // Common / Annotation (2)
-  udef('Note', 'Note (Comment)', 'common', '«note»', 'note', { w: 220, h: 92 }),
-  udef('Constraint', 'Constraint', 'common', '{constraint}', 'note', { w: 220, h: 92 }),
+  udef('Note', 'Note (Comment)', 'common', '«note»', 'note', { w: 220, h: 100 }),
+  udef('Constraint', 'Constraint', 'common', '{constraint}', 'note', { w: 220, h: 100 }),
 ]
 
 export const UML_DEF_BY_TYPE: Partial<Record<ElementType, UmlElementDef>> = Object.fromEntries(

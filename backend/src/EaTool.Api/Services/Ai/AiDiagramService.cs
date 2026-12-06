@@ -1910,23 +1910,7 @@ public sealed class AiDiagramService
     }
 
     private static bool IsAllowedAiParentChild(string parentElementType, string childElementType, out string? error)
-    {
-        if (parentElementType == ElementTypes.UmlLifeline &&
-            childElementType == ElementTypes.UmlExecutionSpecification)
-        {
-            error = null;
-            return true;
-        }
-
-        if (!BpmnRelationshipMatrix.IsBpmnElement(parentElementType) ||
-            !BpmnRelationshipMatrix.IsBpmnElement(childElementType))
-        {
-            error = "Verschachtelte Container (parentRefId) werden nur innerhalb von BPMN-Containern sowie für UML-Aktivierungsbalken auf Lifelines unterstützt.";
-            return false;
-        }
-
-        return BpmnRelationshipMatrix.IsValidParentChild(parentElementType, childElementType, out error);
-    }
+        => DiagramContainment.Resolve(parentElementType, childElementType, out error) == ContainmentMode.Structural;
 
     private static string? FindEnclosingBpmnPool(string refId, Dictionary<string, AiStagedElementDto> elements)
     {

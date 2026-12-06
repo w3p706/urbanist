@@ -176,7 +176,8 @@ public static class DtoMapper
             element.OwnerUserId,
             element.OwnerUserId.HasValue ? element.OwnerUser?.DisplayName : null,
             element.CatalogEntryId is Guid id ? new CatalogReferenceDto(id, element.CatalogPublisher!, element.CatalogVersion!.Value, element.CatalogDeprecated,
-                element.CatalogOwner, element.CatalogStandardStatus, element.CatalogStrategicRecommendation) : null);
+                element.CatalogOwner, element.CatalogStandardStatus, element.CatalogStrategicRecommendation) : null,
+            element.TechnologyAnnualCost);
 
     public static ModelRelationshipDto ToDto(this ModelRelationship rel) =>
         new(

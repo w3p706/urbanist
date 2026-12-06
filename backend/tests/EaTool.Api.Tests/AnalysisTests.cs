@@ -326,6 +326,44 @@ public sealed class AnalysisTests : IDisposable
     }
 
     [Fact]
+    public async Task ImpactAnalysis_BothDirections_ReturnsUnionWithClosestHop()
+    {
+        using var alice = await CreateAuthedClientAsync("alice@example.com", "Demo1234!");
+        var (projectId, _, pkgId) = await CreateArchiProjectAsync(alice, "Both Directions");
+
+        // Chain: T-01 -> T-03 -> A-01 -> B-04, analysis starts in the middle at T-03
+        var t01 = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "Hosting Cluster", "T-01");
+        var t03 = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "DB Engine", "T-03");
+        var a01 = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateApplicationComponent, "Order App", "A-01");
+        var b04 = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateBusinessProcess, "Order Processing", "B-04");
+
+        await CreateRelationshipAsync(alice, projectId, RelationshipTypes.Composition, t01.Id, t03.Id);
+        await CreateRelationshipAsync(alice, projectId, RelationshipTypes.Serving, t03.Id, a01.Id);
+        await CreateRelationshipAsync(alice, projectId, RelationshipTypes.Serving, a01.Id, b04.Id);
+
+        var both = await alice.GetFromJsonAsync<ImpactAnalysisResponseDto>(
+            $"/api/projects/{projectId}/analysis/impact?elementId={t03.Id}&direction=both",
+            JsonOptions);
+
+        Assert.NotNull(both);
+        Assert.Equal(ImpactAnalysisDirections.Both, both!.Direction);
+        Assert.Equal(ImpactAnalysisDirections.Both, both.Parameters.Direction);
+        Assert.Equal(3, both.Summary.TotalAffectedElements);
+        Assert.Equal(1, both.ImpactedElements.Single(e => e.ElementId == t01.Id).MinHop); // upstream
+        Assert.Equal(1, both.ImpactedElements.Single(e => e.ElementId == a01.Id).MinHop); // downstream
+        Assert.Equal(2, both.ImpactedElements.Single(e => e.ElementId == b04.Id).MinHop); // downstream
+        Assert.DoesNotContain(both.ImpactedElements, e => e.ElementId == t03.Id);
+        Assert.Equal(3, both.ImpactedRelationshipIds.Count);
+
+        // Unknown values still fall back to downstream
+        var fallback = await alice.GetFromJsonAsync<ImpactAnalysisResponseDto>(
+            $"/api/projects/{projectId}/analysis/impact?elementId={t03.Id}&direction=sideways",
+            JsonOptions);
+        Assert.Equal(ImpactAnalysisDirections.Downstream, fallback!.Direction);
+        Assert.DoesNotContain(fallback.ImpactedElements, e => e.ElementId == t01.Id);
+    }
+
+    [Fact]
     public async Task PortfolioStewardship_MultiHopCapabilities_And_DerivedHostingNode_WithoutFlowLeakage()
     {
         using var alice = await CreateAuthedClientAsync("alice@example.com", "Demo1234!");

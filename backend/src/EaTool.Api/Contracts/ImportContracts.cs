@@ -79,6 +79,7 @@ public sealed class ImportElement
     public string? BpmnDataState { get; set; }
     public string? VendorSupportEndDate { get; set; }
     public string? TechnologyStandardStatus { get; set; }
+    public decimal? TechnologyAnnualCost { get; set; }
     public string? LastReviewedAt { get; set; }
 }
 

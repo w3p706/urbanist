@@ -93,6 +93,7 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `bpmnDataState` | `string` (max. 100) oder `null` | Nein | BPMN Data-State (z. B. `"geprueft"`) |
 | `vendorSupportEndDate` | `YYYY-MM-DD` oder `null` | Nein | Hersteller-Supportende (nur fuer `ArchiMate_SystemSoftware`, `ArchiMate_Node` und `ArchiMate_TechnologyService`) |
 | `technologyStandardStatus` | `string \| null` | Nein | Technologie-Standardstatus (`"Approved"`, `"Trial"`, `"Restricted"`, `"Retired"`, nur fuer `SystemSoftware`, `Node`, `TechnologyService`) |
+| `technologyAnnualCost` | `number (>= 0) \| null` | Nein | Jaehrliche Betriebskosten des Technologieelements in der Workspace-Waehrung (`applicationPortfolio.config.currencyCode`, nur fuer `ArchiMate_SystemSoftware`, `ArchiMate_Node` und `ArchiMate_TechnologyService`). Wird beim Anzeigen gleichmaessig auf die nutzenden, nicht ausgemusterten Applikationen umgelegt (nicht im Export gespeichert, immer neu berechnet) |
 | `lastReviewedAt` | `YYYY-MM-DD` oder `null` | Nein | Datum der letzten bestaetigten Modellpruefung (unabhaengig von normalen Aenderungen und TIME-Bewertungen) |
 
 ### 4.4 `relationships[]`
@@ -246,7 +247,7 @@ Seit Einführung der Applikationsportfolio-Bewertung und Datenpflege unterstütz
   - `owner` (Freitext, max. 200 Zeichen): Beim Import wird der Wert einem aktiven Mitglied des Ziel-Workspaces zugeordnet, sofern er eindeutig dessen E-Mail-Adresse oder Anzeigename entspricht (setzt dann den persönlichen Owner `OwnerUserId` des Elements). Nicht zuordenbare Werte bleiben als Hinweis erhalten. Der Export schreibt den Anzeigenamen des persönlichen Owners.
   - Zielbildstatus (`plateauStatuses[]`): Einträge mit `plateauElementId` (`ArchiMate_Plateau` in `elements[]`) und `targetStatus` (`"InTarget"`, `"Transition"`, `"OutOfTarget"`).
   - Architektur-Ausnahmen (`exceptions[]`): Mehrere Datensätze pro Applikation mit optionaler `id` (UUID), `title` (1–200 Zeichen), `rationale` (1–2000 Zeichen), optionalem `expiresAt` (`YYYY-MM-DD`), optionalem `linkedElementId` (`ArchiMate_Constraint` oder `ArchiMate_Assessment` in `elements[]`) und optionalem `closedAt` (`YYYY-MM-DD`).
-- Technologie- und Modellreview-Daten liegen direkt an `elements[]` (`vendorSupportEndDate`, `technologyStandardStatus`, `lastReviewedAt`).
+- Technologie- und Modellreview-Daten liegen direkt an `elements[]` (`vendorSupportEndDate`, `technologyStandardStatus`, `technologyAnnualCost`, `lastReviewedAt`). Die Umlage der Technologiekosten auf Applikationen ist abgeleitet und gehört nicht zum Importformat; `technologyAnnualCost` an einem anderen Elementtyp wird mit einem Importfehler abgelehnt.
 - Bestehende `v1.0`-Dateien ohne diese optionalen Felder bleiben vollständig kompatibel. Beim Mehrfachimport in derselben Instanz werden `criterionId`, `elementId`, `activePlateauElementId`, `plateauElementId`, `exception.id` und `linkedElementId` konsistent neu gemappt.
 
 ---

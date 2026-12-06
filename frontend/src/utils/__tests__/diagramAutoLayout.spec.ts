@@ -1,5 +1,68 @@
 import { describe, expect, it } from 'vitest'
-import { computeRowAlignedLayout } from '@/utils/diagramAutoLayout'
+import type { AiStagedElementDto, ElementType } from '@/types/models'
+import {
+  computeRowAlignedLayout,
+  estimateElementSize,
+  projectSemanticGridLayout,
+} from '@/utils/diagramAutoLayout'
+
+function staged(elementType: ElementType, title = 'X', extra: Partial<AiStagedElementDto> = {}): AiStagedElementDto {
+  return {
+    refId: 'r',
+    isExisting: false,
+    alreadyOnTargetView: false,
+    suggestedPackageName: 'P',
+    elementType,
+    title,
+    alias: '',
+    description: '',
+    ...extra,
+  }
+}
+
+describe('estimateElementSize', () => {
+  it('sizes free block shapes in 20px steps (rounded up so content fits)', () => {
+    expect(estimateElementSize(staged('ArchiMate_ApplicationComponent'))).toEqual({ width: 280, height: 140 })
+    expect(
+      estimateElementSize(staged('ArchiMate_ApplicationComponent', 'Ein sehr langer Titel für eine Applikationskomponente')),
+    ).toEqual({ width: 280, height: 160 })
+    const cls = estimateElementSize(staged('UML_Class', 'Order', { attributes: ['id', 'total', 'status'] }))
+    expect(cls.width % 20).toBe(0)
+    expect(cls.height % 20).toBe(0)
+  })
+
+  it('keeps fixed symbols at their notation size', () => {
+    expect(estimateElementSize(staged('BPMN_StartEvent'))).toEqual({ width: 40, height: 40 })
+    expect(estimateElementSize(staged('BPMN_Task'))).toEqual({ width: 160, height: 80 })
+  })
+})
+
+describe('projectSemanticGridLayout', () => {
+  it('centres nodes of different real sizes on the same column centre line', () => {
+    const solved = projectSemanticGridLayout(
+      {
+        strategy: 'grid',
+        rationale: '',
+        placements: [
+          { nodeId: 'top', row: 0, col: 0, colSpan: 1 },
+          { nodeId: 'bottom', row: 1, col: 0, colSpan: 1 },
+        ],
+        edgeHandles: [],
+      },
+      [
+        { nodeId: 'top', width: 220, height: 100 },
+        { nodeId: 'bottom', width: 260, height: 140 },
+      ],
+      [{ edgeId: 'e', sourceNodeId: 'top', targetNodeId: 'bottom' }],
+      'ArchiMateApplication',
+    )
+    const byId = new Map(solved.nodes.map((n) => [n.nodeId, n]))
+    const top = byId.get('top')!
+    const bottom = byId.get('bottom')!
+    expect(top.x + top.width / 2).toBe(bottom.x + bottom.width / 2)
+    expect((top.x + top.width / 2) % 10).toBe(0)
+  })
+})
 
 describe('computeRowAlignedLayout', () => {
   it('returns empty output for an empty node list', () => {
@@ -40,16 +103,22 @@ describe('computeRowAlignedLayout', () => {
     expect(res.rowCount).toBe(3)
 
     const byId = new Map(res.nodes.map((n) => [n.nodeId, n]))
-    // Widest row has 3 nodes: step = 220 + 90 = 310
-    // Row 0 offset = (3 - 1) * 310 / 2 = 310 -> x = 40 + 310 = 350, y = 40
-    expect(byId.get('r0-a')).toEqual({ nodeId: 'r0-a', x: 350, y: 40, width: 220, height: 98 })
-    // Row 1: x = 40, 350, 660; y = 40 + 98 + 130 = 268
-    expect(byId.get('r1-a')).toEqual({ nodeId: 'r1-a', x: 40, y: 268, width: 220, height: 98 })
-    expect(byId.get('r1-b')).toEqual({ nodeId: 'r1-b', x: 350, y: 268, width: 220, height: 98 })
-    expect(byId.get('r1-c')).toEqual({ nodeId: 'r1-c', x: 660, y: 268, width: 220, height: 98 })
-    // Row 2 offset = (3 - 2) * 310 / 2 = 155 -> x = 195, 505; y = 40 + 2 * 228 = 496
-    expect(byId.get('r2-a')).toEqual({ nodeId: 'r2-a', x: 195, y: 496, width: 220, height: 98 })
-    expect(byId.get('r2-b')).toEqual({ nodeId: 'r2-b', x: 505, y: 496, width: 220, height: 98 })
+    // Widest row has 3 nodes: step = 220 + 90 = 310. Node centres are snapped to the 10px grid,
+    // so the odd 98px height puts the top edge 1px off the grid while the centre stays on it.
+    // Row 0 offset = (3 - 1) * 310 / 2 = 310 -> x = 40 + 310 = 350; centre y = snap(40 + 49) = 90
+    expect(byId.get('r0-a')).toEqual({ nodeId: 'r0-a', x: 350, y: 41, width: 220, height: 98 })
+    // Row 1: x = 40, 350, 660; row top = 40 + 98 + 130 = 268 -> centre y = snap(317) = 320
+    expect(byId.get('r1-a')).toEqual({ nodeId: 'r1-a', x: 40, y: 271, width: 220, height: 98 })
+    expect(byId.get('r1-b')).toEqual({ nodeId: 'r1-b', x: 350, y: 271, width: 220, height: 98 })
+    expect(byId.get('r1-c')).toEqual({ nodeId: 'r1-c', x: 660, y: 271, width: 220, height: 98 })
+    // Row 2 offset = 155 -> centres snap(305) = 310 and snap(615) = 620; row top 496 -> centre 550
+    expect(byId.get('r2-a')).toEqual({ nodeId: 'r2-a', x: 200, y: 501, width: 220, height: 98 })
+    expect(byId.get('r2-b')).toEqual({ nodeId: 'r2-b', x: 510, y: 501, width: 220, height: 98 })
+
+    for (const n of res.nodes) {
+      expect((n.x + n.width / 2) % 10).toBe(0)
+      expect((n.y + n.height / 2) % 10).toBe(0)
+    }
 
     expect(res.edges).toEqual([
       { edgeId: 'e-down', sourceHandle: 'bottom', targetHandle: 'top' },
@@ -80,8 +149,24 @@ describe('computeRowAlignedLayout', () => {
     expect(wide).toEqual({ nodeId: 'wide', x: 40, y: 40, width: 320, height: 160 })
     // Short node vertically centered in 160px row: 40 + (160 - 80) / 2 = 80
     expect(short).toEqual({ nodeId: 'short', x: 450, y: 80, width: 180, height: 80 })
-    // Row 1 centered against 590px widest row: 40 + (590 - 260) / 2 = 205; y = 40 + 160 + 130 = 330
-    expect(below).toEqual({ nodeId: 'below', x: 205, y: 330, width: 260, height: 110 })
+    // Row 1 centered against 590px widest row: 40 + (590 - 260) / 2 = 205 -> centre snap(335) = 340
+    // Row top = 40 + 160 + 130 = 330 -> centre y = snap(385) = 390
+    expect(below).toEqual({ nodeId: 'below', x: 210, y: 335, width: 260, height: 110 })
     expect(res.edges).toEqual([{ edgeId: 'e1', sourceHandle: 'bottom', targetHandle: 'top' }])
+  })
+
+  it('keeps corners on the grid for nodes with 20px-step sizes', () => {
+    const res = computeRowAlignedLayout(
+      [
+        { nodeId: 'a', x: 13, y: 17, width: 220, height: 100 },
+        { nodeId: 'b', x: 300, y: 22, width: 240, height: 140 },
+        { nodeId: 'c', x: 40, y: 260, width: 180, height: 80 },
+      ],
+      [],
+    )
+    for (const n of res.nodes) {
+      expect(n.x % 10).toBe(0)
+      expect(n.y % 10).toBe(0)
+    }
   })
 })

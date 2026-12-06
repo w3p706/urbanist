@@ -295,6 +295,7 @@ public sealed class EaToolDbContext : DbContext
             entity.ToTable(t => t.HasCheckConstraint("CK_ModelElements_CatalogBinding",
                 """("CatalogTenantId" IS NULL) = ("CatalogEntryId" IS NULL)"""));
             entity.HasKey(x => x.Id);
+            entity.Property(x => x.TechnologyAnnualCost).HasPrecision(18, 2);
             entity.Property(x => x.ElementType).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Title).HasMaxLength(300).IsRequired();
             entity.Property(x => x.Alias).HasMaxLength(150).IsRequired();

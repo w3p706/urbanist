@@ -144,14 +144,29 @@ public sealed partial class ModelAnalysisService
         var normalizedDirection = ImpactAnalysisDirections.Normalize(direction);
         var clampedDepth = Math.Clamp(maxDepth <= 0 ? DefaultMaxDepth : maxDepth, 1, MaxAllowedDepth);
 
-        var traversal = TraverseImpactGraph(
-            ctx,
-            root.Id,
-            normalizedDirection,
-            clampedDepth,
-            includeInfluence,
-            includeAssociations,
-            onlyActiveLifecycle);
+        TraversalResult traversal;
+        // Direction each reached element was found in (relevant for "both", where chains differ per element).
+        var reachedDirections = new Dictionary<Guid, string>();
+        if (normalizedDirection == ImpactAnalysisDirections.Both)
+        {
+            var downstream = TraverseImpactGraph(ctx, root.Id, ImpactAnalysisDirections.Downstream, clampedDepth,
+                includeInfluence, includeAssociations, onlyActiveLifecycle);
+            var upstream = TraverseImpactGraph(ctx, root.Id, ImpactAnalysisDirections.Upstream, clampedDepth,
+                includeInfluence, includeAssociations, onlyActiveLifecycle);
+            traversal = MergeTraversals(downstream, upstream, reachedDirections);
+        }
+        else
+        {
+            traversal = TraverseImpactGraph(
+                ctx,
+                root.Id,
+                normalizedDirection,
+                clampedDepth,
+                includeInfluence,
+                includeAssociations,
+                onlyActiveLifecycle);
+            foreach (var id in traversal.Reached.Keys) reachedDirections[id] = normalizedDirection;
+        }
 
         var activePlateauTitle = ctx.PortfolioConfig?.ActivePlateauElementId is Guid plateauId &&
                                  ctx.ElementsById.TryGetValue(plateauId, out var plateauEl)
@@ -339,7 +354,7 @@ public sealed partial class ModelAnalysisService
 
         var highlightedChain = highlightedTargetId.HasValue &&
                                traversal.Reached.TryGetValue(highlightedTargetId.Value, out var targetState)
-            ? BuildChainHops(ctx, targetState, normalizedDirection)
+            ? BuildChainHops(ctx, targetState, reachedDirections.GetValueOrDefault(targetState.ElementId, normalizedDirection))
             : Array.Empty<ImpactChainHopDto>();
 
         var summary = new ImpactAnalysisSummaryDto(
@@ -378,7 +393,7 @@ public sealed partial class ModelAnalysisService
             HighlightedTargetElementId: highlightedTargetId,
             HighlightedChain: highlightedChain,
             LinkedWorkspacePaths: linkedWorkspaceReader is Guid reader
-                ? await FindLinkedPathsAsync(ctx, root, reader, normalizedDirection, clampedDepth,
+                ? await FindLinkedPathsForDirectionAsync(ctx, root, reader, normalizedDirection, clampedDepth,
                     includeInfluence, includeAssociations, onlyActiveLifecycle, ct)
                 : null);
 
@@ -1283,6 +1298,29 @@ public sealed partial class ModelAnalysisService
     private sealed record TraversalResult(
         Dictionary<Guid, ReachedNodeState> Reached,
         HashSet<Guid> AllTraversedRelationshipIds);
+
+    /// <summary>
+    /// Union of a downstream and an upstream traversal. An element reached in both keeps the smaller hop count;
+    /// on a tie the downstream state wins.
+    /// </summary>
+    private static TraversalResult MergeTraversals(
+        TraversalResult downstream,
+        TraversalResult upstream,
+        Dictionary<Guid, string> reachedDirections)
+    {
+        var reached = new Dictionary<Guid, ReachedNodeState>(downstream.Reached);
+        foreach (var id in downstream.Reached.Keys) reachedDirections[id] = ImpactAnalysisDirections.Downstream;
+        foreach (var (id, state) in upstream.Reached)
+        {
+            if (reached.TryGetValue(id, out var existing) && existing.MinHop <= state.MinHop) continue;
+            reached[id] = state;
+            reachedDirections[id] = ImpactAnalysisDirections.Upstream;
+        }
+
+        var relationships = new HashSet<Guid>(downstream.AllTraversedRelationshipIds);
+        relationships.UnionWith(upstream.AllTraversedRelationshipIds);
+        return new TraversalResult(reached, relationships);
+    }
 
     private static TraversalResult TraverseImpactGraph(
         ProjectGraphContext ctx,

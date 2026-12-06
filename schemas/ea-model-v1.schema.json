@@ -675,6 +675,18 @@
           "$ref": "#/$defs/technologyStandardStatus",
           "default": null
         },
+        "technologyAnnualCost": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "lastReviewedAt": {
           "$ref": "#/$defs/nullableIsoDate",
           "default": null

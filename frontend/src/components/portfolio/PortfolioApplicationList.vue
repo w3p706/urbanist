@@ -329,6 +329,12 @@ onBeforeUnmount(() => {
       <template #cell-cost="{ row }">
         {{ config ? formatPortfolioCurrency(row.annualOperatingCost, config.currencyCode) : '–' }}
       </template>
+      <template #cell-techCost="{ row }">
+        {{ config ? formatPortfolioCurrency(row.allocatedTechnologyCost, config.currencyCode) : '–' }}
+      </template>
+      <template #cell-totalCost="{ row }">
+        <strong>{{ config ? formatPortfolioCurrency(row.totalAnnualCost, config.currencyCode) : '–' }}</strong>
+      </template>
       <template #cell-target="{ row }">
         <span class="pill" :class="targetLabel(row).tone">{{ targetLabel(row).text }}</span>
       </template>

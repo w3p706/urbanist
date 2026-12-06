@@ -2,6 +2,7 @@ using EaTool.Api.Domain;
 using EaTool.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace EaTool.Api.Data;
 
@@ -18,7 +19,8 @@ public static class DbSeeder
         IConfiguration configuration,
         bool seedDemoUsers,
         bool allowInsecureAdminPassword = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ILogger? logger = null)
     {
         var adminEmail = configuration["Admin:Email"];
         var adminDisplayName = configuration["Admin:DisplayName"] ?? "System Admin";
@@ -40,7 +42,8 @@ public static class DbSeeder
                 displayName: adminDisplayName,
                 password: adminPassword,
                 isSuperAdmin: true,
-                ct: ct);
+                ct: ct,
+                logger: logger);
 
             if (!admin.IsSuperAdmin)
             {
@@ -75,7 +78,8 @@ public static class DbSeeder
             displayName: "Alice Weber",
             password: "Demo1234!",
             isSuperAdmin: false,
-            ct: ct);
+            ct: ct,
+            logger: logger);
 
         var bob = await EnsureUserAsync(
             db,
@@ -85,7 +89,8 @@ public static class DbSeeder
             displayName: "Bob Klein",
             password: "Demo1234!",
             isSuperAdmin: false,
-            ct: ct);
+            ct: ct,
+            logger: logger);
 
         await EnsureMembershipAsync(db, demoTeam.Id, alice.Id, TeamRoles.Editor, ct);
         await EnsureMembershipAsync(db, demoTeam.Id, bob.Id, TeamRoles.Editor, ct);
@@ -125,12 +130,22 @@ public static class DbSeeder
         string displayName,
         string password,
         bool isSuperAdmin,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         var normalizedEmail = email.Trim().ToLowerInvariant();
-        var existing = await db.Users.SingleOrDefaultAsync(u => u.Email == normalizedEmail, ct);
+        // Also match by the fixed seed id: a restored database (e.g. a production dump) may hold this user under a
+        // different e-mail. Inserting it again would violate PK_Users and keep the backend from starting.
+        var existing = await db.Users.SingleOrDefaultAsync(u => u.Email == normalizedEmail || u.Id == id, ct);
         if (existing is not null)
         {
+            if (!string.Equals(existing.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                logger?.LogWarning(
+                    "Seed user {SeedEmail} already exists as {ExistingEmail} (same id). Keeping the existing account; " +
+                    "set Admin:Email / ADMIN_EMAIL to {ExistingEmail} to silence this warning.",
+                    normalizedEmail, existing.Email, existing.Email);
+            }
             return existing;
         }
 

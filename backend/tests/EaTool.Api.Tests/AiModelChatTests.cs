@@ -324,6 +324,52 @@ public sealed class AiModelChatTests
     }
 
     [Fact]
+    public async Task AlignViewRows_WithoutViewId_AlignsTheOpenView()
+    {
+        var fakeClient = new ScriptedToolChatClient(
+            (_, _) => new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("call-align", "align_view_rows", new Dictionary<string, object?>())
+            ])),
+            (_, _) => new ChatResponse(new ChatMessage(ChatRole.Assistant, "Ich habe die View in Zeilen ausgerichtet.")));
+
+        using var factory = new TestWebApplicationFactory(fakeClient);
+        var (alice, _) = await LoginAsync(factory, "alice@example.com", "Demo1234!");
+        var projectId = await CreateProjectAndImportSampleAsync(alice, "gasportfolio-example.v1.json");
+
+        var wsBefore = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{projectId}/workspace", JsonOptions))!;
+        var view = wsBefore.Views.Where(v => v.Nodes.Count(n => n.ParentNodeId is null) >= 2).OrderByDescending(v => v.Nodes.Count).First();
+
+        var thread = (await (await alice.PostAsJsonAsync($"/api/projects/{projectId}/ai/chat/threads",
+            new CreateAiChatThreadRequest(AllowMutations: true))).Content.ReadFromJsonAsync<AiChatThreadDetailDto>(JsonOptions))!;
+
+        var sendResp = await alice.PostAsJsonAsync(
+            $"/api/projects/{projectId}/ai/chat/threads/{thread.Id}/messages",
+            new SendAiChatMessageRequest("Räum diese View auf", AllowMutations: true, Context: new AiChatUiContextDto(ActiveViewId: view.Id)));
+        Assert.Equal(HttpStatusCode.Accepted, sendResp.StatusCode);
+        var job = (await sendResp.Content.ReadFromJsonAsync<AiChatJobStatusResponse>(JsonOptions))!;
+        var done = await WaitForJobCompletionAsync(alice, projectId, job.JobId);
+
+        Assert.Equal("completed", done.Status);
+        var call = Assert.Single(done.AssistantMessage!.ToolCalls);
+        Assert.Equal("align_view_rows", call.ToolName);
+        Assert.True(call.Success, call.Summary);
+        Assert.Equal(view.Id, call.TargetId);
+
+        var wsAfter = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{projectId}/workspace", JsonOptions))!;
+        var aligned = wsAfter.Views.Single(v => v.Id == view.Id);
+        var topIds = aligned.Nodes.Where(n => n.ParentNodeId is null).Select(n => n.Id).ToHashSet();
+        Assert.All(aligned.Nodes.Where(n => topIds.Contains(n.Id)), n =>
+        {
+            Assert.Equal(0, (n.X + n.Width / 2) % 10);
+            Assert.Equal(0, (n.Y + n.Height / 2) % 10);
+        });
+        Assert.All(
+            aligned.Edges.Where(e => topIds.Contains(e.SourceNodeId) && topIds.Contains(e.TargetNodeId) && e.SourceNodeId != e.TargetNodeId),
+            e => Assert.True(e.Waypoints is null || e.Waypoints.Count == 0));
+    }
+
+    [Fact]
     public async Task UpdateElementFields_OwnerOnlyChange_IsAcceptedAndPersisted()
     {
         var gpmId = "30000000-0000-4000-8000-000000000001";
@@ -536,7 +582,7 @@ public sealed class AiModelChatTests
         var done = await WaitForJobCompletionAsync(alice, projectId, job.JobId);
         Assert.Equal("completed", done.Status);
 
-        Assert.Equal(33, capturedTools.Count);
+        Assert.Equal(34, capturedTools.Count);
 
         static void AssertSchemaNodeIsProviderSafe(string toolName, JsonElement node)
         {

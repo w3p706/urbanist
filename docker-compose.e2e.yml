@@ -4,6 +4,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       SeedDemoUsers: "true"
       Email__Transport: File
+      RateLimiting__LoginPerAccountPermitLimit: "500"
+      RateLimiting__LoginPerIpPermitLimit: "1000"
+      RateLimiting__PasswordResetPerAccountPermitLimit: "50"
+      RateLimiting__PasswordResetPerIpPermitLimit: "200"
   frontend:
     ports:
       - "127.0.0.1::80"

@@ -13,6 +13,7 @@ import {
   type ElementType,
   type ViewType,
 } from '@/types/models'
+import { FREE_SHAPE_SIZE_STEP, usesFreeShapeSizeStep } from '@/utils/nodeSizing'
 
 const elk = new ELK()
 
@@ -54,6 +55,11 @@ function snap(val: number): number {
   return Math.round(val / 10) * 10
 }
 
+/** Rounds a size up to the next multiple of `step` so estimated content still fits. */
+function ceilTo(val: number, step: number): number {
+  return Math.ceil(val / step) * step
+}
+
 /**
  * Computes realistic width/height BEFORE graph layout so UML compartments and BPMN symbols never overlap.
  */
@@ -92,6 +98,10 @@ export function estimateElementSize(el: AiStagedElementDto): { width: number; he
     width = 280
   }
 
+  // Free block shapes use 20px size steps so their centre (and handles) land on the 10px grid.
+  if (usesFreeShapeSizeStep(el.elementType)) {
+    return { width: ceilTo(width, FREE_SHAPE_SIZE_STEP), height: ceilTo(height, FREE_SHAPE_SIZE_STEP) }
+  }
   return { width: snap(width), height: snap(height) }
 }
 
@@ -890,11 +900,19 @@ export function projectSemanticGridLayout(
   const marginX = 80
   const marginY = 70
 
+  // `sizeByNode` is the layout footprint (inflated to gallery-sized cards so tracks get enough room);
+  // `realSizeByNode` is what is actually rendered and is used to centre nodes in their cells, so
+  // nodes of different sizes in one column/row share the same centre line (straight edges).
   const sizeByNode = new Map<string, { width: number; height: number }>()
+  const realSizeByNode = new Map<string, { width: number; height: number }>()
   for (const n of nodes) {
     const minW = n.isBpmn ? n.width : Math.max(n.width, 280)
     const minH = n.isBpmn ? n.height : Math.max(n.height, 120)
     sizeByNode.set(n.nodeId, { width: snap(minW), height: snap(minH) })
+    realSizeByNode.set(n.nodeId, {
+      width: Number.isFinite(n.width) && n.width > 0 ? Math.round(n.width) : snap(minW),
+      height: Number.isFinite(n.height) && n.height > 0 ? Math.round(n.height) : snap(minH),
+    })
   }
 
   // Normalize placements & ensure every node is present without cell collisions
@@ -987,7 +1005,7 @@ export function projectSemanticGridLayout(
 
   for (const n of nodes) {
     const p = placementByNode.get(n.nodeId)!
-    const size = sizeByNode.get(n.nodeId)!
+    const size = realSizeByNode.get(n.nodeId)!
     const spanStart = colX[p.col]
     const spanEndCol = Math.min(maxCol, p.col + p.colSpan - 1)
     const spanWidth = colX[spanEndCol] + colWidths[spanEndCol] - spanStart
@@ -1085,6 +1103,8 @@ export interface SolvedRowAlignedLayout {
 /**
  * Re-spaces existing diagram rows deterministically: groups nodes by Y proximity, sorts left-to-right,
  * normalizes horizontal/vertical gaps, centers narrower rows, and sets orthogonal edge handles by row/X.
+ * Node centres are snapped to the 10px grid. Mirrored in the backend by `RowAlignedLayout.cs` (MCP tool
+ * `align_view_rows`); keep both in sync.
  */
 export function computeRowAlignedLayout(
   nodes: RowAlignNodeInput[],
@@ -1103,7 +1123,7 @@ export function computeRowAlignedLayout(
 
   const sizeOf = (n: RowAlignNodeInput): { w: number; h: number } => ({
     w: Number.isFinite(n.width) && n.width > 0 ? Math.round(n.width) : 220,
-    h: Number.isFinite(n.height) && n.height > 0 ? Math.round(n.height) : 98,
+    h: Number.isFinite(n.height) && n.height > 0 ? Math.round(n.height) : 100,
   })
 
   const sorted = [...nodes].sort(
@@ -1138,10 +1158,13 @@ export function computeRowAlignedLayout(
   rows.forEach((row, ri) => {
     const offX = (widestRowWidth - rowWidths[ri]) / 2
     let cursorX = marginX + offX
+    // All nodes of a row share one centre line on the 10px grid (straight horizontal edges);
+    // each node's centre x is snapped too, so nodes with 20px-step sizes keep their corners on the grid.
+    const rowCenterY = snap(cursorY + rowHeights[ri] / 2)
     for (const n of row) {
       const { w, h } = sizeOf(n)
-      const x = Math.round(cursorX)
-      const y = Math.round(cursorY + (rowHeights[ri] - h) / 2)
+      const x = Math.round(snap(cursorX + w / 2) - w / 2)
+      const y = Math.round(rowCenterY - h / 2)
       posByNode.set(n.nodeId, { x, y, row: ri })
       solvedNodes.push({ nodeId: n.nodeId, x, y, width: w, height: h })
       cursorX += w + colGap

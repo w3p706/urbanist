@@ -463,6 +463,7 @@ public static class BpmnRelationshipMatrix
         return true;
     }
 
+    // Mirrors frontend/src/data/bpmn20.ts. Free BPMN shapes use 20px size steps (see NodeSizing).
     public static (double Width, double Height) GetDefaultNodeSize(string elementType) => elementType switch
     {
         ElementTypes.BpmnStartEvent or ElementTypes.BpmnIntermediateCatchEvent or
@@ -477,16 +478,18 @@ public static class BpmnRelationshipMatrix
         ElementTypes.BpmnLane => (680, 130),
 
         ElementTypes.BpmnSubProcess or ElementTypes.BpmnEventSubProcess or
-        ElementTypes.BpmnTransaction => (340, 190),
+        ElementTypes.BpmnTransaction => (340, 200),
+
+        ElementTypes.BpmnCallActivity => (180, 80),
 
         ElementTypes.BpmnDataObject or ElementTypes.BpmnDataInput or
         ElementTypes.BpmnDataOutput => (48, 60),
         ElementTypes.BpmnDataStore => (56, 56),
 
-        ElementTypes.BpmnTextAnnotation => (170, 68),
+        ElementTypes.BpmnTextAnnotation => (180, 60),
         ElementTypes.BpmnGroup => (280, 180),
 
         _ when IsBpmnElement(elementType) => (160, 80),
-        _ => (200, 84)
+        _ => (220, 100)
     };
 }

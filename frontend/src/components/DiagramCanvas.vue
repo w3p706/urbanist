@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, readonly, ref, watch } from 'vue'
 import {
   VueFlow,
   useVueFlow,
@@ -18,7 +18,9 @@ import { MiniMap } from '@vue-flow/minimap'
 import {
   PlusSquare,
   MapPin,
-  Maximize2,
+  Maximize,
+  Minimize,
+  LocateFixed,
   LayoutGrid,
   Plus,
   Share2,
@@ -34,6 +36,8 @@ import {
   Unlock,
   Building2,
   Activity,
+  Undo2,
+  Redo2,
   X,
 } from 'lucide-vue-next'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -42,6 +46,9 @@ import EaElementNode from '@/components/EaElementNode.vue'
 import EaEdge, { type EaEdgeData } from '@/components/EaEdge.vue'
 import AiDraftBanner from '@/components/AiDraftBanner.vue'
 import ShellMenu from '@/components/shell/ShellMenu.vue'
+import NodeRadialMenu from '@/components/canvas/NodeRadialMenu.vue'
+import { NODE_ACTION_MENU_KEY, type NodeMenuRequest } from '@/components/canvas/nodeActionMenu'
+import type { RadialActionId } from '@/utils/radialMenu'
 import { arrangeMenuEntries, insertMenuEntries, type MenuEntryId } from '@/utils/modelMenus'
 import {
   ALL_VIEW_STATUSES,
@@ -58,6 +65,7 @@ import {
   isUmlElement,
   type EdgeHandleId,
   type ElementType,
+  type ImpactAnalysisDirection,
   type ViewNodeDto,
   type ViewStatus,
 } from '@/types/models'
@@ -72,10 +80,15 @@ import {
 } from '@/utils/edgeRouting'
 import { exportDiagramAsPdf, exportDiagramAsPng } from '@/utils/diagramExport'
 import { buildViewShareUrl, copyTextToClipboard } from '@/utils/viewShare'
+import { useRegisterCommands } from '@/composables/useCommandRegistry'
 import { APP_VERSION, APP_VERSION_TOOLTIP } from '@/utils/appVersion'
+import { undoShortcutLabel } from '@/utils/undoHelpers'
+import { isMacPlatform } from '@/utils/workspaceAreas'
 
 const props = defineProps<{
   exportOnly?: boolean
+  /** Focus mode / fullscreen of the diagram is active. */
+  fullscreen?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -98,10 +111,13 @@ const emit = defineEmits<{
   'open-ai-chat': [prefill?: string]
   'regenerate-ai': []
   'open-analysis': []
+  'toggle-fullscreen': []
 }>()
 
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
+const undoShortcut = computed(() => undoShortcutLabel('undo', isMacPlatform()))
+const redoShortcut = computed(() => undoShortcutLabel('redo', isMacPlatform()))
 const {
   fitView,
   setCenter,
@@ -775,7 +791,145 @@ function onEdgeClick(event: EdgeMouseEvent) {
 }
 
 function onPaneClick() {
+  closeRadialMenu()
   workspace.clearSelection()
+}
+
+// ---------------------------------------------------------------------------
+// Radial node action menu (gear on hover / right-click)
+// ---------------------------------------------------------------------------
+const radialMenu = ref<NodeMenuRequest | null>(null)
+const radialMenuNodeId = computed(() => radialMenu.value?.nodeId ?? null)
+
+function openRadialMenu(request: NodeMenuRequest) {
+  if (props.exportOnly) return
+  if (!workspace.activeView?.nodes.some((n) => n.id === request.nodeId)) return
+  workspace.selectElement(request.elementId, request.nodeId)
+  radialMenu.value = request
+}
+
+function closeRadialMenu() {
+  radialMenu.value = null
+}
+
+if (!props.exportOnly) {
+  provide(NODE_ACTION_MENU_KEY, { openNodeId: readonly(radialMenuNodeId), open: openRadialMenu })
+}
+
+function onNodeContextMenu(event: NodeMouseEvent) {
+  if (props.exportOnly) return
+  const nodeData = event.node.data as { elementId?: string; nodeId?: string } | undefined
+  if (!nodeData?.elementId || !nodeData.nodeId) return
+  if (workspace.getAiDraftNodeStatus(nodeData.nodeId) === 'new') return
+  const mouse = event.event as MouseEvent
+  mouse.preventDefault()
+  openRadialMenu({
+    elementId: nodeData.elementId,
+    nodeId: nodeData.nodeId,
+    anchor: { x: mouse.clientX, y: mouse.clientY },
+    source: 'contextmenu',
+    returnFocus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  })
+}
+
+/** Opens the menu for the selected node via the ContextMenu key or Shift+F10. */
+function onCanvasMenuKey(event: KeyboardEvent) {
+  const isMenuKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)
+  if (!isMenuKey || props.exportOnly || radialMenu.value) return
+  if (isEditableTarget(event.target)) return
+  const nodeId = workspace.selectedNodeId
+  const node = nodeId ? workspace.activeView?.nodes.find((n) => n.id === nodeId) : null
+  if (!node) return
+  const el = flowContainerRef.value?.querySelector<HTMLElement>(`.vue-flow__node[data-id="${CSS.escape(node.id)}"]`)
+  if (!el) return
+  event.preventDefault()
+  const rect = el.getBoundingClientRect()
+  openRadialMenu({
+    elementId: node.elementId,
+    nodeId: node.id,
+    anchor: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+    source: 'keyboard',
+    returnFocus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  })
+}
+
+watch(
+  () => workspace.activeViewId,
+  () => closeRadialMenu(),
+)
+watch(
+  () => workspace.hasStagedAiDraft,
+  (staged) => {
+    if (staged) closeRadialMenu()
+  },
+)
+watch(
+  () => {
+    const req = radialMenu.value
+    if (!req) return true
+    return Boolean(workspace.activeView?.nodes.some((n) => n.id === req.nodeId))
+  },
+  (stillThere) => {
+    if (!stillThere) closeRadialMenu()
+  },
+)
+
+async function handleRadialAction(
+  action: RadialActionId,
+  payload?: { viewId?: string; direction?: ImpactAnalysisDirection },
+) {
+  const req = radialMenu.value
+  if (!req) return
+  const { elementId, nodeId } = req
+  closeRadialMenu()
+
+  switch (action) {
+    case 'edit':
+      workspace.selectElement(elementId, nodeId)
+      workspace.openElementEditor(elementId)
+      break
+    case 'comments':
+      await workspace.openCommentsForTarget('Element', elementId)
+      break
+    case 'views':
+      if (payload?.viewId) {
+        await workspace.jumpToElementInView(payload.viewId, elementId)
+      } else {
+        workspace.selectElement(elementId, nodeId)
+        workspace.requestInspectorSection('usage')
+      }
+      break
+    case 'impact':
+      if (workspace.impactAnalysis?.rootElement.elementId === elementId) {
+        workspace.clearImpactAnalysis()
+        break
+      }
+      workspace.selectElement(elementId, nodeId)
+      try {
+        await workspace.runImpactAnalysis({ elementId, direction: payload?.direction ?? 'downstream' })
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Auswirkung konnte nicht berechnet werden.')
+      }
+      break
+    case 'ai':
+      workspace.selectElement(elementId, nodeId)
+      emit('open-ai-chat')
+      break
+    case 'remove': {
+      const viewId = workspace.activeViewId
+      if (!viewId || !workspace.canEditActiveViewContent || workspace.hasStagedAiDraft || deletingSelection.value) break
+      deletingSelection.value = true
+      try {
+        await workspace.removeNodeFromView(viewId, nodeId)
+        toast.info('Darstellung aus der View entfernt (Element bleibt im Modell erhalten).')
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Darstellung konnte nicht aus der View entfernt werden.')
+      } finally {
+        deletingSelection.value = false
+      }
+      break
+    }
+  }
 }
 
 function collectDescendantNodeIds(rootId: string, nodes: ViewNodeDto[]): Set<string> {
@@ -1025,6 +1179,7 @@ function onNodeDragStart(event: NodeDragEvent) {
   }
   if (dragIds.size === 0) return
 
+  closeRadialMenu()
   activeCanvasDragIds = Array.from(dragIds)
   workspace.startDraggingNodes(activeCanvasDragIds)
 
@@ -1269,6 +1424,16 @@ function handleFitView() {
   fitView({ padding: 0.2, duration: 250 })
 }
 
+// The canvas gets a different size in or out of the focus mode: fit the diagram into the new area afterwards
+watch(
+  () => props.fullscreen,
+  async () => {
+    await nextTick()
+    // Wait for the layout (and the browser fullscreen transition) to settle
+    setTimeout(() => fitView({ padding: 0.2, duration: 200 }), 150)
+  },
+)
+
 function collectMeasuredNodeSizes(): Map<string, { width: number; height: number }> {
   const bounds = getAbsoluteNodeBoundsMap()
   const measuredSizes = new Map<string, { width: number; height: number }>()
@@ -1280,10 +1445,12 @@ function collectMeasuredNodeSizes(): Map<string, { width: number; height: number
 
 async function handleAlignActiveLayout() {
   if (!workspace.activeView || workspace.aiLayoutOptimizing || workspace.rowLayoutAligning) return
+  const prevUndoId = workspace.lastUndoEntryId
   try {
     const res = await workspace.alignActiveViewRows({ measuredSizes: collectMeasuredNodeSizes() })
     toast.success(
       `View in ${res.rowCount} ${res.rowCount === 1 ? 'Zeile' : 'Zeilen'} ausgerichtet und gespeichert.`,
+      workspace.consumeUndoToastAction(prevUndoId),
     )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Zeilen-Ausrichtung fehlgeschlagen.')
@@ -1292,6 +1459,7 @@ async function handleAlignActiveLayout() {
 
 async function handleOptimizeActiveLayout() {
   if (!workspace.activeView || workspace.aiLayoutOptimizing || workspace.rowLayoutAligning) return
+  const prevUndoId = workspace.lastUndoEntryId
   try {
     const plan = await workspace.optimizeActiveViewLayoutWithAi({
       measuredSizes: collectMeasuredNodeSizes(),
@@ -1300,6 +1468,7 @@ async function handleOptimizeActiveLayout() {
       plan.rationale
         ? `KI-Layout gespeichert: ${plan.rationale}`
         : 'Layout der View wurde per KI optimiert und gespeichert.',
+      workspace.consumeUndoToastAction(prevUndoId),
     )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'KI-Layout-Optimierung fehlgeschlagen.')
@@ -1322,10 +1491,14 @@ const activeViewOwner = computed(() =>
 async function handleActiveViewStatusChange(nextStatus: ViewStatus) {
   const view = workspace.activeView
   if (!view || !workspace.canManageActiveView || updatingViewGovernance.value) return
+  const prevUndoId = workspace.lastUndoEntryId
   updatingViewGovernance.value = true
   try {
     await workspace.updateView(view.id, { status: nextStatus })
-    toast.success(`View-Status auf „${VIEW_STATUS_LABELS[nextStatus]}“ gesetzt.`)
+    toast.success(
+      `View-Status auf „${VIEW_STATUS_LABELS[nextStatus]}“ gesetzt.`,
+      workspace.consumeUndoToastAction(prevUndoId),
+    )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.')
   } finally {
@@ -1336,6 +1509,7 @@ async function handleActiveViewStatusChange(nextStatus: ViewStatus) {
 async function handleToggleActiveViewLock() {
   const view = workspace.activeView
   if (!view || !workspace.canManageActiveView || updatingViewGovernance.value) return
+  const prevUndoId = workspace.lastUndoEntryId
   const nextLocked = !Boolean(view.isLocked)
   updatingViewGovernance.value = true
   try {
@@ -1344,6 +1518,7 @@ async function handleToggleActiveViewLock() {
       nextLocked
         ? 'Schreibschutz für diese View aktiviert.'
         : 'Schreibschutz für diese View aufgehoben.',
+      workspace.consumeUndoToastAction(prevUndoId),
     )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Schreibschutz konnte nicht geändert werden.')
@@ -1385,33 +1560,57 @@ async function handleKeyboardDeleteSelection() {
 
   if (selectedNodeIds.length === 0 && selectedEdgeIds.length === 0) return
 
+  const prevUndoId = workspace.lastUndoEntryId
+  const nodesById = new Map(view.nodes.map((n) => [n.id, n]))
+  const orderedNodeIds = [...selectedNodeIds].sort(
+    (a, b) => getDepthOfNode(b, nodesById) - getDepthOfNode(a, nodesById),
+  )
+
   deletingSelection.value = true
   try {
     let removedNodesCount = 0
-    for (const nodeId of selectedNodeIds) {
-      await workspace.removeNodeFromView(viewId, nodeId)
-      removedNodesCount++
-    }
-
     let removedEdgesCount = 0
-    for (const edgeId of selectedEdgeIds) {
-      // Skip edges already deleted as incident edges of removed nodes
-      if (!workspace.activeView?.edges.some((e) => e.id === edgeId)) continue
-      await workspace.removeEdgeFromView(viewId, edgeId)
-      removedEdgesCount++
-    }
+    const groupLabel =
+      orderedNodeIds.length > 0
+        ? orderedNodeIds.length === 1
+          ? 'Darstellung aus View entfernt'
+          : `${orderedNodeIds.length} Darstellungen aus View entfernt`
+        : selectedEdgeIds.length === 1
+          ? 'Beziehung aus View entfernt'
+          : `${selectedEdgeIds.length} Beziehungen aus View entfernt`
 
+    await workspace.runUndoGroup(
+      groupLabel,
+      async () => {
+        for (const nodeId of orderedNodeIds) {
+          await workspace.removeNodeFromView(viewId, nodeId)
+          removedNodesCount++
+        }
+
+        for (const edgeId of selectedEdgeIds) {
+          // Skip edges already deleted as incident edges of removed nodes
+          if (!workspace.activeView?.edges.some((e) => e.id === edgeId)) continue
+          await workspace.removeEdgeFromView(viewId, edgeId)
+          removedEdgesCount++
+        }
+      },
+      { area: 'model', viewId },
+    )
+
+    const undoAction = workspace.consumeUndoToastAction(prevUndoId)
     if (removedNodesCount > 0) {
       toast.info(
         removedNodesCount === 1
           ? 'Darstellung aus der View entfernt (Element bleibt im Modell erhalten).'
           : `${removedNodesCount} Darstellungen aus der View entfernt (Elemente bleiben im Modell erhalten).`,
+        undoAction,
       )
     } else if (removedEdgesCount > 0) {
       toast.info(
         removedEdgesCount === 1
           ? 'Beziehung aus der View entfernt (sie bleibt im Modell erhalten).'
           : `${removedEdgesCount} Beziehungen aus der View entfernt (sie bleiben im Modell erhalten).`,
+        undoAction,
       )
     }
   } catch (err) {
@@ -1426,7 +1625,7 @@ function onDocumentKeyDown(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey) return
   if (!workspace.canEditActiveViewContent || !workspace.activeViewId || workspace.hasStagedAiDraft) return
   if (isEditableTarget(event.target) || isEditableTarget(document.activeElement)) return
-  if (document.querySelector('.modal-backdrop, [role="dialog"]')) return
+  if (document.querySelector('.modal-backdrop, [role="dialog"], [role="menu"]')) return
 
   const hasSelection =
     getSelectedNodes.value.length > 0 ||
@@ -1442,10 +1641,12 @@ function onDocumentKeyDown(event: KeyboardEvent) {
 
 onMounted(() => {
   document.addEventListener('keydown', onDocumentKeyDown)
+  document.addEventListener('keydown', onCanvasMenuKey)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocumentKeyDown)
+  document.removeEventListener('keydown', onCanvasMenuKey)
   if (copyResetTimer) {
     clearTimeout(copyResetTimer)
     copyResetTimer = null
@@ -1624,6 +1825,7 @@ async function onTreeDrop(event: DragEvent) {
     }
   }
 
+  const prevUndoId = workspace.lastUndoEntryId
   try {
     const res = await workspace.placeExistingElementInActiveView(
       el.id,
@@ -1635,10 +1837,82 @@ async function onTreeDrop(event: DragEvent) {
       edgeCount > 0
         ? `„${el.title}“ in aktiver View platziert (${edgeCount} ${edgeCount === 1 ? 'Beziehung' : 'Beziehungen'} ergänzt).`
         : `„${el.title}“ in aktiver View platziert.`,
+      workspace.consumeUndoToastAction(prevUndoId),
     )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Element konnte nicht platziert werden.')
   }
+}
+
+// Actions of the quick search (`⌘K` → `>`): they use the same handlers and rules as the toolbar
+if (!props.exportOnly) {
+  const hasView = () => Boolean(workspace.activeView) && !workspace.hasStagedAiDraft
+  const hasContent = () => hasView() && (workspace.activeView?.nodes.length ?? 0) > 0
+  const canArrange = () =>
+    workspace.canEditActiveViewContent &&
+    hasView() &&
+    (workspace.activeView?.nodes.length ?? 0) >= 2 &&
+    !workspace.aiLayoutOptimizing &&
+    !workspace.rowLayoutAligning
+
+  useRegisterCommands(() => [
+    {
+      id: 'diagram.fit',
+      label: 'Ansicht einpassen',
+      keywords: ['zoom', 'zentrieren', 'fit', 'einpassen'],
+      group: 'View',
+      available: () => Boolean(workspace.activeView),
+      run: () => handleFitView(),
+    },
+    {
+      id: 'diagram.export-png',
+      label: 'Als PNG exportieren',
+      keywords: ['png', 'bild', 'export', 'download', 'herunterladen'],
+      group: 'View',
+      available: hasContent,
+      run: () => void handleExport('png'),
+    },
+    {
+      id: 'diagram.export-pdf',
+      label: 'Als PDF exportieren',
+      keywords: ['pdf', 'export', 'drucken', 'download', 'herunterladen'],
+      group: 'View',
+      available: hasContent,
+      run: () => void handleExport('pdf'),
+    },
+    {
+      id: 'diagram.copy-link',
+      label: 'Kurzlink zur View kopieren',
+      keywords: ['link', 'url', 'teilen', 'kopieren', 'share'],
+      group: 'View',
+      available: () => hasView() && Boolean(workspace.activeView?.shortCode),
+      run: () => handleCopyViewLink(),
+    },
+    {
+      id: 'diagram.layout-rows',
+      label: 'Layout: Zeilen ausrichten',
+      keywords: ['layout', 'anordnen', 'ausrichten', 'aufräumen', 'zeilen'],
+      group: 'View',
+      available: canArrange,
+      run: () => handleAlignActiveLayout(),
+    },
+    {
+      id: 'diagram.layout-ai',
+      label: 'Layout: KI-Layout',
+      keywords: ['layout', 'anordnen', 'ki', 'optimieren', 'aufräumen'],
+      group: 'View',
+      available: canArrange,
+      run: () => handleOptimizeActiveLayout(),
+    },
+    {
+      id: 'diagram.toggle-lock',
+      label: workspace.activeView?.isLocked ? 'View entsperren' : 'View sperren',
+      keywords: ['sperren', 'entsperren', 'schreibschutz', 'schreibschützen', 'lock'],
+      group: 'View',
+      available: () => hasView() && workspace.canManageActiveView,
+      run: () => handleToggleActiveViewLock(),
+    },
+  ])
 }
 
 defineExpose({
@@ -1752,6 +2026,38 @@ defineExpose({
       </div>
 
       <div class="toolbar-right">
+        <template v-if="props.fullscreen && workspace.canEdit && !props.exportOnly">
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            :disabled="!workspace.canUndo || workspace.undoBusy"
+            :title="
+              workspace.nextUndoLabel
+                ? `Rückgängig: ${workspace.nextUndoLabel} (${undoShortcut})`
+                : `Rückgängig (${undoShortcut})`
+            "
+            aria-label="Rückgängig"
+            @click="workspace.undoLastAction({ currentArea: 'model' })"
+          >
+            <Undo2 :size="14" />
+          </button>
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            :disabled="!workspace.canRedo || workspace.undoBusy"
+            :title="
+              workspace.nextRedoLabel
+                ? `Wiederherstellen: ${workspace.nextRedoLabel} (${redoShortcut})`
+                : `Wiederherstellen (${redoShortcut})`
+            "
+            aria-label="Wiederherstellen"
+            @click="workspace.redoLastAction({ currentArea: 'model' })"
+          >
+            <Redo2 :size="14" />
+          </button>
+          <span class="toolbar-sep" />
+        </template>
+
         <!-- Gruppe 3: Status und Schreibschutz -->
         <ShellMenu
           v-if="workspace.canManageActiveView && !workspace.hasStagedAiDraft"
@@ -1874,7 +2180,18 @@ defineExpose({
           aria-label="Ansicht einpassen"
           @click="handleFitView"
         >
-          <Maximize2 :size="14" />
+          <LocateFixed :size="14" />
+        </button>
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          :title="props.fullscreen ? 'Vollbild beenden (Esc)' : 'Vollbild (F)'"
+          :aria-label="props.fullscreen ? 'Vollbild beenden' : 'Vollbild'"
+          :aria-pressed="Boolean(props.fullscreen)"
+          @click="emit('toggle-fullscreen')"
+        >
+          <Minimize v-if="props.fullscreen" :size="14" />
+          <Maximize v-else :size="14" />
         </button>
       </div>
     </div>
@@ -1904,7 +2221,9 @@ defineExpose({
           {{
             workspace.impactAnalysis.direction === 'upstream'
               ? 'Abhängigkeiten'
-              : 'Wirkungsbereich'
+              : workspace.impactAnalysis.direction === 'both'
+                ? 'Beide Richtungen'
+                : 'Wirkungsbereich'
           }}
         </span>
         <span class="impact-banner-pill pill-mode">
@@ -1966,6 +2285,8 @@ defineExpose({
         :min-zoom="0.25"
         :max-zoom="2"
         @node-click="onNodeClick"
+        @node-context-menu="onNodeContextMenu"
+        @move-start="closeRadialMenu"
         @edge-click="onEdgeClick"
         @edge-update="onEdgeUpdate"
         @pane-click="onPaneClick"
@@ -2009,6 +2330,14 @@ defineExpose({
         <Controls position="bottom-left" />
         <MiniMap position="bottom-right" :node-color="miniMapNodeColor" pannable zoomable />
       </VueFlow>
+
+      <NodeRadialMenu
+        v-if="radialMenu && !props.exportOnly"
+        :key="radialMenu.nodeId"
+        :request="radialMenu"
+        @close="closeRadialMenu"
+        @select="handleRadialAction"
+      />
 
       <div v-if="workspace.activeView.nodes.length === 0" class="empty-view-overlay">
         <div class="empty-view-card">

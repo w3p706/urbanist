@@ -441,6 +441,8 @@ export interface ModelElementDto {
   sortOrder?: number
   vendorSupportEndDate?: string | null
   technologyStandardStatus?: TechnologyStandardStatus | null
+  /** Annual operating cost of a technology element (Node, System Software, Technology Service). */
+  technologyAnnualCost?: number | null
   lastReviewedAt?: string | null
   lastReviewedByDisplayName?: string | null
   ownerUserId?: string | null
@@ -2223,6 +2225,18 @@ export interface LinkedTechnologyRefDto {
   linkKind: 'DirectServing' | 'ViaTechnologyService' | string
   viaTechnologyServiceId?: string | null
   viaTechnologyServiceTitle?: string | null
+  technologyAnnualCost?: number | null
+}
+
+/** Share of one technology element's annual cost that is allocated to a single application. */
+export interface TechnologyCostShareDto {
+  elementId: string
+  title: string
+  elementType: ElementType
+  linkKind: 'DirectServing' | 'ViaTechnologyService' | 'Derived' | string
+  annualCost: number
+  sharedByApplications: number
+  share: number
 }
 
 export interface LinkedFlowRefDto {
@@ -2298,6 +2312,9 @@ export interface TechnologyPortfolioItemDto {
   missingFields: string[]
   ownerUserId?: string | null
   ownerDisplayName?: string | null
+  technologyAnnualCost?: number | null
+  /** Number of non-retired applications the cost is distributed across (0 = not allocated). */
+  costSharingApplications?: number
 }
 
 export interface CapabilityCoverageItemDto {
@@ -2380,6 +2397,11 @@ export interface ApplicationPortfolioItemDto {
   successors?: ApplicationSuccessionDto[]
   /** «Löst ab» — derived from other applications' successors. */
   predecessors?: ApplicationSuccessionDto[]
+  /** Technology cost allocated to this application (null = none). */
+  allocatedTechnologyCost?: number | null
+  /** Own operating cost + allocated technology cost (null = neither is known). */
+  totalAnnualCost?: number | null
+  technologyCostShares?: TechnologyCostShareDto[]
 }
 
 export interface ApplicationSuccessionDto {
@@ -2546,6 +2568,7 @@ export interface CloseApplicationExceptionRequest {
 export interface PatchTechnologyGovernanceRequest {
   vendorSupportEndDate?: string | null
   technologyStandardStatus?: TechnologyStandardStatus | null
+  technologyAnnualCost?: number | null
   justification?: string | null
 }
 
@@ -2583,7 +2606,7 @@ export interface PortfolioElementReviewUpdatedEventDto {
 // Live Impact Analysis & Model Consistency Check
 // =============================================================================
 
-export type ImpactAnalysisDirection = 'downstream' | 'upstream'
+export type ImpactAnalysisDirection = 'downstream' | 'upstream' | 'both'
 
 export type ImpactSeverity = 'Critical' | 'High' | 'Medium'
 
@@ -3084,6 +3107,8 @@ export interface DashboardApplicationDto {
   recommendation: PortfolioRecommendation
   businessCriticality: string | null
   annualOperatingCost: number | null
+  /** Own cost + allocated technology cost. */
+  totalAnnualCost?: number | null
   currencyCode: string
   atRisk: boolean
 }

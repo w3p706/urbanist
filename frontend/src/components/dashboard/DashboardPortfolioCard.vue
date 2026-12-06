@@ -95,7 +95,7 @@ const targetSummary = computed(() => {
         <h3 class="dash-sub-title">Betriebskosten pro Jahr</h3>
         <div class="dash-kpi-grid">
           <template v-for="c in portfolio.costs" :key="c.currencyCode">
-            <DashboardKpi :label="`Gesamt (${c.currencyCode})`" :value="formatMoney(c.totalCost, c.currencyCode)" :hint="`${c.applicationsWithCost} Applikationen mit Kostenangabe`" />
+            <DashboardKpi :label="`Gesamt (${c.currencyCode})`" :value="formatMoney(c.totalCost, c.currencyCode)" :hint="`${c.applicationsWithCost} Applikationen mit Kostenangabe, inkl. anteiliger Technologiekosten`" />
             <DashboardKpi
               :label="`Im Risiko (${c.currencyCode})`"
               :value="formatMoney(c.costAtRisk, c.currencyCode)"

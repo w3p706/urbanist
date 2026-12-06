@@ -1,59 +1,84 @@
-import { expect, test, type Page } from '@playwright/test'
+import {
+  createIsolatedWorkspace,
+  createNodeWithElement,
+  expect,
+  openWorkspaceArea,
+  test,
+  uniqueName,
+  waitForStudioReady,
+} from './fixtures'
 
-async function login(page: Page, email: string) {
-  await page.goto('/login')
-  await page.getByLabel('E-Mail-Adresse').fill(email)
-  await page.getByLabel('Passwort', { exact: true }).fill('Demo1234!')
-  await page.getByRole('button', { name: 'Anmelden', exact: true }).click()
-  await expect(page).toHaveURL(/\/projects$/)
-}
-
-async function createDiagram(page: Page, title: string) {
-  const token = await page.evaluate(() => sessionStorage.getItem('ea_auth_token'))
-  const post = async (path: string, data: Record<string, unknown>) => {
-    const response = await page.request.post(path, {
-      headers: { Authorization: `Bearer ${token}` },
-      data,
-    })
-    await expect(response).toBeOK()
-    return response.json()
-  }
-
-  const project = await post('/api/projects', { name: 'Playwright collaboration' })
-  const path = `/api/projects/${project.id}`
-  const model = await post(`${path}/model-roots`, { name: 'Architecture', notation: 'ArchiMate' })
-  const pkg = await post(`${path}/packages`, { name: 'Applications', modelRootId: model.id })
-  const view = await post(`${path}/views`, {
-    name: 'Application landscape', packageId: pkg.id, viewType: 'ArchiMateApplication',
-  })
-  await post(`${path}/views/${view.id}/nodes/create-element`, {
-    packageId: pkg.id, elementType: 'ArchiMate_ApplicationComponent', title, x: 100, y: 100,
-  })
-  return `/v/${view.shortCode}`
-}
-
-test('Bob sees Alice rename a diagram element live and after reload', async ({ page: alice, browser }) => {
+test('Bob sees Alice rename and move a diagram element live and after reload', async ({
+  aliceApi,
+  aliceSession,
+  bobSession,
+  openSessionPage,
+}) => {
   const originalTitle = 'Billing'
   const updatedTitle = 'Billing Service'
-  const bobContext = await browser.newContext()
-  try {
-    const bob = await bobContext.newPage()
-    await Promise.all([login(alice, 'alice@example.com'), login(bob, 'bob@example.com')])
-    const diagram = await createDiagram(alice, originalTitle)
-    await Promise.all([alice.goto(diagram), bob.goto(diagram)])
 
-    const aliceNode = alice.locator('.vue-flow__node')
-    const bobNode = bob.locator('.vue-flow__node')
-    await expect(bobNode.getByText(originalTitle, { exact: true })).toBeVisible()
-    await expect(alice.getByRole('banner').getByText('Bob Klein', { exact: true })).toBeVisible()
-    await aliceNode.getByText(originalTitle, { exact: true }).click()
-    await alice.getByLabel('Titel *', { exact: true }).fill(updatedTitle)
-    await alice.getByRole('button', { name: 'Speichern', exact: true }).click()
+  const ws = await createIsolatedWorkspace(aliceApi, {
+    name: uniqueName('Playwright Collaboration'),
+    modelName: 'Architecture',
+    notation: 'ArchiMate',
+    packageName: 'Applications',
+    viewName: 'Application landscape',
+    viewType: 'ArchiMateApplication',
+  })
+  await createNodeWithElement(aliceApi, ws.project.id, ws.view!.id, {
+    packageId: ws.pkg!.id,
+    elementType: 'ArchiMate_ApplicationComponent',
+    title: originalTitle,
+    x: 100,
+    y: 100,
+  })
 
-    await expect(bobNode.getByText(updatedTitle, { exact: true })).toBeVisible()
-    await bob.reload()
-    await expect(bobNode.getByText(updatedTitle, { exact: true })).toBeVisible()
-  } finally {
-    await bobContext.close()
-  }
+  const [alice, bob] = await Promise.all([
+    openSessionPage(aliceSession),
+    openSessionPage(bobSession),
+  ])
+
+  await Promise.all([alice.goto(ws.viewUrl!), bob.goto(ws.viewUrl!)])
+  await Promise.all([waitForStudioReady(alice), waitForStudioReady(bob)])
+
+  const aliceNode = alice.locator('.vue-flow__node')
+  const bobNode = bob.locator('.vue-flow__node')
+  await expect(bobNode.getByText(originalTitle, { exact: true })).toBeVisible()
+  await expect(alice.getByRole('banner').getByText('Bob Klein', { exact: true })).toBeVisible()
+
+  // Live rename
+  await aliceNode.getByText(originalTitle, { exact: true }).click()
+  await alice.getByLabel('Titel *', { exact: true }).fill(updatedTitle)
+  await alice.getByRole('button', { name: 'Speichern', exact: true }).click()
+
+  await expect(bobNode.getByText(updatedTitle, { exact: true })).toBeVisible()
+
+  // Live move: Alice drags the node on the canvas and Bob sees the updated position live
+  const aliceBoxBefore = await aliceNode.first().boundingBox()
+  const bobBoxBefore = await bobNode.first().boundingBox()
+  expect(aliceBoxBefore).not.toBeNull()
+  expect(bobBoxBefore).not.toBeNull()
+
+  const startX = aliceBoxBefore!.x + aliceBoxBefore!.width / 2
+  const startY = aliceBoxBefore!.y + aliceBoxBefore!.height / 2
+  await alice.mouse.move(startX, startY)
+  await alice.mouse.down()
+  await alice.mouse.move(startX + 160, startY + 80, { steps: 10 })
+  await alice.mouse.up()
+
+  await expect
+    .poll(async () => {
+      const box = await bobNode.first().boundingBox()
+      return box ? Math.round(box.x - bobBoxBefore!.x) : 0
+    })
+    .toBeGreaterThan(80)
+
+  // Verify persistence after reload
+  await bob.reload()
+  await waitForStudioReady(bob)
+  await expect(bobNode.getByText(updatedTitle, { exact: true })).toBeVisible()
+
+  // Sanity check that area navigation still resolves cleanly for Bob
+  await openWorkspaceArea(bob, 'Modell')
+  await expect(bobNode.getByText(updatedTitle, { exact: true })).toBeVisible()
 })

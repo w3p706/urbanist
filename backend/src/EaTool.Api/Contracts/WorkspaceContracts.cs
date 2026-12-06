@@ -100,7 +100,8 @@ public sealed record ModelElementDto(
     string? LastReviewedByDisplayName = null,
     Guid? OwnerUserId = null,
     string? OwnerDisplayName = null,
-    CatalogReferenceDto? CatalogReference = null);
+    CatalogReferenceDto? CatalogReference = null,
+    decimal? TechnologyAnnualCost = null);
 
 public sealed record CatalogReferenceDto(Guid EntryId, string Publisher, int Version, bool Deprecated, string? Owner = null, string? StandardStatus = null, string? StrategicRecommendation = null);
 
@@ -684,7 +685,8 @@ public sealed record AddViewNodeRequest(
     double? Width = null,
     double? Height = null,
     bool? AutoConnectExistingRelationships = true,
-    Guid? ParentNodeId = null);
+    Guid? ParentNodeId = null,
+    Guid? Id = null);
 
 public sealed record AddViewNodeResponse(
     ViewNodeDto Node,
@@ -727,7 +729,8 @@ public sealed record AddViewEdgeRequest(
     Guid TargetNodeId,
     string? SourceHandle = null,
     string? TargetHandle = null,
-    List<EdgeWaypointDto>? Waypoints = null);
+    List<EdgeWaypointDto>? Waypoints = null,
+    Guid? Id = null);
 
 /// <summary>
 /// Supports distinguishing omitted fields from explicit null on PATCH /views/{viewId}/edges/{edgeId}.

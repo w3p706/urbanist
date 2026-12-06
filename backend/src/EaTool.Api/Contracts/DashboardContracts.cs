@@ -63,7 +63,8 @@ public sealed record DashboardApplicationDto(
     string? BusinessCriticality,
     decimal? AnnualOperatingCost,
     string CurrencyCode,
-    bool AtRisk);
+    bool AtRisk,
+    decimal? TotalAnnualCost = null);
 
 public sealed record DashboardPortfolioDto(
     int TotalApplications,

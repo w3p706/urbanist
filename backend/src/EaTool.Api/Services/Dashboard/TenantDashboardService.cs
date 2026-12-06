@@ -431,19 +431,21 @@ public sealed class TenantDashboardService
 
             var atRisk = app.EffectiveRecommendation is PortfolioRecommendations.Migrate or PortfolioRecommendations.Retire ||
                          (app.Technologies ?? []).Any(t => t.VendorSupportEndDate.HasValue && t.VendorSupportEndDate.Value < expiryHorizon);
-            if (app.AnnualOperatingCost.HasValue)
+            // Total = own operating cost + allocated technology cost (retired applications get no allocated share).
+            var totalCost = app.TotalAnnualCost ?? app.AnnualOperatingCost;
+            if (totalCost.HasValue)
             {
-                a.TotalCost += app.AnnualOperatingCost.Value;
+                a.TotalCost += totalCost.Value;
                 a.CostApps++;
                 if (atRisk)
                 {
-                    a.CostAtRisk += app.AnnualOperatingCost.Value;
+                    a.CostAtRisk += totalCost.Value;
                 }
             }
 
             a.Applications.Add(new DashboardApplicationDto(
                 project.Id, project.Name, app.ElementId, app.Title, app.EffectiveRecommendation,
-                app.BusinessCriticality, app.AnnualOperatingCost, s.CurrencyCode, atRisk));
+                app.BusinessCriticality, app.AnnualOperatingCost, s.CurrencyCode, atRisk, totalCost));
         }
 
         foreach (var cap in s.Portfolio.CapabilityCoverage ?? [])
@@ -723,7 +725,7 @@ public sealed class TenantDashboardService
         var applications = aggregates
             .SelectMany(a => a.Applications)
             .OrderByDescending(a => a.AtRisk)
-            .ThenByDescending(a => a.AnnualOperatingCost ?? 0m)
+            .ThenByDescending(a => a.TotalAnnualCost ?? a.AnnualOperatingCost ?? 0m)
             .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
             .Take(MaxApplications)
             .ToList();

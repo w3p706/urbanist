@@ -54,7 +54,18 @@ public sealed record LinkedTechnologyRefDto(
     string? TechnologyStandardStatus,
     string LinkKind,
     Guid? ViaTechnologyServiceId,
-    string? ViaTechnologyServiceTitle);
+    string? ViaTechnologyServiceTitle,
+    decimal? TechnologyAnnualCost = null);
+
+/// <summary>Share of one technology element's annual cost that is allocated to a single application.</summary>
+public sealed record TechnologyCostShareDto(
+    Guid ElementId,
+    string Title,
+    string ElementType,
+    string LinkKind,
+    decimal AnnualCost,
+    int SharedByApplications,
+    decimal Share);
 
 public sealed record LinkedFlowRefDto(
     Guid RelationshipId,
@@ -122,7 +133,9 @@ public sealed record TechnologyPortfolioItemDto(
     IReadOnlyList<TechnologyLinkedApplicationDto> LinkedApplications,
     IReadOnlyList<string> MissingFields,
     Guid? OwnerUserId = null,
-    string? OwnerDisplayName = null);
+    string? OwnerDisplayName = null,
+    decimal? TechnologyAnnualCost = null,
+    int CostSharingApplications = 0);
 
 public sealed record CapabilityCoverageItemDto(
     Guid ElementId,
@@ -197,7 +210,10 @@ public sealed record ApplicationPortfolioItemDto(
     DateOnly? PlannedRetirementDate = null,
     bool RetiredWithoutSuccessor = false,
     IReadOnlyList<ApplicationSuccessionDto>? Successors = null,
-    IReadOnlyList<ApplicationSuccessionDto>? Predecessors = null);
+    IReadOnlyList<ApplicationSuccessionDto>? Predecessors = null,
+    decimal? AllocatedTechnologyCost = null,
+    decimal? TotalAnnualCost = null,
+    IReadOnlyList<TechnologyCostShareDto>? TechnologyCostShares = null);
 
 public sealed record ApplicationSuccessionDto(
     Guid Id,
@@ -795,6 +811,9 @@ public sealed class PatchTechnologyGovernanceRequest
     public string? TechnologyStandardStatus { get; set; }
     [JsonIgnore] public bool TechnologyStandardStatusSpecified { get; set; }
 
+    public decimal? TechnologyAnnualCost { get; set; }
+    [JsonIgnore] public bool TechnologyAnnualCostSpecified { get; set; }
+
     public string? Justification { get; set; }
 }
 
@@ -826,6 +845,14 @@ public sealed class PatchTechnologyGovernanceRequestConverter : JsonConverter<Pa
                 else if (prop.Value.ValueKind == JsonValueKind.String) result.TechnologyStandardStatus = prop.Value.GetString();
                 else throw new JsonException("Invalid value for technologyStandardStatus.");
             }
+            else if (string.Equals(prop.Name, "technologyAnnualCost", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TechnologyAnnualCostSpecified = true;
+                if (prop.Value.ValueKind == JsonValueKind.Null) result.TechnologyAnnualCost = null;
+                else if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetDecimal(out var cost)) result.TechnologyAnnualCost = cost;
+                else if (prop.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(prop.Value.GetString())) result.TechnologyAnnualCost = null;
+                else throw new JsonException("Invalid value for technologyAnnualCost.");
+            }
             else if (string.Equals(prop.Name, "justification", StringComparison.OrdinalIgnoreCase))
             {
                 result.Justification = prop.Value.ValueKind == JsonValueKind.Null ? null : prop.Value.GetString();
@@ -847,6 +874,11 @@ public sealed class PatchTechnologyGovernanceRequestConverter : JsonConverter<Pa
         {
             if (value.TechnologyStandardStatus is not null) writer.WriteString("technologyStandardStatus", value.TechnologyStandardStatus);
             else writer.WriteNull("technologyStandardStatus");
+        }
+        if (value.TechnologyAnnualCostSpecified)
+        {
+            if (value.TechnologyAnnualCost.HasValue) writer.WriteNumber("technologyAnnualCost", value.TechnologyAnnualCost.Value);
+            else writer.WriteNull("technologyAnnualCost");
         }
         if (value.Justification is not null)
         {

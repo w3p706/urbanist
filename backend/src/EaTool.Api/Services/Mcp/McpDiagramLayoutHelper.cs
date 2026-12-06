@@ -27,7 +27,7 @@ public sealed class McpDiagramNodeInput
     [Description("Optionale Package-UUID für neue Elemente (Standard: Ziel-Package der View).")]
     public string? PackageId { get; set; }
 
-    [Description("Optionale RefId eines Container-Knotens (z. B. BPMN_Pool, BPMN_Lane, ArchiMate_Grouping).")]
+    [Description("Optionale RefId eines Container-Knotens aus derselben nodes-Liste. Echte Verschachtelung nur für BPMN (Pool/Lane/SubProcess/BoundaryEvent) und UML-Lifeline → ExecutionSpecification (x/y relativ zum Container). Visuelle Einbettung (Kind liegt innerhalb des Container-Rahmens, keine Elternbeziehung; x/y relativ zum Container) für ArchiMate_Grouping, ArchiMate_Location, ArchiMate_Node, ArchiMate_Plateau sowie UML-Packages/-Frames. Bei anderen Eltern (z. B. ArchiMate_ValueStream) wird parentRefId ignoriert und eine Warnung zurückgegeben – bilde die Hierarchie dort mit einer Composition-/Aggregation-Beziehung ab.")]
     public string? ParentRefId { get; set; }
 
     [Description("Optionaler Stereotyp (z. B. 'service').")]
@@ -148,52 +148,122 @@ public static class McpDiagramLayoutHelper
     private const double CellStepY = 150;
     private const double MarginX = 80;
     private const double MarginY = 80;
+    // All spacings are multiples of the 10px grid; free block shapes are sized in 20px steps
+    // (NodeSizing) so node centres land on the grid and edges between them can run straight.
     private const double DefaultNodeWidth = 220;
-    private const double DefaultNodeHeight = 96;
-    private const double ContainerPadX = 36;
-    private const double ContainerPadTop = 52;
-    private const double ContainerPadBottom = 32;
+    private const double DefaultNodeHeight = 100;
+    private const double ContainerPadX = 40;
+    private const double ContainerPadTop = 60;
+    private const double ContainerPadBottom = 40;
+    private const double ChildGapX = 40;
+    private const double ChildGapY = 40;
     private const int MaxColsPerRow = 4;
 
     public sealed record ComputedBox(double X, double Y, double Width, double Height);
 
-    public static Dictionary<string, ComputedBox> ComputeLayout(
+    /// <summary>
+    /// Layout result. <see cref="Boxes"/> hold the coordinates exactly as they are persisted:
+    /// parent-relative for <see cref="StructuralChildRefs"/> (real ParentNodeId), absolute for everything else
+    /// (top-level nodes and visually enclosed children).
+    /// </summary>
+    public sealed record LayoutResult(
+        Dictionary<string, ComputedBox> Boxes,
+        HashSet<string> StructuralChildRefs,
+        List<string> Warnings);
+
+    private sealed record Child(McpDiagramNodeInput Input, string ElementType, ContainmentMode Mode);
+
+    public static LayoutResult ComputeLayout(
         IReadOnlyList<(McpDiagramNodeInput Input, string ResolvedElementType, bool AlreadyOnView, ComputedBox? ExistingBox)> nodes,
         double baseOffsetY)
     {
-        var boxes = new Dictionary<string, ComputedBox>(StringComparer.Ordinal);
+        var warnings = new List<string>();
         var byRef = nodes.ToDictionary(n => n.Input.RefId, StringComparer.Ordinal);
+        baseOffsetY = NodeSizing.SnapToGrid(baseOffsetY);
+        string Label(string refId) => byRef.TryGetValue(refId, out var n) && !string.IsNullOrWhiteSpace(n.Input.Title)
+            ? n.Input.Title!.Trim()
+            : refId;
 
-        // Preserve existing nodes on extendView
+        // Persisted boxes are never moved or resized
+        var fixedBoxes = new Dictionary<string, ComputedBox>(StringComparer.Ordinal);
         foreach (var item in nodes)
         {
             if (item.AlreadyOnView && item.ExistingBox is not null)
             {
-                boxes[item.Input.RefId] = item.ExistingBox;
+                fixedBoxes[item.Input.RefId] = item.ExistingBox;
             }
         }
 
-        // Group children by parentRefId (only valid containers in this batch)
-        var childrenByParent = new Dictionary<string, List<(McpDiagramNodeInput Input, string ResolvedElementType)>>(StringComparer.Ordinal);
-        var topLevel = new List<(McpDiagramNodeInput Input, string ResolvedElementType)>();
-
+        // 1. Resolve valid parent links (single source of truth: DiagramContainment)
+        var parentOf = new Dictionary<string, (string Parent, ContainmentMode Mode)>(StringComparer.Ordinal);
         foreach (var item in nodes)
         {
-            if (boxes.ContainsKey(item.Input.RefId))
+            var refId = item.Input.RefId;
+            var parentRef = item.Input.ParentRefId?.Trim();
+            if (fixedBoxes.ContainsKey(refId) || string.IsNullOrWhiteSpace(parentRef))
             {
                 continue;
             }
 
-            if (!string.IsNullOrWhiteSpace(item.Input.ParentRefId) &&
-                byRef.ContainsKey(item.Input.ParentRefId) &&
-                !string.Equals(item.Input.ParentRefId, item.Input.RefId, StringComparison.Ordinal))
+            if (string.Equals(parentRef, refId, StringComparison.Ordinal))
             {
-                if (!childrenByParent.TryGetValue(item.Input.ParentRefId, out var list))
+                warnings.Add($"Verschachtelung ignoriert („{Label(refId)}“ verweist auf sich selbst).");
+                continue;
+            }
+
+            if (!byRef.TryGetValue(parentRef, out var parentNode))
+            {
+                warnings.Add($"Verschachtelung ignoriert („{Label(refId)}“): parentRefId „{parentRef}“ ist nicht Teil von nodes.");
+                continue;
+            }
+
+            var mode = DiagramContainment.Resolve(parentNode.ResolvedElementType, item.ResolvedElementType, out _);
+            if (mode == ContainmentMode.None)
+            {
+                warnings.Add(
+                    $"Verschachtelung ignoriert („{Label(refId)}“ in „{Label(parentRef)}“): {parentNode.ResolvedElementType} kann {item.ResolvedElementType} nicht enthalten. " +
+                    "Der Knoten wird eigenständig platziert; bilde die Zugehörigkeit mit einer Composition-/Aggregation-Beziehung ab oder verwende einen Container wie ArchiMate_Grouping.");
+                continue;
+            }
+
+            parentOf[refId] = (parentRef, mode);
+        }
+
+        // Break cycles defensively so every node stays reachable from a top-level node
+        foreach (var refId in parentOf.Keys.ToList())
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal) { refId };
+            var cur = refId;
+            while (parentOf.TryGetValue(cur, out var link))
+            {
+                if (!visited.Add(link.Parent))
                 {
-                    list = new List<(McpDiagramNodeInput, string)>();
-                    childrenByParent[item.Input.ParentRefId] = list;
+                    warnings.Add($"Verschachtelung ignoriert („{Label(refId)}“): zyklische parentRefId-Kette.");
+                    parentOf.Remove(refId);
+                    break;
                 }
-                list.Add((item.Input, item.ResolvedElementType));
+                cur = link.Parent;
+            }
+        }
+
+        var childrenByParent = new Dictionary<string, List<Child>>(StringComparer.Ordinal);
+        var topLevel = new List<(McpDiagramNodeInput Input, string ResolvedElementType)>();
+        foreach (var item in nodes)
+        {
+            var refId = item.Input.RefId;
+            if (fixedBoxes.ContainsKey(refId))
+            {
+                continue;
+            }
+
+            if (parentOf.TryGetValue(refId, out var link))
+            {
+                if (!childrenByParent.TryGetValue(link.Parent, out var list))
+                {
+                    list = new List<Child>();
+                    childrenByParent[link.Parent] = list;
+                }
+                list.Add(new Child(item.Input, item.ResolvedElementType, link.Mode));
             }
             else
             {
@@ -201,16 +271,126 @@ public static class McpDiagramLayoutHelper
             }
         }
 
-        // Assign semantic rows & cols for top-level nodes that don't have explicit X/Y
+        // 2. Lay out container contents (parent-relative), bottom-up so nested containers grow before their parents
+        var sizes = new Dictionary<string, (double W, double H)>(StringComparer.Ordinal);
+        foreach (var (refId, fb) in fixedBoxes)
+        {
+            sizes[refId] = (fb.Width, fb.Height);
+        }
+
+        var relBoxes = new Dictionary<string, ComputedBox>(StringComparer.Ordinal);
+        var laidOut = new HashSet<string>(StringComparer.Ordinal);
+
+        (double W, double H) SizeOf(string refId)
+        {
+            if (sizes.TryGetValue(refId, out var known))
+            {
+                return known;
+            }
+
+            var n = byRef[refId];
+            return ResolveSize(n.Input, n.ResolvedElementType, ChildTuples(refId));
+        }
+
+        List<(McpDiagramNodeInput Input, string ResolvedElementType)>? ChildTuples(string refId) =>
+            childrenByParent.TryGetValue(refId, out var cs) ? cs.Select(c => (c.Input, c.ElementType)).ToList() : null;
+
+        void LayoutContainer(string parentRef)
+        {
+            if (!laidOut.Add(parentRef))
+            {
+                return;
+            }
+
+            var children = childrenByParent[parentRef];
+            foreach (var c in children)
+            {
+                if (childrenByParent.ContainsKey(c.Input.RefId))
+                {
+                    LayoutContainer(c.Input.RefId);
+                }
+            }
+
+            double cursorX = ContainerPadX;
+            double cursorY = ContainerPadTop;
+            double rowMaxH = 0;
+            var col = 0;
+            double maxRight = 0;
+            double maxBottom = 0;
+
+            foreach (var c in children)
+            {
+                var childRef = c.Input.RefId;
+                var (cw, ch) = SizeOf(childRef);
+                sizes[childRef] = (cw, ch);
+
+                double cx;
+                double cy;
+                if (HasExplicitXY(c.Input))
+                {
+                    cx = NodeSizing.SnapToGrid(c.Input.X!.Value);
+                    cy = NodeSizing.SnapToGrid(c.Input.Y!.Value);
+                }
+                else
+                {
+                    if (col >= MaxColsPerRow)
+                    {
+                        col = 0;
+                        cursorX = ContainerPadX;
+                        cursorY += rowMaxH + ChildGapY;
+                        rowMaxH = 0;
+                    }
+
+                    cx = cursorX;
+                    cy = cursorY;
+                    cursorX += NodeSizing.CeilSize(null, Math.Max(cw, 180)) + ChildGapX;
+                    rowMaxH = Math.Max(rowMaxH, NodeSizing.CeilSize(null, Math.Max(ch, 88)));
+                    col++;
+                }
+
+                relBoxes[childRef] = new ComputedBox(cx, cy, cw, ch);
+                maxRight = Math.Max(maxRight, cx + cw);
+                maxBottom = Math.Max(maxBottom, cy + ch);
+            }
+
+            var current = SizeOf(parentRef);
+            if (fixedBoxes.ContainsKey(parentRef))
+            {
+                if (maxRight + ContainerPadX > current.W + 0.5 || maxBottom + ContainerPadBottom > current.H + 0.5)
+                {
+                    warnings.Add($"Inhalte von „{Label(parentRef)}“ passen nicht vollständig in den bestehenden Container (Grösse bleibt unverändert).");
+                }
+                return;
+            }
+
+            var parentType = byRef.TryGetValue(parentRef, out var parentItem) ? parentItem.ResolvedElementType : null;
+            sizes[parentRef] = (
+                NodeSizing.CeilSize(parentType, Math.Max(current.W, maxRight + ContainerPadX)),
+                NodeSizing.CeilSize(parentType, Math.Max(current.H, maxBottom + ContainerPadBottom)));
+        }
+
+        foreach (var parentRef in childrenByParent.Keys.ToList())
+        {
+            LayoutContainer(parentRef);
+        }
+
+        // 3. Place top-level nodes on the semantic grid; sized containers reserve all cells they cover
+        var boxes = new Dictionary<string, ComputedBox>(StringComparer.Ordinal);
+        foreach (var (refId, fb) in fixedBoxes)
+        {
+            boxes[refId] = fb;
+        }
+
         var occupied = new HashSet<(int Row, int Col)>();
         var pendingAuto = new List<(McpDiagramNodeInput Input, string ElementType, int PreferredRow)>();
 
         foreach (var (input, elType) in topLevel)
         {
-            if (input.X.HasValue && input.Y.HasValue && double.IsFinite(input.X.Value) && double.IsFinite(input.Y.Value))
+            var (baseW, baseH) = SizeOf(input.RefId);
+
+            if (HasExplicitXY(input))
             {
-                var (w, h) = ResolveSize(input, elType, childrenByParent.GetValueOrDefault(input.RefId));
-                boxes[input.RefId] = new ComputedBox(Math.Round(input.X.Value), Math.Round(input.Y.Value), w, h);
+                boxes[input.RefId] = new ComputedBox(NodeSizing.SnapToGrid(input.X!.Value), NodeSizing.SnapToGrid(input.Y!.Value), baseW, baseH);
                 continue;
             }
 
@@ -219,13 +399,14 @@ public static class McpDiagramLayoutHelper
                 var row = Math.Max(0, input.Row.Value);
                 var col = Math.Max(0, input.Col.Value);
                 var span = Math.Clamp(input.ColSpan ?? 1, 1, 6);
-                while (IsOccupied(occupied, row, col, span))
+                var width = span > 1 ? NodeSizing.CeilSize(elType, Math.Max(baseW, span * CellStepX - 60)) : baseW;
+                var colSpan = Math.Max(span, CellsCovered(width, CellStepX, 40));
+                var rowSpan = CellsCovered(baseH, CellStepY, 30);
+                while (!IsFree(occupied, row, col, colSpan, rowSpan))
                 {
                     col++;
                 }
-                MarkOccupied(occupied, row, col, span);
-                var (baseW, baseH) = ResolveSize(input, elType, childrenByParent.GetValueOrDefault(input.RefId));
-                var width = span > 1 ? Math.Max(baseW, span * CellStepX - 60) : baseW;
+                Mark(occupied, row, col, colSpan, rowSpan);
                 boxes[input.RefId] = new ComputedBox(
                     Math.Round(MarginX + col * CellStepX),
                     Math.Round(MarginY + baseOffsetY + row * CellStepY),
@@ -237,88 +418,124 @@ public static class McpDiagramLayoutHelper
             pendingAuto.Add((input, elType, GetSemanticLayerRank(elType)));
         }
 
-        // Compact layer ranks into sequential rows (max 4 items per row)
+        // Compact layer ranks into sequential rows (max 4 columns per row)
         var nextRow = occupied.Count > 0 ? occupied.Max(c => c.Row) + 1 : 0;
         foreach (var group in pendingAuto.GroupBy(p => p.PreferredRow).OrderBy(g => g.Key))
         {
-            var col = 0;
+            var groupStartRow = nextRow;
+            var lastRowUsed = groupStartRow;
             foreach (var item in group)
             {
-                if (col >= MaxColsPerRow)
-                {
-                    nextRow++;
-                    col = 0;
-                }
+                var (w, h) = SizeOf(item.Input.RefId);
+                var colSpan = Math.Min(MaxColsPerRow, CellsCovered(w, CellStepX, 40));
+                var rowSpan = CellsCovered(h, CellStepY, 30);
 
-                while (occupied.Contains((nextRow, col)))
+                var row = groupStartRow;
+                var col = 0;
+                while (col + colSpan > MaxColsPerRow || !IsFree(occupied, row, col, colSpan, rowSpan))
                 {
                     col++;
-                    if (col >= MaxColsPerRow)
+                    if (col + colSpan > MaxColsPerRow)
                     {
-                        nextRow++;
                         col = 0;
+                        row++;
                     }
                 }
 
-                occupied.Add((nextRow, col));
-                var (w, h) = ResolveSize(item.Input, item.ElementType, childrenByParent.GetValueOrDefault(item.Input.RefId));
+                Mark(occupied, row, col, colSpan, rowSpan);
+                lastRowUsed = Math.Max(lastRowUsed, row + rowSpan - 1);
                 boxes[item.Input.RefId] = new ComputedBox(
                     Math.Round(MarginX + col * CellStepX),
-                    Math.Round(MarginY + baseOffsetY + nextRow * CellStepY),
+                    Math.Round(MarginY + baseOffsetY + row * CellStepY),
                     w,
                     h);
-                col++;
             }
 
-            nextRow++;
+            nextRow = lastRowUsed + 1;
         }
 
-        // Position nested children inside their parent containers (relative coordinates in Vue Flow!)
-        foreach (var (parentRef, children) in childrenByParent)
+        // 4. Convert container-relative boxes to persisted coordinates, top-down
+        var structuralChildren = new HashSet<string>(StringComparer.Ordinal);
+        var absOrigin = new Dictionary<string, (double X, double Y)>(StringComparer.Ordinal);
+        foreach (var (refId, box) in boxes)
         {
-            var childCol = 0;
-            var childRow = 0;
-            double maxRight = 0;
-            double maxBottom = 0;
+            absOrigin[refId] = (box.X, box.Y);
+        }
 
-            foreach (var (childInput, childType) in children)
+        void Resolve(string parentRef)
+        {
+            if (!childrenByParent.TryGetValue(parentRef, out var children))
             {
-                var (cw, ch) = ResolveSize(childInput, childType, childrenByParent.GetValueOrDefault(childInput.RefId));
-                double cx;
-                double cy;
+                return;
+            }
 
-                if (childInput.X.HasValue && childInput.Y.HasValue && double.IsFinite(childInput.X.Value) && double.IsFinite(childInput.Y.Value))
+            var parentAbs = absOrigin[parentRef];
+            foreach (var c in children)
+            {
+                var rel = relBoxes[c.Input.RefId];
+                absOrigin[c.Input.RefId] = (parentAbs.X + rel.X, parentAbs.Y + rel.Y);
+                if (c.Mode == ContainmentMode.Structural)
                 {
-                    cx = Math.Round(childInput.X.Value);
-                    cy = Math.Round(childInput.Y.Value);
+                    structuralChildren.Add(c.Input.RefId);
+                    boxes[c.Input.RefId] = rel;
                 }
                 else
                 {
-                    cx = Math.Round(ContainerPadX + childCol * (Math.Max(cw, 180) + 48));
-                    cy = Math.Round(ContainerPadTop + childRow * (Math.Max(ch, 88) + 40));
-                    childCol++;
-                    if (childCol >= MaxColsPerRow)
-                    {
-                        childCol = 0;
-                        childRow++;
-                    }
+                    boxes[c.Input.RefId] = new ComputedBox(parentAbs.X + rel.X, parentAbs.Y + rel.Y, rel.Width, rel.Height);
                 }
 
-                boxes[childInput.RefId] = new ComputedBox(cx, cy, cw, ch);
-                maxRight = Math.Max(maxRight, cx + cw);
-                maxBottom = Math.Max(maxBottom, cy + ch);
-            }
-
-            // Ensure parent container is large enough to hold its children
-            if (boxes.TryGetValue(parentRef, out var parentBox))
-            {
-                var neededW = Math.Max(parentBox.Width, maxRight + ContainerPadX);
-                var neededH = Math.Max(parentBox.Height, maxBottom + ContainerPadBottom);
-                boxes[parentRef] = parentBox with { Width = Math.Round(neededW), Height = Math.Round(neededH) };
+                Resolve(c.Input.RefId);
             }
         }
 
-        return boxes;
+        foreach (var parentRef in childrenByParent.Keys.Where(k => boxes.ContainsKey(k) && !parentOf.ContainsKey(k)).ToList())
+        {
+            Resolve(parentRef);
+        }
+
+        // Grown containers keep their size in the persisted box
+        foreach (var parentRef in childrenByParent.Keys)
+        {
+            if (!fixedBoxes.ContainsKey(parentRef) && boxes.TryGetValue(parentRef, out var pb))
+            {
+                var (gw, gh) = sizes[parentRef];
+                boxes[parentRef] = pb with { Width = gw, Height = gh };
+            }
+        }
+
+        return new LayoutResult(boxes, structuralChildren, warnings);
+    }
+
+    private static bool HasExplicitXY(McpDiagramNodeInput input) =>
+        input.X.HasValue && input.Y.HasValue && double.IsFinite(input.X.Value) && double.IsFinite(input.Y.Value);
+
+    private static int CellsCovered(double size, double step, double gap) =>
+        Math.Max(1, (int)Math.Ceiling((size + gap) / step));
+
+    private static bool IsFree(HashSet<(int Row, int Col)> occupied, int row, int col, int colSpan, int rowSpan)
+    {
+        for (var r = 0; r < rowSpan; r++)
+        {
+            for (var c = 0; c < colSpan; c++)
+            {
+                if (occupied.Contains((row + r, col + c)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void Mark(HashSet<(int Row, int Col)> occupied, int row, int col, int colSpan, int rowSpan)
+    {
+        for (var r = 0; r < rowSpan; r++)
+        {
+            for (var c = 0; c < colSpan; c++)
+            {
+                occupied.Add((row + r, col + c));
+            }
+        }
     }
 
     public static (string? SourceHandle, string? TargetHandle) ResolveEdgeHandles(
@@ -375,32 +592,15 @@ public static class McpDiagramLayoutHelper
         }
 
         var w = input.Width.HasValue && double.IsFinite(input.Width.Value) && input.Width.Value > 0
-            ? Math.Round(input.Width.Value)
+            ? input.Width.Value
             : defaultW;
         var h = input.Height.HasValue && double.IsFinite(input.Height.Value) && input.Height.Value > 0
-            ? Math.Round(input.Height.Value)
+            ? input.Height.Value
             : defaultH;
-        return (w, h);
-    }
-
-    private static bool IsOccupied(HashSet<(int Row, int Col)> occupied, int row, int col, int span)
-    {
-        for (var i = 0; i < span; i++)
-        {
-            if (occupied.Contains((row, col + i)))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static void MarkOccupied(HashSet<(int Row, int Col)> occupied, int row, int col, int span)
-    {
-        for (var i = 0; i < span; i++)
-        {
-            occupied.Add((row, col + i));
-        }
+        // Free block shapes snap to 20px steps; fixed symbols (events, gateways, lifelines …) keep their size.
+        return NodeSizing.UsesFreeShapeSizeStep(elementType)
+            ? (NodeSizing.SnapSize(elementType, w), NodeSizing.SnapSize(elementType, h))
+            : (Math.Round(w), Math.Round(h));
     }
 
     private static int GetSemanticLayerRank(string elementType)

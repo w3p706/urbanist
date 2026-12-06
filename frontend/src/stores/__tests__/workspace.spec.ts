@@ -35,6 +35,7 @@ const mockGetConsistencyCheck = vi.fn()
 const mockGetProjectAccess = vi.fn()
 const mockGetMentionableUsers = vi.fn()
 const mockBatchUpdateViewLayout = vi.fn()
+const mockMoveViewNode = vi.fn()
 
 vi.mock('@/services/api', () => ({
   ApiError: class ApiError extends Error {},
@@ -47,6 +48,7 @@ vi.mock('@/services/api', () => ({
     getProjectAccess: (...args: unknown[]) => mockGetProjectAccess(...args),
     getMentionableUsers: (...args: unknown[]) => mockGetMentionableUsers(...args),
     batchUpdateViewLayout: (...args: unknown[]) => mockBatchUpdateViewLayout(...args),
+    moveViewNode: (...args: unknown[]) => mockMoveViewNode(...args),
   },
 }))
 
@@ -575,6 +577,7 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
         description: '',
         vendorSupportEndDate: '2028-11-14',
         technologyStandardStatus: 'Approved',
+        technologyAnnualCost: 600,
         lastReviewedAt: null,
         updatedAt: '2026-11-27T10:00:00Z',
         canEdit: true,
@@ -587,6 +590,14 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     expect(store.getTechnologyItemForElement('el-tech-sales')?.vendorSupportEndDate).toBe('2028-11-14')
     expect(store.getPortfolioItemForElement('el-it')?.technologies?.[0].technologyStandardStatus).toBe('Approved')
     expect(store.getPortfolioItemForElement('el-it')?.technologies?.[0].vendorSupportEndDate).toBe('2028-11-14')
+
+    // Technology cost spreads live to the using application (own 150000 + allocated 600) and survives the merge spread-first
+    expect(store.elementById.get('el-tech-sales')?.technologyAnnualCost).toBe(600)
+    expect(store.getTechnologyItemForElement('el-tech-sales')?.technologyAnnualCost).toBe(600)
+    expect(store.getTechnologyItemForElement('el-tech-sales')?.costSharingApplications).toBe(1)
+    expect(store.getPortfolioItemForElement('el-it')?.allocatedTechnologyCost).toBe(600)
+    expect(store.getPortfolioItemForElement('el-it')?.totalAnnualCost).toBe(150600)
+    expect(store.getPortfolioItemForElement('el-it')?.technologyCostShares?.[0]).toMatchObject({ elementId: 'el-tech-sales', sharedByApplications: 1 })
 
     // Package ownership governs canEdit on technologies & model reviews
     expect(store.getTechnologyItemForElement('el-tech-sales')?.canEdit).toBe(true)
@@ -614,6 +625,52 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     expect(store.getPortfolioItemForElement('el-it')?.lastAssessedAt).toBe('2026-11-01T10:00:00Z')
     // Active view remains preserved for returning from Portfolio -> Diagramme
     expect(store.activeViewId).toBe('view-sales')
+  })
+
+  it('tracks element editor requests and comment focus requests, and resets them on unload', async () => {
+    const store = useWorkspaceStore()
+    await store.loadProject('proj-1')
+
+    expect(store.elementEditorRequest).toBeNull()
+    store.openElementEditor('el-it')
+    const first = store.elementEditorRequest
+    expect(first).toMatchObject({ elementId: 'el-it', tab: null })
+    store.openElementEditor('el-it', 'application:data')
+    expect(store.elementEditorRequest?.seq).toBeGreaterThan(first!.seq)
+    expect(store.elementEditorRequest?.tab).toBe('application:data')
+
+    store.elementEditorDirty = true
+    store.closeElementEditor()
+    expect(store.elementEditorRequest).toBeNull()
+    expect(store.elementEditorDirty).toBe(false)
+
+    if (store.canComment) {
+      const before = store.commentsFocusRequest?.seq ?? 0
+      await store.openCommentsForTarget('Element', 'el-it')
+      expect(store.commentsFocusRequest?.seq).toBeGreaterThan(before)
+      expect(store.inspectorTab).toBe('comments')
+    }
+
+    store.openElementEditor('el-it')
+    store.elementEditorDirty = true
+    await store.unloadProject()
+    expect(store.elementEditorRequest).toBeNull()
+    expect(store.elementEditorDirty).toBe(false)
+  })
+
+  it('passes direction "both" through to the impact analysis API', async () => {
+    const store = useWorkspaceStore()
+    await store.loadProject('proj-1')
+    mockGetImpactAnalysis.mockResolvedValueOnce({
+      rootElement: { elementId: 'el-it' },
+      direction: 'both',
+      impactedElements: [],
+      impactedRelationshipIds: [],
+    })
+    await store.runImpactAnalysis({ elementId: 'el-it', direction: 'both' })
+    expect(mockGetImpactAnalysis).toHaveBeenLastCalledWith('proj-1', { elementId: 'el-it', direction: 'both' })
+    expect(store.impactAnalysis?.direction).toBe('both')
+    store.clearImpactAnalysis()
   })
 
   it('computes impact overlay maps, narrows on path focus, and resets on clear/unload', async () => {
@@ -1375,6 +1432,78 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     })
   })
 
+  describe('commitNodePositions while an AI draft is staged', () => {
+    it('keeps draft nodes local but persists moves of existing nodes of the extended view', async () => {
+      const ws = createSampleWorkspace()
+      mockGetWorkspace.mockResolvedValue(ws)
+      mockMoveViewNode.mockImplementation(
+        async (_projectId: string, viewId: string, nodeId: string, payload: { x: number; y: number; width?: number; height?: number }) => ({
+          ...ws.views[0].nodes.find((n) => n.id === nodeId)!,
+          viewId,
+          ...payload,
+        }),
+      )
+
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+
+      const draft = {
+        mode: 'extendView',
+        notation: 'ArchiMate',
+        targetViewId: 'view-sales',
+        proposedViewName: 'Vertriebsprozess',
+        proposedViewType: 'ArchiMateLayered',
+        proposedViewDescription: '',
+        targetPackageId: 'pkg-sales-sub',
+        suggestedModelRootName: null,
+        suggestedModelNotation: null,
+        suggestedPackageName: null,
+        elements: [
+          {
+            refId: 'el-sales', isExisting: true, existingElementId: 'el-sales', alreadyOnTargetView: true,
+            existingViewNodeId: 'node-1', parentRefId: null, packageId: 'pkg-sales-sub',
+            elementType: 'ArchiMate_BusinessProcess', title: 'Auftragsprüfung', alias: '', description: '',
+            matchedBy: 'active-view',
+          },
+          {
+            refId: 'new-1', isExisting: false, existingElementId: null, alreadyOnTargetView: false,
+            existingViewNodeId: null, parentRefId: null, packageId: 'pkg-sales-sub',
+            elementType: 'ArchiMate_ApplicationComponent', title: 'Monitoring', alias: '', description: '',
+            matchedBy: null,
+          },
+        ],
+        relationships: [],
+        warnings: [],
+        stats: { reusedElements: 1, newElements: 1, reusedRelationships: 0, newRelationships: 0, repairAttempts: 0 },
+      }
+      await store.generateAndStageAiDiagram(
+        { prompt: 'x', mode: 'extendView', targetViewId: 'view-sales' } as never,
+        draft as never,
+      )
+      expect(store.hasStagedAiDraft).toBe(true)
+      const stagedNode = store.activeView!.nodes.find((n) => n.id !== 'node-1')!
+      expect(stagedNode).toBeTruthy()
+
+      await store.commitNodePositions('view-sales', [
+        { nodeId: 'node-1', x: 300, y: 220 },
+        { nodeId: stagedNode.id, x: 640, y: 220 },
+      ])
+
+      // Existing node is persisted (and only that one), the draft node only moves locally
+      expect(mockMoveViewNode).toHaveBeenCalledTimes(1)
+      expect(mockMoveViewNode).toHaveBeenCalledWith('proj-1', 'view-sales', 'node-1', {
+        x: 300,
+        y: 220,
+        width: 180,
+        height: 80,
+      })
+      expect(store.activeView!.nodes.find((n) => n.id === 'node-1')).toMatchObject({ x: 300, y: 220 })
+      expect(store.activeView!.nodes.find((n) => n.id === stagedNode.id)).toMatchObject({ x: 640, y: 220 })
+      expect(store.hasStagedAiDraft).toBe(true)
+      expect(store.draggingNodeIds.size).toBe(0)
+    })
+  })
+
   describe('alignActiveViewRows', () => {
     it('aligns top-level nodes into rows, leaves nested children untouched, resets waypoints, and persists via batchUpdateViewLayout', async () => {
       const ws = createSampleWorkspace()
@@ -1448,10 +1577,11 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       expect(res).toEqual({ rowCount: 2, nodeCount: 3, edgeCount: 2 })
       expect(mockBatchUpdateViewLayout).toHaveBeenCalledTimes(1)
       expect(mockBatchUpdateViewLayout).toHaveBeenCalledWith('proj-1', 'view-sales', {
+        // Node centres are snapped to the 10px grid (98px-high nodes -> top edge 1px off the grid)
         nodes: [
-          { nodeId: 'node-top', x: 195, y: 40 },
-          { nodeId: 'node-left', x: 40, y: 268 },
-          { nodeId: 'node-right', x: 350, y: 268 },
+          { nodeId: 'node-top', x: 200, y: 41 },
+          { nodeId: 'node-left', x: 40, y: 271 },
+          { nodeId: 'node-right', x: 350, y: 271 },
         ],
         edges: [
           { edgeId: 'edge-down', sourceHandle: 'bottom', targetHandle: 'top', waypoints: [] },

@@ -55,6 +55,7 @@ import {
 } from '@/types/models'
 import {
   calculatePortfolioAssessment,
+  formatPortfolioCurrency,
   formatPortfolioScore,
   getRecommendationStyle,
 } from '@/utils/portfolioCalculator'
@@ -78,11 +79,19 @@ import {
 const props = defineProps<{
   elementId: string
   tab: ApplicationDetailTab
+  /**
+   * Shown inside the element editor popup: no short list, header or tab bar (the popup has its own), tabs change via
+   * `update:tab` instead of the route, and leaving with unsaved input is handled by the popup.
+   */
+  embedded?: boolean
 }>()
 
 const emit = defineEmits<{
   'open-impact': [elementId: string]
   'show-in-model': [elementId: string]
+  'update:tab': [tab: ApplicationDetailTab]
+  /** Embedded only: a section of the element properties is requested (e.g. the owner). */
+  'open-section': [section: string]
 }>()
 
 const workspace = useWorkspaceStore()
@@ -497,6 +506,7 @@ function setScore(criterionId: string, score: number | null) {
 
 async function saveScores(): Promise<boolean> {
   if (!canEdit.value || !config.value || savingScores.value) return false
+  const prevUndoId = workspace.lastUndoEntryId
   savingScores.value = true
   try {
     const scoresPayload = config.value.criteria.map((c) => ({
@@ -508,7 +518,7 @@ async function saveScores(): Promise<boolean> {
       justification: noteDraft.value.trim() || null,
     })
     scoresDirty.value = false
-    toast.success('Kriterienbewertung erfolgreich gespeichert.')
+    toast.success('Kriterienbewertung erfolgreich gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
     return true
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Bewertung konnte nicht gespeichert werden.')
@@ -528,6 +538,7 @@ async function saveManualOverride(): Promise<boolean> {
     toast.error('Für eine manuelle Handlungsempfehlung ist eine Begründung erforderlich.')
     return false
   }
+  const prevUndoId = workspace.lastUndoEntryId
   savingManual.value = true
   try {
     await workspace.updateApplicationManualRecommendation(props.elementId, {
@@ -535,7 +546,7 @@ async function saveManualOverride(): Promise<boolean> {
       justification: manualJustDraft.value.trim(),
     })
     manualDirty.value = false
-    toast.success('Manuelle Handlungsempfehlung gespeichert.')
+    toast.success('Manuelle Handlungsempfehlung gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
     return true
   } catch (err) {
     toast.error(
@@ -549,6 +560,7 @@ async function saveManualOverride(): Promise<boolean> {
 
 async function clearManualOverride(): Promise<boolean> {
   if (!canEdit.value || savingManual.value) return false
+  const prevUndoId = workspace.lastUndoEntryId
   savingManual.value = true
   try {
     await workspace.updateApplicationManualRecommendation(props.elementId, {
@@ -558,7 +570,10 @@ async function clearManualOverride(): Promise<boolean> {
     manualRecDraft.value = ''
     manualJustDraft.value = ''
     manualDirty.value = false
-    toast.info('Manuelle Abweichung aufgehoben – es gilt wieder die automatische Empfehlung.')
+    toast.info(
+      'Manuelle Abweichung aufgehoben – es gilt wieder die automatische Empfehlung.',
+      workspace.consumeUndoToastAction(prevUndoId),
+    )
     return true
   } catch (err) {
     toast.error(
@@ -587,6 +602,7 @@ async function saveMetadata(): Promise<boolean> {
     return false
   }
 
+  const prevUndoId = workspace.lastUndoEntryId
   savingMeta.value = true
   try {
     await workspace.patchApplicationPortfolioMetadata(props.elementId, {
@@ -605,7 +621,7 @@ async function saveMetadata(): Promise<boolean> {
       justification: noteDraft.value.trim() || null,
     })
     metadataDirty.value = false
-    toast.success('Applikationseigenschaften gespeichert.')
+    toast.success('Applikationseigenschaften gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
     return true
   } catch (err) {
     toast.error(
@@ -619,18 +635,26 @@ async function saveMetadata(): Promise<boolean> {
 
 async function savePlateauStatuses(): Promise<boolean> {
   if (!canEdit.value || savingTargetStatus.value) return false
+  const prevUndoId = workspace.lastUndoEntryId
   savingTargetStatus.value = true
   try {
-    for (const plateau of workspace.portfolioPlateaus) {
-      const draft = plateauDrafts.value[plateau.elementId] ?? ''
-      if (draft === storedPlateauStatus(item.value, plateau.elementId)) continue
-      await workspace.setApplicationPlateauStatus(props.elementId, plateau.elementId, {
-        targetStatus: draft || null,
-        justification: noteDraft.value.trim() || null,
-      })
-    }
+    const elTitle = item.value?.title ?? 'Applikation'
+    await workspace.runUndoGroup(
+      `Zielbildstatus für „${elTitle}“ geändert`,
+      async () => {
+        for (const plateau of workspace.portfolioPlateaus) {
+          const draft = plateauDrafts.value[plateau.elementId] ?? ''
+          if (draft === storedPlateauStatus(item.value, plateau.elementId)) continue
+          await workspace.setApplicationPlateauStatus(props.elementId, plateau.elementId, {
+            targetStatus: draft || null,
+            justification: noteDraft.value.trim() || null,
+          })
+        }
+      },
+      { area: 'portfolio', elementId: props.elementId },
+    )
     targetStatusDirty.value = false
-    toast.success('Zielbildstatus gespeichert.')
+    toast.success('Zielbildstatus gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
     return true
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Zielbildstatus konnte nicht gespeichert werden.')
@@ -651,6 +675,7 @@ async function saveException() {
     return
   }
 
+  const prevUndoId = workspace.lastUndoEntryId
   savingException.value = true
   try {
     if (editingExceptionId.value) {
@@ -661,7 +686,7 @@ async function saveException() {
         linkedElementId: exLinkedElementIdDraft.value || null,
         closedAt: exClosedAtDraft.value.trim() || null,
       })
-      toast.success('Ausnahme aktualisiert.')
+      toast.success('Ausnahme aktualisiert.', workspace.consumeUndoToastAction(prevUndoId))
     } else {
       await workspace.createApplicationException(props.elementId, {
         title: exTitleDraft.value.trim(),
@@ -670,7 +695,7 @@ async function saveException() {
         linkedElementId: exLinkedElementIdDraft.value || null,
         closedAt: exClosedAtDraft.value.trim() || null,
       })
-      toast.success('Ausnahme erfasst.')
+      toast.success('Ausnahme erfasst.', workspace.consumeUndoToastAction(prevUndoId))
     }
     resetExceptionForm()
     hasExternalUpdateNotice.value = false
@@ -687,10 +712,14 @@ async function setRetiredWithoutSuccessor(value: boolean) {
     toast.error('«Ersatzlose Stilllegung» ist erst möglich, wenn keine Nachfolger mehr zugeordnet sind.')
     return
   }
+  const prevUndoId = workspace.lastUndoEntryId
   savingSuccession.value = true
   try {
     await workspace.patchApplicationPortfolioMetadata(props.elementId, { retiredWithoutSuccessor: value })
-    toast.success(value ? 'Als «Ersatzlose Stilllegung» markiert.' : 'Nachfolge auf «Nachfolge offen» gesetzt.')
+    toast.success(
+      value ? 'Als «Ersatzlose Stilllegung» markiert.' : 'Nachfolge auf «Nachfolge offen» gesetzt.',
+      workspace.consumeUndoToastAction(prevUndoId),
+    )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Nachfolgestatus konnte nicht gespeichert werden.')
   } finally {
@@ -704,6 +733,7 @@ async function saveSuccession() {
     toast.error('Bitte wähle eine Nachfolger-Applikation aus.')
     return
   }
+  const prevUndoId = workspace.lastUndoEntryId
   savingSuccession.value = true
   try {
     const scope = succScopeDraft.value.trim()
@@ -712,13 +742,13 @@ async function saveSuccession() {
         successorElementId: succSuccessorDraft.value,
         scope,
       })
-      toast.success('Nachfolgezuordnung aktualisiert.')
+      toast.success('Nachfolgezuordnung aktualisiert.', workspace.consumeUndoToastAction(prevUndoId))
     } else {
       await workspace.createApplicationSuccession(props.elementId, {
         successorElementId: succSuccessorDraft.value,
         scope,
       })
-      toast.success('Nachfolger zugeordnet.')
+      toast.success('Nachfolger zugeordnet.', workspace.consumeUndoToastAction(prevUndoId))
     }
     resetSuccessionForm()
   } catch (err) {
@@ -730,11 +760,12 @@ async function saveSuccession() {
 
 async function deleteSuccession(s: ApplicationSuccessionDto) {
   if (!canEdit.value || savingSuccession.value) return
+  const prevUndoId = workspace.lastUndoEntryId
   savingSuccession.value = true
   try {
     await workspace.deleteApplicationSuccession(props.elementId, s.id)
     if (editingSuccessionId.value === s.id) resetSuccessionForm()
-    toast.info(`Zuordnung zu «${s.successorTitle}» entfernt.`)
+    toast.info(`Zuordnung zu «${s.successorTitle}» entfernt.`, workspace.consumeUndoToastAction(prevUndoId))
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Nachfolgezuordnung konnte nicht entfernt werden.')
   } finally {
@@ -744,13 +775,14 @@ async function deleteSuccession(s: ApplicationSuccessionDto) {
 
 async function closeException(ex: ApplicationExceptionDto) {
   if (!canEdit.value || savingException.value) return
+  const prevUndoId = workspace.lastUndoEntryId
   savingException.value = true
   try {
     await workspace.closeApplicationException(props.elementId, ex.id, {})
     if (editingExceptionId.value === ex.id) {
       resetExceptionForm()
     }
-    toast.success(`Ausnahme «${ex.title}» abgeschlossen.`)
+    toast.success(`Ausnahme «${ex.title}» abgeschlossen.`, workspace.consumeUndoToastAction(prevUndoId))
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Ausnahme konnte nicht abgeschlossen werden.')
   } finally {
@@ -760,13 +792,14 @@ async function closeException(ex: ApplicationExceptionDto) {
 
 async function deleteException(ex: ApplicationExceptionDto) {
   if (!canEdit.value || savingException.value) return
+  const prevUndoId = workspace.lastUndoEntryId
   savingException.value = true
   try {
     await workspace.deleteApplicationException(props.elementId, ex.id)
     if (editingExceptionId.value === ex.id) {
       resetExceptionForm()
     }
-    toast.info(`Ausnahme «${ex.title}» gelöscht.`)
+    toast.info(`Ausnahme «${ex.title}» gelöscht.`, workspace.consumeUndoToastAction(prevUndoId))
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Ausnahme konnte nicht gelöscht werden.')
   } finally {
@@ -789,36 +822,50 @@ const saving = computed(
 )
 
 async function saveScoresTab(): Promise<boolean> {
+  const elTitle = item.value?.title ?? 'Applikation'
   let ok = true
-  if (scoresDirty.value) ok = (await saveScores()) && ok
-  if (manualDirty.value) {
-    if (manualRecDraft.value) ok = (await saveManualOverride()) && ok
-    else if (item.value?.hasManualOverride) ok = (await clearManualOverride()) && ok
-    else manualDirty.value = false
-  }
+  await workspace.runUndoGroup(
+    `Bewertung für „${elTitle}“ gespeichert`,
+    async () => {
+      if (scoresDirty.value) ok = (await saveScores()) && ok
+      if (manualDirty.value) {
+        if (manualRecDraft.value) ok = (await saveManualOverride()) && ok
+        else if (item.value?.hasManualOverride) ok = (await clearManualOverride()) && ok
+        else manualDirty.value = false
+      }
+    },
+    { area: 'portfolio', elementId: props.elementId },
+  )
   return ok
 }
 
 async function saveTargetTab(): Promise<boolean> {
+  const elTitle = item.value?.title ?? 'Applikation'
   let ok = true
-  if (targetStatusDirty.value) ok = (await savePlateauStatuses()) && ok
-  // Open forms are saved when they are complete, otherwise they are dropped
-  if (exDirty.value) {
-    if (exTitleDraft.value.trim() && exRationaleDraft.value.trim()) {
-      await saveException()
-      ok = !exDirty.value && ok
-    } else {
-      resetExceptionForm()
-    }
-  }
-  if (succDirty.value) {
-    if (succSuccessorDraft.value) {
-      await saveSuccession()
-      ok = !succDirty.value && ok
-    } else {
-      resetSuccessionForm()
-    }
-  }
+  await workspace.runUndoGroup(
+    `Zielplanung für „${elTitle}“ gespeichert`,
+    async () => {
+      if (targetStatusDirty.value) ok = (await savePlateauStatuses()) && ok
+      // Open forms are saved when they are complete, otherwise they are dropped
+      if (exDirty.value) {
+        if (exTitleDraft.value.trim() && exRationaleDraft.value.trim()) {
+          await saveException()
+          ok = !exDirty.value && ok
+        } else {
+          resetExceptionForm()
+        }
+      }
+      if (succDirty.value) {
+        if (succSuccessorDraft.value) {
+          await saveSuccession()
+          ok = !succDirty.value && ok
+        } else {
+          resetSuccessionForm()
+        }
+      }
+    },
+    { area: 'portfolio', elementId: props.elementId },
+  )
   return ok
 }
 
@@ -835,10 +882,21 @@ async function saveTab(tab: ApplicationDetailTab): Promise<boolean> {
 }
 
 async function saveAllDirty(): Promise<boolean> {
-  for (const tab of APPLICATION_DETAIL_TABS) {
-    if (dirtyTabs.value[tab] && !(await saveTab(tab))) return false
-  }
-  return true
+  const elTitle = item.value?.title ?? 'Applikation'
+  let ok = true
+  await workspace.runUndoGroup(
+    `Änderungen an „${elTitle}“ gespeichert`,
+    async () => {
+      for (const tab of APPLICATION_DETAIL_TABS) {
+        if (dirtyTabs.value[tab] && !(await saveTab(tab))) {
+          ok = false
+          break
+        }
+      }
+    },
+    { area: 'portfolio', elementId: props.elementId },
+  )
+  return ok
 }
 
 // ─── Unsaved changes: ask before leaving the tab, the application or the page (PF-44) ──────────
@@ -847,7 +905,7 @@ const leaveRequest = ref<RouteLocationNormalized | null>(null)
 let bypassGuard = false
 
 const removeGuard = router.beforeEach((to, from) => {
-  if (bypassGuard || !hasUnsaved.value) return true
+  if (props.embedded || bypassGuard || !hasUnsaved.value) return true
   const sameView =
     to.name === from.name &&
     to.params.elementId === from.params.elementId &&
@@ -898,7 +956,12 @@ function goToApplication(elementId: string | null) {
 }
 
 function goToTab(tab: ApplicationDetailTab) {
-  if (tab === props.tab || !nav.projectId.value) return
+  if (tab === props.tab) return
+  if (props.embedded) {
+    emit('update:tab', tab)
+    return
+  }
+  if (!nav.projectId.value) return
   void router.push(applicationDetailLocation(nav.projectId.value, props.elementId, tab, nav.filterQuery.value))
 }
 
@@ -908,6 +971,7 @@ function backToList() {
 }
 
 function onWindowKeydown(event: KeyboardEvent) {
+  if (props.embedded) return
   if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   if (isEditableTarget(event.target)) return
@@ -934,7 +998,7 @@ onMounted(() => {
 onBeforeUnmount(() => resizeObserver?.disconnect())
 
 const autoCollapsed = computed(() => pageWidth.value > 0 && pageWidth.value < 1100)
-const listOpen = computed(() => !prefs.detailListCollapsed && !autoCollapsed.value)
+const listOpen = computed(() => !props.embedded && !prefs.detailListCollapsed && !autoCollapsed.value)
 
 const listSearch = ref('')
 const listItems = computed(() => {
@@ -944,7 +1008,8 @@ const listItems = computed(() => {
 })
 
 function openOwnership() {
-  workspace.requestInspectorSection('ownership')
+  if (props.embedded) emit('open-section', 'ownership')
+  else workspace.requestInspectorSection('ownership')
 }
 
 const missingLabels = computed(() =>
@@ -996,6 +1061,14 @@ function prettyJson(raw: string): string {
   }
 }
 
+defineExpose({
+  hasUnsaved,
+  dirtyTabs,
+  saveAllDirty,
+  discardAll: () => syncAllDraftsFromItem(item.value),
+  openExceptionsCount,
+})
+
 const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   'Invest',
   'Migrate',
@@ -1005,7 +1078,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
 </script>
 
 <template>
-  <div ref="rootEl" class="detail-page" :class="{ 'list-open': listOpen }">
+  <div ref="rootEl" class="detail-page" :class="{ 'list-open': listOpen, 'is-embedded': embedded }">
     <!-- Short list of the filtered applications (PF-41) -->
     <aside v-if="listOpen" class="detail-list" aria-label="Applikationen der aktuellen Filterung">
       <div class="detail-list-head">
@@ -1038,7 +1111,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
     </aside>
 
     <section class="detail-main" aria-label="Applikationsdetails">
-      <header class="detail-head">
+      <header v-if="!embedded" class="detail-head">
         <div class="detail-head-left">
           <button
             v-if="!listOpen"
@@ -1124,7 +1197,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
         </div>
       </dl>
 
-      <div class="detail-tabs" role="tablist" aria-label="Bereiche der Detailseite">
+      <div v-if="!embedded" class="detail-tabs" role="tablist" aria-label="Bereiche der Detailseite">
         <button
           v-for="t in APPLICATION_DETAIL_TABS"
           :key="t"
@@ -1153,7 +1226,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
 
       <div v-if="!item || !config" class="detail-missing">
         Diese Applikation wurde nicht gefunden oder ist im Workspace nicht mehr vorhanden.
-        <button type="button" class="btn btn-secondary btn-sm" @click="backToList">Zur Liste</button>
+        <button v-if="!embedded" type="button" class="btn btn-secondary btn-sm" @click="backToList">Zur Liste</button>
       </div>
 
       <div v-else class="detail-content">
@@ -1614,6 +1687,54 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
               </p>
             </section>
           </form>
+
+          <!-- Kosten: eigene + anteilige Technologiekosten -->
+          <section class="sub-card cost-card" aria-label="Kostenübersicht">
+            <h4 class="sub-card-title"><Cpu :size="14" /> Kosten</h4>
+            <dl class="cost-summary">
+              <div>
+                <dt>Eigene Kosten</dt>
+                <dd>{{ formatPortfolioCurrency(item.annualOperatingCost, config.currencyCode) }}</dd>
+              </div>
+              <div>
+                <dt>Anteilige Technologiekosten</dt>
+                <dd>{{ formatPortfolioCurrency(item.allocatedTechnologyCost, config.currencyCode) }}</dd>
+              </div>
+              <div class="cost-total">
+                <dt>Total</dt>
+                <dd>{{ formatPortfolioCurrency(item.totalAnnualCost, config.currencyCode) }}</dd>
+              </div>
+            </dl>
+            <p v-if="item.lifecycleStatus === 'Retired'" class="muted-note">
+              Ausgemusterte Applikationen erhalten keinen Anteil an den Technologiekosten.
+            </p>
+            <p v-else-if="(item.technologyCostShares?.length ?? 0) === 0" class="muted-note">
+              Für die verknüpften Technologien sind keine jährlichen Kosten erfasst.
+            </p>
+            <table v-else class="cost-table">
+              <thead>
+                <tr>
+                  <th>Technologieelement</th>
+                  <th class="num">Jahreskosten</th>
+                  <th class="num">Geteilt durch</th>
+                  <th class="num">Anteil</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in item.technologyCostShares" :key="s.elementId">
+                  <td>
+                    <button type="button" class="link-btn" @click="nav.openTechnology(s.elementId)">{{ s.title }}</button>
+                    <span class="chip-sub">
+                      · {{ s.linkKind === 'DirectServing' ? 'direkt' : s.linkKind === 'ViaTechnologyService' ? 'über Technology Service' : 'abgeleitet' }}
+                    </span>
+                  </td>
+                  <td class="num">{{ formatPortfolioCurrency(s.annualCost, config.currencyCode) }}</td>
+                  <td class="num">{{ s.sharedByApplications }}</td>
+                  <td class="num">{{ formatPortfolioCurrency(s.share, config.currencyCode) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
 
           <!-- Verknüpfte Elemente (Capabilities, Technologien, Flows, Interfaces) -->
           <section class="sub-card">
@@ -2103,6 +2224,14 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   display: flex;
   background: var(--bg-app);
   position: relative;
+}
+
+.detail-page.is-embedded {
+  background: transparent;
+}
+
+.detail-page.is-embedded .metrics {
+  padding-top: 12px;
 }
 
 .detail-list {
@@ -2942,6 +3071,47 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.cost-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.cost-summary dt {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.cost-summary dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-total dd {
+  color: var(--accent);
+}
+
+.cost-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.cost-table th,
+.cost-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.cost-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .sub-card-meta,

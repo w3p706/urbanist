@@ -710,6 +710,124 @@ public sealed class PortfolioTests : IDisposable
     }
 
     [Fact]
+    public async Task Portfolio_Stewardship_DerivedTechnologies_SharedAggregatedElement_DoesNotFanOutToAllHosts()
+    {
+        using var alice = await CreateAuthedClientAsync("alice@example.com", "Demo1234!");
+        var (projectId, pkgId, smokepingAppId) = await CreateProjectWithAppAsync(alice, "Monitoring");
+        var osOnlyApp = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateApplicationComponent, "Intranet");
+        var containerApp = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateApplicationComponent, "Shop");
+
+        var hoster = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "Rechenzentrum");
+        var nodeA = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "Host A");
+        var nodeB = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "Host B");
+        var nodeC = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "Host C");
+        var ubuntu = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "Ubuntu 20.04");
+        var smokeping = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "Smokeping");
+
+        // Hoster composes all three hosts; each host aggregates the shared OS element
+        foreach (var node in new[] { nodeA, nodeB, nodeC })
+        {
+            await CreateRelationshipAsync(alice, projectId, hoster.Id, node.Id, RelationshipTypes.Composition);
+            await CreateRelationshipAsync(alice, projectId, node.Id, ubuntu.Id, RelationshipTypes.Aggregation);
+        }
+        await CreateRelationshipAsync(alice, projectId, nodeA.Id, smokeping.Id, RelationshipTypes.Composition);
+
+        await CreateRelationshipAsync(alice, projectId, ubuntu.Id, smokepingAppId, RelationshipTypes.Serving);
+        await CreateRelationshipAsync(alice, projectId, smokeping.Id, smokepingAppId, RelationshipTypes.Serving);
+        await CreateRelationshipAsync(alice, projectId, ubuntu.Id, osOnlyApp.Id, RelationshipTypes.Serving);
+
+        // Single-parent chain: Container -> Docker Engine -> Host D (unchanged behaviour)
+        var nodeD = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "Host D");
+        var docker = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "Docker Engine");
+        var container = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "Shop-Container");
+        await CreateRelationshipAsync(alice, projectId, nodeD.Id, docker.Id, RelationshipTypes.Aggregation);
+        await CreateRelationshipAsync(alice, projectId, docker.Id, container.Id, RelationshipTypes.Composition);
+        await CreateRelationshipAsync(alice, projectId, container.Id, containerApp.Id, RelationshipTypes.Serving);
+
+        var overview = (await alice.GetFromJsonAsync<PortfolioOverviewDto>($"/api/projects/{projectId}/portfolio", JsonOptions))!;
+
+        // Application reaching Host A via Smokeping: only Host A (+ its hoster) is derived, not B/C
+        var monitoring = overview.Items.Single(i => i.ElementId == smokepingAppId).Technologies!;
+        Assert.Contains(monitoring, t => t.ElementId == ubuntu.Id && t.LinkKind == "DirectServing");
+        Assert.Contains(monitoring, t => t.ElementId == smokeping.Id && t.LinkKind == "DirectServing");
+        Assert.Contains(monitoring, t => t.ElementId == nodeA.Id && t.LinkKind == "Derived");
+        Assert.Contains(monitoring, t => t.ElementId == hoster.Id && t.LinkKind == "Derived");
+        Assert.DoesNotContain(monitoring, t => t.ElementId == nodeB.Id || t.ElementId == nodeC.Id);
+
+        // Application served only by the shared OS: host is ambiguous, but the common hoster is still derived
+        var intranet = overview.Items.Single(i => i.ElementId == osOnlyApp.Id).Technologies!;
+        Assert.Contains(intranet, t => t.ElementId == ubuntu.Id && t.LinkKind == "DirectServing");
+        Assert.Contains(intranet, t => t.ElementId == hoster.Id && t.LinkKind == "Derived");
+        Assert.DoesNotContain(intranet, t => t.ElementId == nodeA.Id || t.ElementId == nodeB.Id || t.ElementId == nodeC.Id);
+
+        // Single-parent chain still derives every hosting ancestor
+        var shop = overview.Items.Single(i => i.ElementId == containerApp.Id).Technologies!;
+        Assert.Contains(shop, t => t.ElementId == container.Id && t.LinkKind == "DirectServing");
+        Assert.Contains(shop, t => t.ElementId == docker.Id && t.LinkKind == "Derived");
+        Assert.Contains(shop, t => t.ElementId == nodeD.Id && t.LinkKind == "Derived");
+        Assert.Equal(3, shop.Count);
+
+        // Technology portfolio mirrors the same links
+        Assert.Empty(overview.Technologies!.Single(t => t.ElementId == nodeB.Id).LinkedApplications);
+        Assert.Equal(2, overview.Technologies!.Single(t => t.ElementId == hoster.Id).LinkedApplications.Count);
+    }
+
+    [Fact]
+    public async Task Portfolio_Stewardship_DerivedTechnologies_IncludeOperatingSystemServingDerivedHost()
+    {
+        using var alice = await CreateAuthedClientAsync("alice@example.com", "Demo1234!");
+        var (projectId, pkgId, shopAppId) = await CreateProjectWithAppAsync(alice, "Shop");
+        var otherAppId = (await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateApplicationComponent, "Intranet")).Id;
+
+        // Shared OS element serving two hosts; each host runs its own Docker Engine with one container
+        var debian = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "Debian 12");
+        var nodeA = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "docker-1");
+        var nodeB = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateNode, "docker-2");
+        var dockerA = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "Docker Engine (docker-1)");
+        var dockerB = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "Docker Engine (docker-2)");
+        var containerA = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "shop-1");
+        var containerB = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "intranet-1");
+        var wireGuard = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateSystemSoftware, "WireGuard");
+
+        await CreateRelationshipAsync(alice, projectId, debian.Id, nodeA.Id, RelationshipTypes.Serving);
+        await CreateRelationshipAsync(alice, projectId, debian.Id, nodeB.Id, RelationshipTypes.Serving);
+        await CreateRelationshipAsync(alice, projectId, nodeA.Id, dockerA.Id, RelationshipTypes.Aggregation);
+        await CreateRelationshipAsync(alice, projectId, nodeB.Id, dockerB.Id, RelationshipTypes.Aggregation);
+        await CreateRelationshipAsync(alice, projectId, dockerA.Id, containerA.Id, RelationshipTypes.Composition);
+        await CreateRelationshipAsync(alice, projectId, dockerB.Id, containerB.Id, RelationshipTypes.Composition);
+        await CreateRelationshipAsync(alice, projectId, containerA.Id, shopAppId, RelationshipTypes.Serving);
+        await CreateRelationshipAsync(alice, projectId, containerB.Id, otherAppId, RelationshipTypes.Serving);
+        // Sibling software aggregated by the host is not a platform dependency of its applications
+        await CreateRelationshipAsync(alice, projectId, nodeA.Id, wireGuard.Id, RelationshipTypes.Aggregation);
+
+        // Service-to-service chains are not followed
+        var dns = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateTechnologyService, "DNS");
+        var registrar = await CreateElementAsync(alice, projectId, pkgId, ElementTypes.ArchiMateTechnologyService, "Domain-Registrierung");
+        await CreateRelationshipAsync(alice, projectId, registrar.Id, dns.Id, RelationshipTypes.Serving);
+        await CreateRelationshipAsync(alice, projectId, dns.Id, shopAppId, RelationshipTypes.Serving);
+
+        var overview = (await alice.GetFromJsonAsync<PortfolioOverviewDto>($"/api/projects/{projectId}/portfolio", JsonOptions))!;
+
+        var shop = overview.Items.Single(i => i.ElementId == shopAppId).Technologies!;
+        Assert.Contains(shop, t => t.ElementId == containerA.Id && t.LinkKind == "DirectServing");
+        Assert.Contains(shop, t => t.ElementId == dns.Id && t.LinkKind == "DirectServing");
+        Assert.Contains(shop, t => t.ElementId == dockerA.Id && t.LinkKind == "Derived");
+        Assert.Contains(shop, t => t.ElementId == nodeA.Id && t.LinkKind == "Derived");
+        Assert.Contains(shop, t => t.ElementId == debian.Id && t.LinkKind == "Derived");
+        Assert.DoesNotContain(shop, t => t.ElementId == nodeB.Id || t.ElementId == dockerB.Id);
+        Assert.DoesNotContain(shop, t => t.ElementId == wireGuard.Id || t.ElementId == registrar.Id);
+        Assert.Equal(5, shop.Count);
+
+        var intranet = overview.Items.Single(i => i.ElementId == otherAppId).Technologies!;
+        Assert.Contains(intranet, t => t.ElementId == debian.Id && t.LinkKind == "Derived");
+        Assert.Contains(intranet, t => t.ElementId == nodeB.Id && t.LinkKind == "Derived");
+        Assert.DoesNotContain(intranet, t => t.ElementId == nodeA.Id);
+
+        // Technology portfolio lists both applications for the shared OS
+        Assert.Equal(2, overview.Technologies!.Single(t => t.ElementId == debian.Id).LinkedApplications.Count);
+    }
+
+    [Fact]
     public async Task Portfolio_Stewardship_ActivePlateauSwitching_And_TargetStatusValidation()
     {
         using var alice = await CreateAuthedClientAsync("alice@example.com", "Demo1234!");

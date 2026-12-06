@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { useToastStore } from '@/stores/toast'
+import { useToastStore, type ToastItem } from '@/stores/toast'
 import { CheckCircle2, AlertCircle, Info, AlertTriangle, X } from 'lucide-vue-next'
 
 const toast = useToastStore()
+
+function runAction(item: ToastItem) {
+  toast.remove(item.id)
+  void item.action?.onClick()
+}
 </script>
 
 <template>
@@ -19,6 +24,14 @@ const toast = useToastStore()
         <AlertTriangle v-else-if="item.type === 'warning'" :size="16" class="toast-icon" />
         <Info v-else :size="16" class="toast-icon" />
         <span class="toast-msg">{{ item.message }}</span>
+        <button
+          v-if="item.action"
+          class="toast-action"
+          type="button"
+          @click="runAction(item)"
+        >
+          {{ item.action.label }}
+        </button>
         <button class="toast-close" type="button" @click="toast.remove(item.id)">
           <X :size="14" />
         </button>
@@ -84,6 +97,25 @@ const toast = useToastStore()
 
 .toast-msg {
   flex: 1;
+}
+
+.toast-action {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.toast-action:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 
 .toast-close {

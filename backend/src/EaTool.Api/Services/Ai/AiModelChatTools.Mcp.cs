@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using EaTool.Api.Contracts;
 using EaTool.Api.Domain;
+using EaTool.Api.Services.Layout;
 using EaTool.Api.Services.Mcp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -287,11 +288,21 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     CreateOrExtendDiagramViewAsync,
                     "create_or_extend_diagram_view",
-                    "Erstellt eine neue View oder erweitert eine bestehende View mit bestehenden und/oder neuen Elementen und Beziehungen inkl. Metamodell-Validierung, automatischem kollisionsfreiem Layout und SignalR-Live-Sync."),
+                    "Erstellt eine neue View oder erweitert eine bestehende View mit bestehenden und/oder neuen Elementen und Beziehungen inkl. Metamodell-Validierung, automatischem kollisionsfreiem Layout und SignalR-Live-Sync. Verschachtelung über parentRefId: echt nur für BPMN-Container und UML-Lifelines, visuell für ArchiMate_Grouping/Location/Node/Plateau und UML-Packages/-Frames; sonst Warnung in 'warnings'."),
                 RequiredScope: McpScopes.Write,
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
                 Annotations: new McpToolAnnotations("View erstellen/erweitern", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: false, OpenWorldHint: false)));
+
+            list.Add(new(
+                CreateTool(
+                    AlignViewRowsAsync,
+                    "align_view_rows",
+                    "Richtet eine bestehende View aus wie die Studio-Funktion „Zeilen ausrichten“: gruppiert die Darstellungen der obersten Ebene nach ihrer Y-Position in Zeilen, sortiert jede Zeile von links nach rechts, setzt einheitliche Abstände, zentriert schmalere Zeilen, legt alle Mittelpunkte auf das 10-px-Raster und wählt gerade Anschlüsse (rechts/links innerhalb einer Zeile, unten/oben zwischen Zeilen). Verschachtelte Darstellungen bewegen sich mit ihrem Container. Manuelle Knickpunkte der Verbindungen werden entfernt. Inkl. SignalR-Live-Sync."),
+                RequiredScope: McpScopes.Write,
+                RequiresCommentRole: false,
+                RequiresEditRole: true,
+                Annotations: new McpToolAnnotations("View-Zeilen ausrichten", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)));
 
             list.Add(new(
                 CreateTool(
@@ -347,7 +358,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     UpdateTechnologyGovernanceAsync,
                     "update_technology_governance",
-                    "Pflegt Hersteller-Supportende (YYYY-MM-DD) und Standardstatus (Approved, Trial, Restricted, Retired) direkt am semantischen Technologieelement (System Software, Node, Technology Service) inkl. Historisierung & SignalR-Sync."),
+                    "Pflegt Hersteller-Supportende (YYYY-MM-DD), Standardstatus (Approved, Trial, Restricted, Retired) und jährliche Betriebskosten direkt am semantischen Technologieelement (System Software, Node, Technology Service) inkl. Historisierung & SignalR-Sync. Die Kosten werden gleichmässig auf die nutzenden Applikationen umgelegt (ausgemusterte ausgenommen)."),
                 RequiredScope: McpScopes.Write,
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
@@ -903,6 +914,7 @@ public sealed partial class AiModelChatTools
         [Description("Optionale UUID des Ziel-Packages (falls leer, wird das erste Package genutzt oder automatisch angelegt).")] string? targetPackageId = null,
         [Description("Liste der zu platzierenden Darstellungen (Parameter nodes; bestehende Elemente per existingElementId oder neue Elemente mit elementType + title).")] List<McpDiagramNodeInput>? nodes = null,
         [Description("Optionale Liste von Beziehungen (Parameter edges) zwischen den refIds der nodes-Liste.")] List<McpDiagramEdgeInput>? edges = null,
+        [Description("Optional: true richtet danach die ganze View aus wie align_view_rows („Zeilen ausrichten“). Empfohlen für neue Views, damit Verbindungen gerade verlaufen. Achtung: Bei mode='extendView' werden auch bestehende Darstellungen neu angeordnet, und explizite x/y-Werte werden überschrieben.")] bool alignRows = false,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -1073,7 +1085,8 @@ public sealed partial class AiModelChatTools
             }
         }
 
-        var boxes = McpDiagramLayoutHelper.ComputeLayout(layoutInputs, baseOffsetY);
+        var layout = McpDiagramLayoutHelper.ComputeLayout(layoutInputs, baseOffsetY);
+        var boxes = layout.Boxes;
 
         var applyNodes = new List<ApplyAiNodeRequest>(nodes.Count);
         foreach (var node in nodes)
@@ -1086,7 +1099,7 @@ public sealed partial class AiModelChatTools
                 ExistingElementId: r.ExistingElementId,
                 AlreadyOnTargetView: r.AlreadyOnView,
                 ExistingViewNodeId: r.ExistingViewNodeId,
-                ParentRefId: string.IsNullOrWhiteSpace(node.ParentRefId) ? null : node.ParentRefId.Trim(),
+                ParentRefId: layout.StructuralChildRefs.Contains(node.RefId) ? node.ParentRefId!.Trim() : null,
                 PackageId: r.PackageId,
                 ElementType: r.ElementType,
                 Title: r.Title,
@@ -1226,6 +1239,15 @@ public sealed partial class AiModelChatTools
                 targetId: result.View.Id,
                 targetLabel: result.View.Name);
 
+            object? rowAlignment = null;
+            if (alignRows)
+            {
+                var aligned = await AlignViewRowsCoreAsync(result.View.Id, ct);
+                rowAlignment = aligned.Error is not null
+                    ? new { applied = false, error = aligned.Error }
+                    : new { applied = true, rowCount = aligned.RowCount, nodeCount = aligned.NodeCount, edgeCount = aligned.EdgeCount };
+            }
+
             return new
             {
                 applied = true,
@@ -1241,17 +1263,147 @@ public sealed partial class AiModelChatTools
                     totalNodes = result.View.Nodes.Count,
                     totalEdges = result.View.Edges.Count
                 },
+                rowAlignment,
                 createdModelRoots = result.CreatedModelRoots.Select(r => new { r.Id, r.Name, r.Notation }),
                 createdPackages = result.CreatedPackages.Select(p => new { p.Id, p.Name }),
                 createdElements = result.CreatedElements.Select(e => new { e.Id, e.Title, e.ElementType }),
                 createdRelationships = result.CreatedRelationships.Select(r => new { r.Id, r.RelationshipType, r.SourceElementId, r.TargetElementId }),
                 addedViewNodeCount = result.CreatedViewNodes.Count,
-                addedViewEdgeCount = result.CreatedViewEdges.Count
+                addedViewEdgeCount = result.CreatedViewEdges.Count,
+                warnings = layout.Warnings
             };
         }
         catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or AiDraftForbiddenException or AiDraftConflictException)
         {
             return ToolError("create_or_extend_diagram_view", "edit", ex.Message);
         }
+    }
+
+    private async Task<object> AlignViewRowsAsync(
+        [Description("UUID der auszurichtenden View. Im Studio-Chat optional: Ohne Angabe wird die aktuell geöffnete View ausgerichtet.")] string? viewId = null,
+        CancellationToken ct = default)
+    {
+        if (!_allowModelMutations)
+        {
+            return ToolError("align_view_rows", "edit", "Ausrichten von Views ist im aktuellen Scope oder für diese Rolle nicht erlaubt.");
+        }
+
+        Guid parsedId;
+        if (string.IsNullOrWhiteSpace(viewId))
+        {
+            if (!_activeViewId.HasValue)
+            {
+                return ToolError("align_view_rows", "edit", "Gib eine viewId an. Es ist keine View geöffnet.");
+            }
+            parsedId = _activeViewId.Value;
+        }
+        else if (!Guid.TryParse(viewId.Trim(), out parsedId))
+        {
+            return ToolError("align_view_rows", "edit", $"Ungültige viewId '{viewId}'.");
+        }
+
+        var aligned = await AlignViewRowsCoreAsync(parsedId, ct);
+        if (aligned.Error is not null)
+        {
+            return ToolError("align_view_rows", "edit", aligned.Error);
+        }
+
+        var view = aligned.View!;
+        RecordCall(
+            "align_view_rows",
+            "edit",
+            $"View „{view.Name}“ in {aligned.RowCount} Zeilen ausgerichtet",
+            true,
+            targetType: "View",
+            targetId: view.Id,
+            targetLabel: view.Name);
+
+        return new
+        {
+            aligned = true,
+            view = new { view.Id, view.Name, view.ShortCode, viewUrl = BuildStudioViewUrl(view.ShortCode) },
+            rowCount = aligned.RowCount,
+            nodeCount = aligned.NodeCount,
+            edgeCount = aligned.EdgeCount
+        };
+    }
+
+    /// <summary>
+    /// Server-side "Zeilen ausrichten" (same algorithm as the studio button, see RowAlignedLayout):
+    /// re-positions the view's top-level nodes, sets straight edge handles, clears waypoints,
+    /// persists atomically and broadcasts the updated view.
+    /// </summary>
+    private async Task<(string? Error, DiagramViewDto? View, int RowCount, int NodeCount, int EdgeCount)> AlignViewRowsCoreAsync(
+        Guid viewId,
+        CancellationToken ct)
+    {
+        var view = await _db.DiagramViews
+            .AsSplitQuery()
+            .Include(v => v.Nodes)
+            .Include(v => v.Edges)
+            .Include(v => v.OwnerUser)
+            .Include(v => v.UpdatedByUser)
+            .SingleOrDefaultAsync(v => v.Id == viewId && v.ProjectId == _projectId, ct);
+
+        if (view is null)
+        {
+            return ($"View '{viewId}' wurde im Workspace nicht gefunden.", null, 0, 0, 0);
+        }
+
+        var (access, owners) = await ResolveAccessAndOwnersAsync(ct);
+        if (!access.CanEditPackageOwner(owners.GetValueOrDefault(view.PackageId)) && !access.IsEntityOwner(view.OwnerUserId))
+        {
+            return ("Keine Schreibberechtigung: Diese View gehört einer anderen Abteilung.", null, 0, 0, 0);
+        }
+
+        if (view.IsLocked)
+        {
+            return ("Die View ist schreibgeschützt. Bitte hebe zuerst den Schreibschutz auf.", null, 0, 0, 0);
+        }
+
+        var nodeIds = view.Nodes.Select(n => n.Id).ToHashSet();
+        var topLevel = view.Nodes
+            .Where(n => n.ParentNodeId is null || !nodeIds.Contains(n.ParentNodeId.Value))
+            .ToList();
+        if (topLevel.Count < 2)
+        {
+            return ("Die View enthält weniger als 2 Darstellungen auf oberster Ebene.", null, 0, 0, 0);
+        }
+
+        var topIds = topLevel.Select(n => n.Id).ToHashSet();
+        var solved = RowAlignedLayout.Compute(
+            topLevel.Select(n => new RowAlignedLayout.NodeInput(n.Id, n.X, n.Y, n.Width, n.Height)).ToList(),
+            view.Edges
+                .Where(e => e.SourceNodeId != e.TargetNodeId && topIds.Contains(e.SourceNodeId) && topIds.Contains(e.TargetNodeId))
+                .Select(e => new RowAlignedLayout.EdgeInput(e.Id, e.SourceNodeId, e.TargetNodeId))
+                .ToList());
+
+        var nodesById = view.Nodes.ToDictionary(n => n.Id);
+        foreach (var sn in solved.Nodes)
+        {
+            var node = nodesById[sn.NodeId];
+            node.X = sn.X;
+            node.Y = sn.Y;
+        }
+
+        var edgesById = view.Edges.ToDictionary(e => e.Id);
+        var emptyWaypoints = DtoMapper.SerializeWaypoints(Array.Empty<EdgeWaypointDto>());
+        foreach (var se in solved.Edges)
+        {
+            var edge = edgesById[se.EdgeId];
+            edge.SourceHandle = se.SourceHandle;
+            edge.TargetHandle = se.TargetHandle;
+            edge.WaypointsJson = emptyWaypoints;
+        }
+
+        view.UpdatedAt = DateTime.UtcNow;
+        view.UpdatedByUserId = _userId;
+        await _db.SaveChangesAsync(ct);
+        await _db.Entry(view).Reference(v => v.UpdatedByUser).LoadAsync(ct);
+
+        var dto = view.ToDto();
+        await _notifier.ViewUpdatedAsync(_projectId, dto, ct);
+
+        return (null, dto, solved.RowCount, solved.Nodes.Count, solved.Edges.Count);
     }
 }
