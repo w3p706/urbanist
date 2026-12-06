@@ -28,6 +28,7 @@ public sealed class ImportPayload
     public List<ImportRelationship> Relationships { get; set; } = new();
     public List<ImportView> Views { get; set; } = new();
     public ImportApplicationPortfolio? ApplicationPortfolio { get; set; }
+    public ImportCapabilityPortfolio? CapabilityPortfolio { get; set; }
     public List<ImportSynchronizationPoint>? SynchronizationPoints { get; set; }
 }
 
@@ -247,4 +248,40 @@ public sealed class ImportSynchronizationPointCriterion
     public bool IsFulfilled { get; set; }
     public string? ConfirmedAt { get; set; }
     public string? ConfirmedByDisplayName { get; set; }
+}
+
+public sealed class ImportCapabilityPortfolio
+{
+    public List<ImportCapabilityAssessment> Assessments { get; set; } = new();
+}
+
+public sealed class ImportCapabilityAssessment
+{
+    public Guid ElementId { get; set; }
+    public string? DomainRole { get; set; }
+    public string? Differentiation { get; set; }
+    public string? PaceLayer { get; set; }
+    public string? SourcingStrategy { get; set; }
+    public int? StrategicImportance { get; set; }
+    public int? ProcessMaturity { get; set; }
+    public int? TargetProcessMaturity { get; set; }
+    public int? DataQualityMaturity { get; set; }
+    public int? TargetDataQualityMaturity { get; set; }
+    public int? SkillsPeopleMaturity { get; set; }
+    public int? TargetSkillsPeopleMaturity { get; set; }
+    public int? AutomationMaturity { get; set; }
+    public int? TargetAutomationMaturity { get; set; }
+    public int? MeasurabilityMaturity { get; set; }
+    public int? TargetMeasurabilityMaturity { get; set; }
+    public int? TechnologyMaturityOverride { get; set; }
+    public int? TargetTechnologyMaturity { get; set; }
+    public string? LastAssessedAt { get; set; }
+    public List<ImportCapabilityPlateauDecision>? PlateauDecisions { get; set; }
+}
+
+public sealed class ImportCapabilityPlateauDecision
+{
+    public Guid PlateauElementId { get; set; }
+    public string Decision { get; set; } = string.Empty;
+    public string Rationale { get; set; } = string.Empty;
 }

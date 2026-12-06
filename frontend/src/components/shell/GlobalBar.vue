@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Check, FileJson, LayoutGrid, Redo2, Search, Settings, Undo2, Users } from 'lucide-vue-next'
-import { ApiError, api } from '@/services/api'
+import { api } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useInboxStore } from '@/stores/inbox'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -16,10 +16,10 @@ import UserMenu from '@/components/shell/UserMenu.vue'
 import McpTokensModal from '@/components/modals/McpTokensModal.vue'
 import {
   loadRecentWorkspaces,
-  recentForMenu,
   recordWorkspaceOpened,
   removeRecentWorkspaces,
-  type RecentWorkspace,
+  workspacesForMenu,
+  type MenuWorkspace,
 } from '@/utils/recentWorkspaces'
 
 type CloseMenu = (returnFocus?: boolean) => void
@@ -99,39 +99,56 @@ async function switchTenant(id: string, close: CloseMenu) {
 }
 
 // ---------------------------------------------------------------- recent workspaces (GL-12/GL-13)
-const recent = ref<RecentWorkspace[]>([])
+const tenantProjects = ref<MenuWorkspace[] | null>(null)
+const recentVersion = ref(0)
 
-function refreshRecent() {
-  const userId = auth.user?.id ?? ''
-  recent.value = recentForMenu(userId, activeTenantId.value, workspace.project?.id ?? null)
-}
+const workspaceMenu = computed(() => {
+  void recentVersion.value
+  return workspacesForMenu(
+    auth.user?.id ?? '',
+    activeTenantId.value,
+    workspace.project?.id ?? null,
+    tenantProjects.value,
+  )
+})
 
 watch(
   () => [workspace.project?.id ?? null, workspace.project?.name ?? null, activeTenantId.value, auth.user?.id ?? null] as const,
   ([id, name, tenantId, userId]) => {
-    if (id && name && tenantId && userId) recordWorkspaceOpened(userId, tenantId, { id, name })
+    if (id && name && tenantId && userId) {
+      recordWorkspaceOpened(userId, tenantId, { id, name })
+      recentVersion.value++
+    }
   },
   { immediate: true },
 )
 
-/** Opening the menu silently drops workspaces that are gone or no longer accessible (404). */
-async function onWorkspaceMenuOpen() {
-  refreshRecent()
+async function loadTenantProjects() {
   const userId = auth.user?.id ?? ''
   const tenantId = activeTenantId.value
   if (!userId || !tenantId) return
-  const candidates = loadRecentWorkspaces(userId, tenantId)
-  const results = await Promise.allSettled(candidates.map((w) => api.getProjectAccess(w.id)))
-  const gone = candidates
-    .filter((_, i) => {
-      const r = results[i]
-      return r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 404
-    })
+  let projects: Awaited<ReturnType<typeof api.getProjects>>
+  try {
+    projects = await api.getProjects()
+  } catch {
+    return
+  }
+  if (activeTenantId.value !== tenantId) return
+  tenantProjects.value = projects.map((p) => ({ id: p.id, name: p.name }))
+  const accessibleIds = new Set(projects.map((p) => p.id))
+  const gone = loadRecentWorkspaces(userId, tenantId)
+    .filter((w) => !accessibleIds.has(w.id))
     .map((w) => w.id)
   if (gone.length > 0) {
     removeRecentWorkspaces(userId, tenantId, gone)
-    refreshRecent()
+    recentVersion.value++
   }
+}
+
+/** Opening the menu silently drops workspaces that are gone or no longer accessible. */
+async function onWorkspaceMenuOpen() {
+  recentVersion.value++
+  await loadTenantProjects()
 }
 
 function onMenuOpen(key: string) {
@@ -265,12 +282,24 @@ onMounted(async () => {
     // The bar still works without tenant names; the page itself reports load errors.
   }
   inbox.setPreferredTenant(activeTenantId.value || null)
-  refreshRecent()
 })
 
 onBeforeUnmount(() => document.removeEventListener('keydown', onGlobalKeydown))
 
-watch(activeTenantId, (id) => inbox.setPreferredTenant(id || null))
+watch(activeTenantId, (id) => {
+  inbox.setPreferredTenant(id || null)
+  tenantProjects.value = null
+})
+
+watch(
+  [isStudio, activeTenantId, () => auth.user?.id ?? ''],
+  ([studio, tenantId, userId]) => {
+    if (studio && tenantId && userId && tenantProjects.value === null) {
+      void loadTenantProjects()
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -310,10 +339,12 @@ watch(activeTenantId, (id) => inbox.setPreferredTenant(id || null))
 
       <!-- Workspace ▾ -->
       <template #menu-workspace="{ close }">
-        <template v-if="recent.length > 0">
-          <div class="shell-menu-heading">Zuletzt geöffnet</div>
+        <template v-if="workspaceMenu.items.length > 0">
+          <div class="shell-menu-heading">
+            {{ workspaceMenu.isRecentSubset ? 'Zuletzt geöffnet' : 'Workspaces' }}
+          </div>
           <button
-            v-for="item in recent"
+            v-for="item in workspaceMenu.items"
             :key="item.id"
             type="button"
             role="menuitem"

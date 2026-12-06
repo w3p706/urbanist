@@ -287,6 +287,82 @@ public sealed class ModelExportService
         }
 
         var exportedElementIds = elements.Select(e => e.Id).ToHashSet();
+
+        var capAssessments = await _db.CapabilityAssessments
+            .AsNoTracking()
+            .Where(a => a.ProjectId == projectId)
+            .OrderBy(a => a.ElementId)
+            .ToListAsync(ct);
+
+        var capDecisions = await _db.CapabilityPlateauDecisions
+            .AsNoTracking()
+            .Where(d => d.ProjectId == projectId)
+            .OrderBy(d => d.ElementId)
+            .ThenBy(d => d.PlateauElementId)
+            .ToListAsync(ct);
+
+        var validCapIds = elements
+            .Where(e => string.Equals(e.ElementType, ElementTypes.ArchiMateCapability, StringComparison.Ordinal))
+            .Select(e => e.Id)
+            .ToHashSet();
+
+        var validPlateauIdsForCaps = elements
+            .Where(e => string.Equals(e.ElementType, ElementTypes.ArchiMatePlateau, StringComparison.Ordinal))
+            .Select(e => e.Id)
+            .ToHashSet();
+
+        var capAssessmentsById = capAssessments.Where(a => validCapIds.Contains(a.ElementId)).ToDictionary(a => a.ElementId);
+        var capDecisionsById = capDecisions
+            .Where(d => validCapIds.Contains(d.ElementId) && validPlateauIdsForCaps.Contains(d.PlateauElementId))
+            .GroupBy(d => d.ElementId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var exportedCapIds = capAssessmentsById.Keys.Union(capDecisionsById.Keys).OrderBy(id => id).ToList();
+
+        ImportCapabilityPortfolio? capabilityPortfolioExport = null;
+        if (exportedCapIds.Count > 0)
+        {
+            capabilityPortfolioExport = new ImportCapabilityPortfolio
+            {
+                Assessments = exportedCapIds.Select(capId =>
+                {
+                    capAssessmentsById.TryGetValue(capId, out var ca);
+                    capDecisionsById.TryGetValue(capId, out var cdList);
+                    return new ImportCapabilityAssessment
+                    {
+                        ElementId = capId,
+                        DomainRole = string.IsNullOrWhiteSpace(ca?.DomainRole) ? null : ca!.DomainRole,
+                        Differentiation = string.IsNullOrWhiteSpace(ca?.Differentiation) ? null : ca!.Differentiation,
+                        PaceLayer = string.IsNullOrWhiteSpace(ca?.PaceLayer) ? null : ca!.PaceLayer,
+                        SourcingStrategy = string.IsNullOrWhiteSpace(ca?.SourcingStrategy) ? null : ca!.SourcingStrategy,
+                        StrategicImportance = ca?.StrategicImportance,
+                        ProcessMaturity = ca?.ProcessMaturity,
+                        TargetProcessMaturity = ca?.TargetProcessMaturity,
+                        DataQualityMaturity = ca?.DataQualityMaturity,
+                        TargetDataQualityMaturity = ca?.TargetDataQualityMaturity,
+                        SkillsPeopleMaturity = ca?.SkillsPeopleMaturity,
+                        TargetSkillsPeopleMaturity = ca?.TargetSkillsPeopleMaturity,
+                        AutomationMaturity = ca?.AutomationMaturity,
+                        TargetAutomationMaturity = ca?.TargetAutomationMaturity,
+                        MeasurabilityMaturity = ca?.MeasurabilityMaturity,
+                        TargetMeasurabilityMaturity = ca?.TargetMeasurabilityMaturity,
+                        TechnologyMaturityOverride = ca?.TechnologyMaturityOverride,
+                        TargetTechnologyMaturity = ca?.TargetTechnologyMaturity,
+                        LastAssessedAt = ca?.LastAssessedAt.HasValue == true
+                            ? DateTime.SpecifyKind(ca.LastAssessedAt.Value, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
+                            : null,
+                        PlateauDecisions = cdList is { Count: > 0 }
+                            ? cdList.Select(d => new ImportCapabilityPlateauDecision
+                            {
+                                PlateauElementId = d.PlateauElementId,
+                                Decision = d.Decision,
+                                Rationale = d.Rationale
+                            }).ToList()
+                            : null
+                    };
+                }).ToList()
+            };
+        }
+
         var syncPoints = await _db.SynchronizationPoints
             .AsNoTracking()
             .AsSplitQuery()
@@ -372,6 +448,7 @@ public sealed class ModelExportService
             Relationships = relationships.Select(MapRelationship).ToList(),
             Views = views.Select(MapView).ToList(),
             ApplicationPortfolio = portfolioExport,
+            CapabilityPortfolio = capabilityPortfolioExport,
             SynchronizationPoints = syncPointExport.Count > 0 ? syncPointExport : null
         };
 

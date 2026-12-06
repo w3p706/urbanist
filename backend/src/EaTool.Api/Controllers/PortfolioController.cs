@@ -527,6 +527,72 @@ public sealed class PortfolioController : ControllerBase
         return Ok(history);
     }
 
+    [HttpPatch("capabilities/{elementId:guid}")]
+    [RequireProjectAccess(ProjectAccessLevel.Edit)]
+    public async Task<ActionResult<CapabilityPortfolioItemDto>> PatchCapabilityPortfolio(
+        Guid projectId,
+        Guid elementId,
+        [FromBody] PatchCapabilityPortfolioRequest request,
+        CancellationToken ct)
+    {
+        var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
+        var (userId, displayName) = await GetCurrentUserInfoAsync(ct);
+        if (userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var result = await _portfolioService.PatchCapabilityAssessmentAsync(
+            projectId,
+            elementId,
+            userId,
+            displayName,
+            request,
+            access,
+            ct);
+
+        if (!result.IsSuccess)
+        {
+            return StatusCode(result.StatusCode, new { message = result.ErrorMessage });
+        }
+
+        return Ok(result.Value);
+    }
+
+    [HttpPut("capabilities/{elementId:guid}/plateaus/{plateauElementId:guid}")]
+    [RequireProjectAccess(ProjectAccessLevel.Edit)]
+    public async Task<ActionResult<CapabilityPortfolioItemDto>> SetCapabilityPlateauDecision(
+        Guid projectId,
+        Guid elementId,
+        Guid plateauElementId,
+        [FromBody] SetCapabilityPlateauDecisionRequest request,
+        CancellationToken ct)
+    {
+        var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
+        var (userId, displayName) = await GetCurrentUserInfoAsync(ct);
+        if (userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var result = await _portfolioService.SetCapabilityPlateauDecisionAsync(
+            projectId,
+            elementId,
+            plateauElementId,
+            userId,
+            displayName,
+            request,
+            access,
+            ct);
+
+        if (!result.IsSuccess)
+        {
+            return StatusCode(result.StatusCode, new { message = result.ErrorMessage });
+        }
+
+        return Ok(result.Value);
+    }
+
     private async Task<(Guid UserId, string DisplayName)> GetCurrentUserInfoAsync(CancellationToken ct)
     {
         var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");

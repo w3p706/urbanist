@@ -1300,4 +1300,470 @@ public sealed partial class AiModelChatTools
 
         return item;
     }
+
+    private async Task<object> GetCapabilityPortfolioAsync(
+        [Description("Optionaler Suchbegriff zur Filterung nach Titel, Alias, Beschreibung, Package oder Owner.")] string? query = null,
+        [Description("Optionale Hierarchie-Ebene: 1 (L1), 2 (L2) oder 3 (L3).")] int? level = null,
+        [Description("Optionale Domänengruppe: Strategic, Core oder Supporting.")] string? domainRole = null,
+        [Description("Optionale Differenzierung: Differentiating, Competitive oder Commodity.")] string? differentiation = null,
+        [Description("Optionaler Abdeckungsstatus: WhiteSpot, Covered, Overlap oder Redundant.")] string? coverageStatus = null,
+        [Description("Optionaler Steuerungsentscheid im aktiven Zielbild: Start, Improve, Keep oder Stop.")] string? plateauDecision = null,
+        [Description("Optional: true um nur Capabilities mit offenem Pflegebedarf zurückzugeben.")] bool? onlyMissingData = null,
+        CancellationToken ct = default)
+    {
+        var access = await ResolveAccessService().GetProjectAccessAsync(_userId, _projectId, ct);
+        var overview = await ResolvePortfolioService().GetOverviewAsync(_projectId, access, ct);
+        var allCaps = overview.Capabilities ?? [];
+        IEnumerable<CapabilityPortfolioItemDto> filtered = allCaps;
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var q = query.Trim();
+            filtered = filtered.Where(c =>
+                c.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                c.Alias.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                c.Description.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                c.PackagePath.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (c.OwnerDisplayName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        if (level.HasValue)
+        {
+            filtered = filtered.Where(c => c.Level == level.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(domainRole))
+        {
+            var dr = domainRole.Trim();
+            filtered = filtered.Where(c => string.Equals(c.EffectiveDomainRole, dr, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(differentiation))
+        {
+            var df = differentiation.Trim();
+            filtered = filtered.Where(c => string.Equals(c.Differentiation, df, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(coverageStatus))
+        {
+            var cs = coverageStatus.Trim();
+            filtered = filtered.Where(c => string.Equals(c.CoverageStatus, cs, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(plateauDecision))
+        {
+            var pd = plateauDecision.Trim();
+            filtered = filtered.Where(c => string.Equals(c.ActivePlateauDecision, pd, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (onlyMissingData == true)
+        {
+            filtered = filtered.Where(c => c.MissingFields.Count > 0);
+        }
+
+        var items = filtered.ToList();
+        RecordCall(
+            "get_capability_portfolio",
+            "read",
+            $"Capability-Portfolio geladen ({items.Count} von {allCaps.Count} Capabilities)",
+            true);
+
+        return new
+        {
+            summary = overview.Summary,
+            activePlateauElementId = overview.Config.ActivePlateauElementId,
+            activePlateauTitle = overview.Config.ActivePlateauTitle,
+            currencyCode = overview.Config.CurrencyCode,
+            plateaus = overview.Plateaus ?? [],
+            capabilities = items
+        };
+    }
+
+    private async Task<object> CheckCapabilityDemandAsync(
+        [Description("Fachlicher Bedarf oder Suchbegriff (z. B. 'Rechnungsstellung', 'Kundenonboarding', 'Vertragsmanagement').")] string demandQuery,
+        [Description("Optionale UUID einer konkreten Capability im Workspace zur direkten Prüfung.")] string? capabilityElementId = null,
+        CancellationToken ct = default)
+    {
+        var query = (demandQuery ?? string.Empty).Trim();
+        Guid? targetCapId = null;
+        if (!string.IsNullOrWhiteSpace(capabilityElementId))
+        {
+            if (!Guid.TryParse(capabilityElementId.Trim(), out var parsedCapId))
+            {
+                RecordCall("check_capability_demand", "read", "Ungültige capabilityElementId", false);
+                return new { error = $"Ungültige capabilityElementId '{capabilityElementId}'." };
+            }
+            targetCapId = parsedCapId;
+        }
+
+        if (query.Length == 0 && !targetCapId.HasValue)
+        {
+            RecordCall("check_capability_demand", "read", "Suchbegriff fehlt", false);
+            return new { error = "Bitte einen fachlichen Bedarf (demandQuery) oder eine capabilityElementId angeben." };
+        }
+
+        var access = await ResolveAccessService().GetProjectAccessAsync(_userId, _projectId, ct);
+        var overview = await ResolvePortfolioService().GetOverviewAsync(_projectId, access, ct);
+        var allCaps = overview.Capabilities ?? [];
+        var appsById = overview.Items.ToDictionary(a => a.ElementId);
+
+        var tokens = query.Split([' ', ',', ';', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(t => t.Length >= 2)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        bool Matches(string title, string alias, string desc)
+        {
+            if (tokens.Length == 0) return true;
+            return tokens.Any(tok =>
+                title.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
+                alias.Contains(tok, StringComparison.OrdinalIgnoreCase) ||
+                desc.Contains(tok, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var matchedCaps = (targetCapId.HasValue
+            ? allCaps.Where(c => c.ElementId == targetCapId.Value)
+            : allCaps.Where(c => Matches(c.Title, c.Alias, c.Description)))
+            .OrderBy(c => c.Level)
+            .ThenBy(c => c.Title, StringComparer.OrdinalIgnoreCase)
+            .Take(15)
+            .Select(c =>
+            {
+                var existingSolutions = c.RollupApplications.Select(a =>
+                {
+                    appsById.TryGetValue(a.ElementId, out var fullApp);
+                    return new
+                    {
+                        a.ElementId,
+                        a.Title,
+                        a.EffectiveRecommendation,
+                        a.LifecycleStatus,
+                        a.ActivePlateauTargetStatus,
+                        a.TotalAnnualCost,
+                        successors = fullApp?.Successors?.Select(s => new { s.SuccessorElementId, s.SuccessorTitle, s.Scope }).ToList() ?? []
+                    };
+                }).ToList();
+
+                var recommendation = c.ActiveApplicationCount switch
+                {
+                    0 => "White Spot – keine aktive Applikation gefunden. Prüfe eine fachliche Erweiterung bestehender Zielbild-Systeme vor einer Neuanschaffung.",
+                    1 => $"Abgedeckt durch „{existingSolutions[0].Title}“ ({existingSolutions[0].EffectiveRecommendation}). Prüfe Wiederverwendung vor Doppelinvestition.",
+                    _ => $"Achtung Redundanz ({c.ActiveApplicationCount} aktive Applikationen). Konsolidierung statt Neuinvestition empfohlen."
+                };
+
+                return new
+                {
+                    c.ElementId,
+                    c.Title,
+                    c.Level,
+                    c.EffectiveDomainRole,
+                    c.Differentiation,
+                    c.StrategicImportance,
+                    c.CoverageStatus,
+                    c.ActivePlateauDecision,
+                    c.IsCatalogReference,
+                    c.CatalogPublisher,
+                    guidance = recommendation,
+                    existingApplications = existingSolutions,
+                    workPackagesAndGaps = c.WorkPackagesAndGaps
+                };
+            })
+            .ToList();
+
+        // Also check shared tenant catalog entries of category Capability not yet adopted in this workspace
+        var tenantId = await _db.Projects.AsNoTracking()
+            .Where(p => p.Id == _projectId)
+            .Select(p => p.TenantId)
+            .SingleAsync(ct);
+
+        var adoptedEntryIds = await _db.ModelElements.AsNoTracking()
+            .Where(e => e.ProjectId == _projectId && e.CatalogEntryId != null)
+            .Select(e => e.CatalogEntryId!.Value)
+            .ToListAsync(ct);
+
+        var catalogCapsRaw = await (
+            from entry in _db.CatalogEntries.AsNoTracking()
+            join v in _db.CatalogVersions.AsNoTracking() on new { EntryId = entry.Id, Number = entry.Version } equals new { v.EntryId, v.Number }
+            where entry.TenantId == tenantId &&
+                  !entry.Deprecated &&
+                  entry.ProjectId != _projectId &&
+                  entry.ElementType == ElementTypes.ArchiMateCapability &&
+                  !adoptedEntryIds.Contains(entry.Id)
+            select new
+            {
+                entry.Id,
+                v.Title,
+                v.Alias,
+                v.Description,
+                v.Publisher,
+                v.CapabilityDomainRole,
+                v.CapabilityDifferentiation,
+                v.CapabilityStrategicImportance
+            }).ToListAsync(ct);
+
+        var matchingCatalogCaps = catalogCapsRaw
+            .Where(c => Matches(c.Title, c.Alias, c.Description))
+            .Take(10)
+            .ToList();
+
+        RecordCall(
+            "check_capability_demand",
+            "read",
+            $"Bedarfsprüfung für „{query}“ ({matchedCaps.Count} Treffer im Workspace, {matchingCatalogCaps.Count} im Katalog)",
+            true);
+
+        return new
+        {
+            demandQuery = query,
+            currencyCode = overview.Config.CurrencyCode,
+            workspaceMatches = matchedCaps,
+            tenantCatalogMatches = matchingCatalogCaps
+        };
+    }
+
+    private async Task<object> AssessCapabilityPortfolioAsync(
+        [Description("UUID der zu bewertenden ArchiMate_Capability.")] string elementId,
+        [Description("Domänengruppe: Strategic, Core, Supporting oder 'CLEAR'.")] string? domainRole = null,
+        [Description("Differenzierung: Differentiating, Competitive, Commodity oder 'CLEAR'.")] string? differentiation = null,
+        [Description("Pace Layer: Innovation, Differentiation, SystemOfRecord oder 'CLEAR'.")] string? paceLayer = null,
+        [Description("Sourcing-Ausrichtung: Inhouse, StrategicPartner, BuySaaS, Outsource oder 'CLEAR'.")] string? sourcingStrategy = null,
+        [Description("Strategische Wichtigkeit (1–5 oder 0 zum Leeren).")] int? strategicImportance = null,
+        [Description("Prozessreife Ist (1–5 oder 0 zum Leeren).")] int? processMaturity = null,
+        [Description("Prozessreife Soll (1–5 oder 0 zum Leeren).")] int? targetProcessMaturity = null,
+        [Description("Datenreife Ist (1–5 oder 0 zum Leeren).")] int? dataQualityMaturity = null,
+        [Description("Datenreife Soll (1–5 oder 0 zum Leeren).")] int? targetDataQualityMaturity = null,
+        [Description("Skills & Organisation Ist (1–5 oder 0 zum Leeren).")] int? skillsPeopleMaturity = null,
+        [Description("Skills & Organisation Soll (1–5 oder 0 zum Leeren).")] int? targetSkillsPeopleMaturity = null,
+        [Description("Automatisierung Ist (1–5 oder 0 zum Leeren).")] int? automationMaturity = null,
+        [Description("Automatisierung Soll (1–5 oder 0 zum Leeren).")] int? targetAutomationMaturity = null,
+        [Description("Steuerung & Messbarkeit Ist (1–5 oder 0 zum Leeren).")] int? measurabilityMaturity = null,
+        [Description("Steuerung & Messbarkeit Soll (1–5 oder 0 zum Leeren).")] int? targetMeasurabilityMaturity = null,
+        [Description("Optionales manuelles Überschreiben der Technologie-Gesundheit (1–5 oder 0 um auf automatische Ableitung zurückzusetzen).")] int? technologyMaturityOverride = null,
+        [Description("Technologie-Gesundheit Soll (1–5 oder 0 zum Leeren).")] int? targetTechnologyMaturity = null,
+        [Description("Optionale UUID des neuen Owners oder 'CLEAR' zum Entfernen.")] string? ownerUserId = null,
+        [Description("Optionale Begründung für die Änderungshistorie.")] string? justification = null,
+        CancellationToken ct = default)
+    {
+        if (!_allowModelMutations)
+        {
+            RecordCall("assess_capability_portfolio", "write", "Keine Schreibberechtigung", false);
+            return new { error = "Schreibzugriff ist für diese Sitzung nicht aktiviert." };
+        }
+
+        if (!Guid.TryParse(elementId?.Trim(), out var parsedElementId))
+        {
+            RecordCall("assess_capability_portfolio", "write", "Ungültige elementId", false);
+            return new { error = $"Ungültige elementId '{elementId}'." };
+        }
+
+        var patch = new PatchCapabilityPortfolioRequest { Justification = justification };
+
+        if (domainRole is not null)
+        {
+            patch.DomainRoleSpecified = true;
+            patch.DomainRole = IsClearToken(domainRole) ? null : domainRole.Trim();
+        }
+        if (differentiation is not null)
+        {
+            patch.DifferentiationSpecified = true;
+            patch.Differentiation = IsClearToken(differentiation) ? null : differentiation.Trim();
+        }
+        if (paceLayer is not null)
+        {
+            patch.PaceLayerSpecified = true;
+            patch.PaceLayer = IsClearToken(paceLayer) ? null : paceLayer.Trim();
+        }
+        if (sourcingStrategy is not null)
+        {
+            patch.SourcingStrategySpecified = true;
+            patch.SourcingStrategy = IsClearToken(sourcingStrategy) ? null : sourcingStrategy.Trim();
+        }
+        if (strategicImportance.HasValue)
+        {
+            patch.StrategicImportanceSpecified = true;
+            patch.StrategicImportance = strategicImportance.Value == 0 ? null : strategicImportance.Value;
+        }
+        if (processMaturity.HasValue)
+        {
+            patch.ProcessMaturitySpecified = true;
+            patch.ProcessMaturity = processMaturity.Value == 0 ? null : processMaturity.Value;
+        }
+        if (targetProcessMaturity.HasValue)
+        {
+            patch.TargetProcessMaturitySpecified = true;
+            patch.TargetProcessMaturity = targetProcessMaturity.Value == 0 ? null : targetProcessMaturity.Value;
+        }
+        if (dataQualityMaturity.HasValue)
+        {
+            patch.DataQualityMaturitySpecified = true;
+            patch.DataQualityMaturity = dataQualityMaturity.Value == 0 ? null : dataQualityMaturity.Value;
+        }
+        if (targetDataQualityMaturity.HasValue)
+        {
+            patch.TargetDataQualityMaturitySpecified = true;
+            patch.TargetDataQualityMaturity = targetDataQualityMaturity.Value == 0 ? null : targetDataQualityMaturity.Value;
+        }
+        if (skillsPeopleMaturity.HasValue)
+        {
+            patch.SkillsPeopleMaturitySpecified = true;
+            patch.SkillsPeopleMaturity = skillsPeopleMaturity.Value == 0 ? null : skillsPeopleMaturity.Value;
+        }
+        if (targetSkillsPeopleMaturity.HasValue)
+        {
+            patch.TargetSkillsPeopleMaturitySpecified = true;
+            patch.TargetSkillsPeopleMaturity = targetSkillsPeopleMaturity.Value == 0 ? null : targetSkillsPeopleMaturity.Value;
+        }
+        if (automationMaturity.HasValue)
+        {
+            patch.AutomationMaturitySpecified = true;
+            patch.AutomationMaturity = automationMaturity.Value == 0 ? null : automationMaturity.Value;
+        }
+        if (targetAutomationMaturity.HasValue)
+        {
+            patch.TargetAutomationMaturitySpecified = true;
+            patch.TargetAutomationMaturity = targetAutomationMaturity.Value == 0 ? null : targetAutomationMaturity.Value;
+        }
+        if (measurabilityMaturity.HasValue)
+        {
+            patch.MeasurabilityMaturitySpecified = true;
+            patch.MeasurabilityMaturity = measurabilityMaturity.Value == 0 ? null : measurabilityMaturity.Value;
+        }
+        if (targetMeasurabilityMaturity.HasValue)
+        {
+            patch.TargetMeasurabilityMaturitySpecified = true;
+            patch.TargetMeasurabilityMaturity = targetMeasurabilityMaturity.Value == 0 ? null : targetMeasurabilityMaturity.Value;
+        }
+        if (technologyMaturityOverride.HasValue)
+        {
+            patch.TechnologyMaturityOverrideSpecified = true;
+            patch.TechnologyMaturityOverride = technologyMaturityOverride.Value == 0 ? null : technologyMaturityOverride.Value;
+        }
+        if (targetTechnologyMaturity.HasValue)
+        {
+            patch.TargetTechnologyMaturitySpecified = true;
+            patch.TargetTechnologyMaturity = targetTechnologyMaturity.Value == 0 ? null : targetTechnologyMaturity.Value;
+        }
+        if (ownerUserId is not null)
+        {
+            patch.OwnerUserIdSpecified = true;
+            if (IsClearToken(ownerUserId))
+            {
+                patch.OwnerUserId = null;
+            }
+            else if (Guid.TryParse(ownerUserId.Trim(), out var parsedOwner))
+            {
+                patch.OwnerUserId = parsedOwner;
+            }
+            else
+            {
+                RecordCall("assess_capability_portfolio", "write", "Ungültige ownerUserId", false);
+                return new { error = $"Ungültige ownerUserId '{ownerUserId}'." };
+            }
+        }
+
+        var access = await ResolveAccessService().GetProjectAccessAsync(_userId, _projectId, ct);
+        var displayName = await ResolveCurrentUserDisplayNameAsync(ct);
+        var result = await ResolvePortfolioService().PatchCapabilityAssessmentAsync(
+            _projectId,
+            parsedElementId,
+            _userId,
+            displayName,
+            patch,
+            access,
+            ct);
+
+        if (!result.IsSuccess)
+        {
+            RecordCall("assess_capability_portfolio", "write", result.ErrorMessage ?? "Capability-Bewertung fehlgeschlagen", false);
+            return new { error = result.ErrorMessage };
+        }
+
+        var item = result.Value!;
+        RecordCall(
+            "assess_capability_portfolio",
+            "write",
+            $"Capability „{item.Title}“ aktualisiert",
+            true,
+            targetType: "Element",
+            targetId: item.ElementId,
+            targetLabel: item.Title);
+
+        return item;
+    }
+
+    private async Task<object> SetCapabilityPlateauDecisionAsync(
+        [Description("UUID der ArchiMate_Capability.")] string elementId,
+        [Description("Steuerungsentscheid: Start, Improve, Keep, Stop oder 'CLEAR'.")] string decision,
+        [Description("Optionale UUID des Ziel-Plateaus; ohne Angabe wird das aktive Zielbild-Plateau verwendet.")] string? plateauElementId = null,
+        [Description("Optionale Begründung des Steuerungsentscheids (z. B. warum Start/Stop).")] string? rationale = null,
+        [Description("Optionale Notiz für die Historie.")] string? justification = null,
+        CancellationToken ct = default)
+    {
+        if (!_allowModelMutations)
+        {
+            RecordCall("set_capability_plateau_decision", "write", "Keine Schreibberechtigung", false);
+            return new { error = "Schreibzugriff ist für diese Sitzung nicht aktiviert." };
+        }
+
+        if (!Guid.TryParse(elementId?.Trim(), out var parsedElementId))
+        {
+            RecordCall("set_capability_plateau_decision", "write", "Ungültige elementId", false);
+            return new { error = $"Ungültige elementId '{elementId}'." };
+        }
+
+        var access = await ResolveAccessService().GetProjectAccessAsync(_userId, _projectId, ct);
+        var portfolioService = ResolvePortfolioService();
+
+        Guid targetPlateauId;
+        if (!string.IsNullOrWhiteSpace(plateauElementId))
+        {
+            if (!Guid.TryParse(plateauElementId.Trim(), out targetPlateauId))
+            {
+                RecordCall("set_capability_plateau_decision", "write", "Ungültige plateauElementId", false);
+                return new { error = $"Ungültige plateauElementId '{plateauElementId}'." };
+            }
+        }
+        else
+        {
+            var (config, _) = await portfolioService.EnsureInitializedAsync(_projectId, ct);
+            if (!config.ActivePlateauElementId.HasValue)
+            {
+                RecordCall("set_capability_plateau_decision", "write", "Kein aktives Zielbild-Plateau", false);
+                return new { error = "Kein aktives Zielbild-Plateau im Workspace festgelegt. Bitte plateauElementId angeben." };
+            }
+            targetPlateauId = config.ActivePlateauElementId.Value;
+        }
+
+        var displayName = await ResolveCurrentUserDisplayNameAsync(ct);
+        var result = await portfolioService.SetCapabilityPlateauDecisionAsync(
+            _projectId,
+            parsedElementId,
+            targetPlateauId,
+            _userId,
+            displayName,
+            new SetCapabilityPlateauDecisionRequest(
+                Decision: IsClearToken(decision) ? null : decision?.Trim(),
+                Rationale: rationale,
+                Justification: justification),
+            access,
+            ct);
+
+        if (!result.IsSuccess)
+        {
+            RecordCall("set_capability_plateau_decision", "write", result.ErrorMessage ?? "Steuerungsentscheid fehlgeschlagen", false);
+            return new { error = result.ErrorMessage };
+        }
+
+        var item = result.Value!;
+        RecordCall(
+            "set_capability_plateau_decision",
+            "write",
+            $"Steuerungsentscheid für „{item.Title}“ gesetzt",
+            true,
+            targetType: "Element",
+            targetId: item.ElementId,
+            targetLabel: item.Title);
+
+        return item;
+    }
 }

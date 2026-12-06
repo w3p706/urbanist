@@ -55,7 +55,8 @@ test.describe('Department shares (TP-S20-01)', () => {
     await shareForm.locator('select').filter({ has: ownerPage.locator('option[value="Commenter"]') }).last()
       .selectOption('Commenter')
     await shareForm.getByRole('button', { name: 'Freigeben', exact: true }).click()
-    await expect(shareForm).toContainText(guests.teamName)
+    // Wait for the persisted share row; the team name alone would already match the <option> in the add form
+    await expect(shareForm.locator('.shares-list')).toContainText(guests.teamName)
 
     // The guest can now read the workspace but only as Commenter
     const after = await guest.api.raw(`${ws.basePath}/workspace`)

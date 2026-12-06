@@ -116,19 +116,33 @@ const selectedElementIsApplicationComponent = computed(
   () => element.value?.elementType === 'ArchiMate_ApplicationComponent',
 )
 const selectedElementIsPortfolioTechnology = computed(() => isTechnologyElementType(element.value?.elementType))
+const selectedElementIsCapability = computed(() => element.value?.elementType === 'ArchiMate_Capability')
 const selectedElementHasPortfolioLink = computed(
-  () => selectedElementIsApplicationComponent.value || selectedElementIsPortfolioTechnology.value,
+  () =>
+    selectedElementIsApplicationComponent.value ||
+    selectedElementIsPortfolioTechnology.value ||
+    selectedElementIsCapability.value,
 )
 const selectedPortfolioItem = computed(() =>
   selectedElementIsApplicationComponent.value && element.value
     ? workspace.getPortfolioItemForElement(element.value.id)
     : null,
 )
+const selectedCapabilityItem = computed(() =>
+  selectedElementIsCapability.value && element.value
+    ? workspace.getCapabilityItemForElement(element.value.id)
+    : null,
+)
 
 watch(
-  () => [workspace.project?.id ?? null, element.value?.id ?? null, selectedElementIsApplicationComponent.value] as const,
-  ([projectId, elId, isApp]) => {
-    if (projectId && elId && isApp && !workspace.portfolioConfig && !workspace.portfolioLoading) {
+  () =>
+    [
+      workspace.project?.id ?? null,
+      element.value?.id ?? null,
+      selectedElementIsApplicationComponent.value || selectedElementIsCapability.value,
+    ] as const,
+  ([projectId, elId, needsPortfolio]) => {
+    if (projectId && elId && needsPortfolio && !workspace.portfolioConfig && !workspace.portfolioLoading) {
       void workspace.ensurePortfolioLoaded().catch(() => {})
     }
   },
@@ -1269,6 +1283,13 @@ defineExpose({
             class="portfolio-tech-pill"
           >
             {{ TECHNOLOGY_STANDARD_STATUS_LABELS[element.technologyStandardStatus] }}
+          </span>
+          <span
+            v-else-if="selectedElementIsCapability && selectedCapabilityItem"
+            class="portfolio-tech-pill"
+          >
+            L{{ selectedCapabilityItem.level }} · {{ selectedCapabilityItem.activeApplicationCount }}
+            {{ selectedCapabilityItem.activeApplicationCount === 1 ? 'App' : 'Apps' }}
           </span>
         </div>
 

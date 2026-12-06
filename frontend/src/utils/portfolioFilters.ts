@@ -1,10 +1,18 @@
 import {
+  ALL_CAPABILITY_COVERAGE_STATUSES,
+  ALL_CAPABILITY_DECISIONS,
+  ALL_CAPABILITY_DIFFERENTIATIONS,
+  ALL_CAPABILITY_DOMAIN_ROLES,
   ALL_PORTFOLIO_CRITICALITIES,
   ALL_PORTFOLIO_LIFECYCLE_STATUSES,
   ALL_PORTFOLIO_TARGET_STATUSES,
   ALL_TECHNOLOGY_STANDARD_STATUSES,
   type ApplicationPortfolioItemDto,
   type CapabilityCoverageItemDto,
+  type CapabilityCoverageStatus,
+  type CapabilityDifferentiation,
+  type CapabilityDomainRole,
+  type CapabilityPlateauDecision,
   type PortfolioCriticality,
   type PortfolioLifecycleStatus,
   type PortfolioRecommendation,
@@ -48,6 +56,14 @@ export const PORTFOLIO_TARGET_FILTER_LABELS: Record<PortfolioTargetFilter, strin
 
 export type TechnologyStatusFilter = TechnologyStandardStatus | 'unassigned'
 
+export type CapabilitySubViewMode = 'heatmap' | 'matrix' | 'list'
+export type CapabilityHeatmapOverlay = 'gap' | 'coverage' | 'cost' | 'sourcing'
+export type CapabilityMatrixAxis = 'org' | 'valuestream' | 'plateau'
+
+export const CAPABILITY_SUBVIEW_MODES: readonly CapabilitySubViewMode[] = ['heatmap', 'matrix', 'list']
+export const CAPABILITY_HEATMAP_OVERLAYS: readonly CapabilityHeatmapOverlay[] = ['gap', 'coverage', 'cost', 'sourcing']
+export const CAPABILITY_MATRIX_AXES: readonly CapabilityMatrixAxis[] = ['org', 'valuestream', 'plateau']
+
 export interface PortfolioFilterState {
   q: string
   rec: PortfolioRecommendation | null
@@ -63,6 +79,14 @@ export interface PortfolioFilterState {
   techType: string | null
   techStatus: TechnologyStatusFilter | null
   techSupport: boolean
+  // Capabilities
+  cview: CapabilitySubViewMode
+  heatmap: CapabilityHeatmapOverlay
+  matrixAxis: CapabilityMatrixAxis
+  capDomain: CapabilityDomainRole | null
+  capDiff: CapabilityDifferentiation | null
+  capCov: CapabilityCoverageStatus | null
+  capDecision: CapabilityPlateauDecision | null
   /** Sort of the list as `field:asc|desc`; empty = default sort. */
   sort: string
 }
@@ -80,6 +104,13 @@ export function createPortfolioFilterState(): PortfolioFilterState {
     techType: null,
     techStatus: null,
     techSupport: false,
+    cview: 'heatmap',
+    heatmap: 'gap',
+    matrixAxis: 'org',
+    capDomain: null,
+    capDiff: null,
+    capCov: null,
+    capDecision: null,
     sort: '',
   }
 }
@@ -129,6 +160,21 @@ export function parsePortfolioFilters(query: RawQuery): PortfolioFilterState {
   const support = one(query.support)
   state.techSupport = support === '1' || support === 'true'
 
+  const cview = one(query.cview)
+  if (isOneOf(cview, CAPABILITY_SUBVIEW_MODES)) state.cview = cview
+  const heatmap = one(query.heatmap)
+  if (isOneOf(heatmap, CAPABILITY_HEATMAP_OVERLAYS)) state.heatmap = heatmap
+  const matrixAxis = one(query.matrixAxis)
+  if (isOneOf(matrixAxis, CAPABILITY_MATRIX_AXES)) state.matrixAxis = matrixAxis
+  const capDomain = one(query.domain)
+  if (isOneOf(capDomain, ALL_CAPABILITY_DOMAIN_ROLES)) state.capDomain = capDomain
+  const capDiff = one(query.diff)
+  if (isOneOf(capDiff, ALL_CAPABILITY_DIFFERENTIATIONS)) state.capDiff = capDiff
+  const capCov = one(query.cov)
+  if (isOneOf(capCov, ALL_CAPABILITY_COVERAGE_STATUSES)) state.capCov = capCov
+  const capDecision = one(query.decision)
+  if (isOneOf(capDecision, ALL_CAPABILITY_DECISIONS)) state.capDecision = capDecision
+
   const sort = one(query.sort)
   state.sort = /^[A-Za-z]+:(asc|desc)$/.test(sort) ? sort : ''
   return state
@@ -148,6 +194,13 @@ export function serializePortfolioFilters(state: PortfolioFilterState): Record<s
   if (state.techType) query.type = state.techType
   if (state.techStatus) query.std = state.techStatus
   if (state.techSupport) query.support = '1'
+  if (state.cview !== 'heatmap') query.cview = state.cview
+  if (state.heatmap !== 'gap') query.heatmap = state.heatmap
+  if (state.matrixAxis !== 'org') query.matrixAxis = state.matrixAxis
+  if (state.capDomain) query.domain = state.capDomain
+  if (state.capDiff) query.diff = state.capDiff
+  if (state.capCov) query.cov = state.capCov
+  if (state.capDecision) query.decision = state.capDecision
   if (state.sort) query.sort = state.sort
   return query
 }
@@ -165,6 +218,13 @@ export const PORTFOLIO_FILTER_QUERY_KEYS = [
   'type',
   'std',
   'support',
+  'cview',
+  'heatmap',
+  'matrixAxis',
+  'domain',
+  'diff',
+  'cov',
+  'decision',
   'sort',
 ] as const
 

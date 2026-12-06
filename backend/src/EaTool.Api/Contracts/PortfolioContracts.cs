@@ -245,7 +245,103 @@ public sealed record PortfolioSummaryCountsDto(
     int MissingTechnologyDataCount = 0,
     int TotalModelElementsCount = 0,
     int ReviewedModelElementsCount = 0,
-    int UnreviewedModelElementsCount = 0);
+    int UnreviewedModelElementsCount = 0,
+    int TotalCapabilities = 0,
+    int UncoveredCapabilitiesCount = 0,
+    int RedundantCapabilitiesCount = 0,
+    int MissingCapabilityPortfolioDataCount = 0);
+
+public sealed record CapabilityLineageAppRefDto(
+    Guid ElementId,
+    string Title,
+    string PackagePath,
+    string EffectiveRecommendation,
+    string? LifecycleStatus,
+    string? ActivePlateauTargetStatus,
+    decimal? TotalAnnualCost,
+    bool HasEolOrTechRisk,
+    IReadOnlyList<ApplicationPlateauStatusDto> PlateauStatuses,
+    string? OrganizationalUnit = null);
+
+public sealed record CapabilityPlateauDecisionDto(
+    Guid PlateauElementId,
+    string PlateauTitle,
+    string Decision,
+    string Rationale,
+    DateTime UpdatedAt,
+    string? UpdatedByDisplayName);
+
+public sealed record CapabilityTechHealthFactorDto(
+    Guid ElementId,
+    string Title,
+    string ElementType,
+    string Reason);
+
+public sealed record CapabilityPortfolioItemDto(
+    Guid ElementId,
+    Guid PackageId,
+    string PackagePath,
+    string Title,
+    string Alias,
+    string Description,
+    bool IsCatalogReference,
+    string? CatalogPublisher,
+    int Level,
+    Guid? ParentCapabilityId,
+    string? ParentCapabilityTitle,
+    IReadOnlyList<Guid> ChildCapabilityIds,
+    string? DomainRole,
+    string? EffectiveDomainRole,
+    string? Differentiation,
+    string? PaceLayer,
+    string? SourcingStrategy,
+    int? StrategicImportance,
+    int? ProcessMaturity,
+    int? TargetProcessMaturity,
+    int? DataQualityMaturity,
+    int? TargetDataQualityMaturity,
+    int? SkillsPeopleMaturity,
+    int? TargetSkillsPeopleMaturity,
+    int? AutomationMaturity,
+    int? TargetAutomationMaturity,
+    int? MeasurabilityMaturity,
+    int? TargetMeasurabilityMaturity,
+    decimal? DerivedTechnologyHealth,
+    int? TechnologyMaturityOverride,
+    decimal? EffectiveTechnologyMaturity,
+    int? TargetTechnologyMaturity,
+    IReadOnlyList<CapabilityTechHealthFactorDto> TechnologyHealthFactors,
+    decimal? CurrentMaturity,
+    decimal? TargetMaturity,
+    decimal? MaturityGap,
+    decimal? StrategicGap,
+    IReadOnlyList<CapabilityLineageAppRefDto> DirectApplications,
+    IReadOnlyList<CapabilityLineageAppRefDto> RollupApplications,
+    int ActiveApplicationCount,
+    string CoverageStatus,
+    decimal? RollupAnnualCost,
+    int RiskApplicationCount,
+    IReadOnlyList<LinkedModelElementRefDto> GoalsAndOutcomes,
+    IReadOnlyList<LinkedModelElementRefDto> ValueStreams,
+    IReadOnlyList<LinkedModelElementRefDto> CoursesOfAction,
+    IReadOnlyList<LinkedModelElementRefDto> BusinessProcesses,
+    IReadOnlyList<LinkedModelElementRefDto> ApplicationServices,
+    IReadOnlyList<LinkedModelElementRefDto> DataObjects,
+    IReadOnlyList<LinkedModelElementRefDto> ResourcesAndActors,
+    IReadOnlyList<LinkedModelElementRefDto> WorkPackagesAndGaps,
+    string? ActivePlateauDecision,
+    IReadOnlyList<CapabilityPlateauDecisionDto> PlateauDecisions,
+    Guid? OwnerUserId,
+    string? OwnerDisplayName,
+    DateOnly? LastReviewedAt,
+    string? LastReviewedByDisplayName,
+    DateTime? LastAssessedAt,
+    string? LastAssessedByDisplayName,
+    DateTime UpdatedAt,
+    bool CanEdit,
+    IReadOnlyList<string> MissingFields,
+    bool HasHowNamingWarning,
+    string? HowNamingHint);
 
 public sealed record PortfolioOverviewDto(
     PortfolioConfigDto Config,
@@ -256,7 +352,8 @@ public sealed record PortfolioOverviewDto(
     IReadOnlyList<ExceptionLinkTargetOptionDto>? ExceptionLinkTargets = null,
     IReadOnlyList<TechnologyPortfolioItemDto>? Technologies = null,
     IReadOnlyList<CapabilityCoverageItemDto>? CapabilityCoverage = null,
-    IReadOnlyList<ModelElementReviewItemDto>? ModelReviews = null);
+    IReadOnlyList<ModelElementReviewItemDto>? ModelReviews = null,
+    IReadOnlyList<CapabilityPortfolioItemDto>? Capabilities = null);
 
 public sealed record PortfolioHistoryEntryDto(
     Guid Id,
@@ -962,3 +1059,243 @@ public sealed record PortfolioTechnologyUpdatedEventDto(
 public sealed record PortfolioElementReviewUpdatedEventDto(
     Guid ProjectId,
     ModelElementReviewItemDto Item);
+
+public sealed record SetCapabilityPlateauDecisionRequest(
+    string? Decision,
+    string? Rationale = null,
+    string? Justification = null);
+
+public sealed record PortfolioCapabilityUpdatedEventDto(
+    Guid ProjectId,
+    IReadOnlyList<CapabilityPortfolioItemDto> Items,
+    IReadOnlyList<CapabilityCoverageItemDto> CapabilityCoverage,
+    PortfolioSummaryCountsDto Summary);
+
+[JsonConverter(typeof(PatchCapabilityPortfolioRequestConverter))]
+public sealed class PatchCapabilityPortfolioRequest
+{
+    public string? DomainRole { get; set; }
+    [JsonIgnore] public bool DomainRoleSpecified { get; set; }
+
+    public string? Differentiation { get; set; }
+    [JsonIgnore] public bool DifferentiationSpecified { get; set; }
+
+    public string? PaceLayer { get; set; }
+    [JsonIgnore] public bool PaceLayerSpecified { get; set; }
+
+    public string? SourcingStrategy { get; set; }
+    [JsonIgnore] public bool SourcingStrategySpecified { get; set; }
+
+    public int? StrategicImportance { get; set; }
+    [JsonIgnore] public bool StrategicImportanceSpecified { get; set; }
+
+    public int? ProcessMaturity { get; set; }
+    [JsonIgnore] public bool ProcessMaturitySpecified { get; set; }
+
+    public int? TargetProcessMaturity { get; set; }
+    [JsonIgnore] public bool TargetProcessMaturitySpecified { get; set; }
+
+    public int? DataQualityMaturity { get; set; }
+    [JsonIgnore] public bool DataQualityMaturitySpecified { get; set; }
+
+    public int? TargetDataQualityMaturity { get; set; }
+    [JsonIgnore] public bool TargetDataQualityMaturitySpecified { get; set; }
+
+    public int? SkillsPeopleMaturity { get; set; }
+    [JsonIgnore] public bool SkillsPeopleMaturitySpecified { get; set; }
+
+    public int? TargetSkillsPeopleMaturity { get; set; }
+    [JsonIgnore] public bool TargetSkillsPeopleMaturitySpecified { get; set; }
+
+    public int? AutomationMaturity { get; set; }
+    [JsonIgnore] public bool AutomationMaturitySpecified { get; set; }
+
+    public int? TargetAutomationMaturity { get; set; }
+    [JsonIgnore] public bool TargetAutomationMaturitySpecified { get; set; }
+
+    public int? MeasurabilityMaturity { get; set; }
+    [JsonIgnore] public bool MeasurabilityMaturitySpecified { get; set; }
+
+    public int? TargetMeasurabilityMaturity { get; set; }
+    [JsonIgnore] public bool TargetMeasurabilityMaturitySpecified { get; set; }
+
+    public int? TechnologyMaturityOverride { get; set; }
+    [JsonIgnore] public bool TechnologyMaturityOverrideSpecified { get; set; }
+
+    public int? TargetTechnologyMaturity { get; set; }
+    [JsonIgnore] public bool TargetTechnologyMaturitySpecified { get; set; }
+
+    public Guid? OwnerUserId { get; set; }
+    [JsonIgnore] public bool OwnerUserIdSpecified { get; set; }
+
+    public string? Justification { get; set; }
+}
+
+public sealed class PatchCapabilityPortfolioRequestConverter : JsonConverter<PatchCapabilityPortfolioRequest>
+{
+    public override PatchCapabilityPortfolioRequest Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var doc = JsonDocument.ParseValue(ref reader);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("Expected JSON object.");
+        }
+
+        var result = new PatchCapabilityPortfolioRequest();
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, "domainRole", StringComparison.OrdinalIgnoreCase))
+            {
+                result.DomainRoleSpecified = true;
+                result.DomainRole = ReadNullableString(prop.Value, "domainRole");
+            }
+            else if (string.Equals(prop.Name, "differentiation", StringComparison.OrdinalIgnoreCase))
+            {
+                result.DifferentiationSpecified = true;
+                result.Differentiation = ReadNullableString(prop.Value, "differentiation");
+            }
+            else if (string.Equals(prop.Name, "paceLayer", StringComparison.OrdinalIgnoreCase))
+            {
+                result.PaceLayerSpecified = true;
+                result.PaceLayer = ReadNullableString(prop.Value, "paceLayer");
+            }
+            else if (string.Equals(prop.Name, "sourcingStrategy", StringComparison.OrdinalIgnoreCase))
+            {
+                result.SourcingStrategySpecified = true;
+                result.SourcingStrategy = ReadNullableString(prop.Value, "sourcingStrategy");
+            }
+            else if (string.Equals(prop.Name, "strategicImportance", StringComparison.OrdinalIgnoreCase))
+            {
+                result.StrategicImportanceSpecified = true;
+                result.StrategicImportance = ReadNullableInt(prop.Value, "strategicImportance");
+            }
+            else if (string.Equals(prop.Name, "processMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.ProcessMaturitySpecified = true;
+                result.ProcessMaturity = ReadNullableInt(prop.Value, "processMaturity");
+            }
+            else if (string.Equals(prop.Name, "targetProcessMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TargetProcessMaturitySpecified = true;
+                result.TargetProcessMaturity = ReadNullableInt(prop.Value, "targetProcessMaturity");
+            }
+            else if (string.Equals(prop.Name, "dataQualityMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.DataQualityMaturitySpecified = true;
+                result.DataQualityMaturity = ReadNullableInt(prop.Value, "dataQualityMaturity");
+            }
+            else if (string.Equals(prop.Name, "targetDataQualityMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TargetDataQualityMaturitySpecified = true;
+                result.TargetDataQualityMaturity = ReadNullableInt(prop.Value, "targetDataQualityMaturity");
+            }
+            else if (string.Equals(prop.Name, "skillsPeopleMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.SkillsPeopleMaturitySpecified = true;
+                result.SkillsPeopleMaturity = ReadNullableInt(prop.Value, "skillsPeopleMaturity");
+            }
+            else if (string.Equals(prop.Name, "targetSkillsPeopleMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TargetSkillsPeopleMaturitySpecified = true;
+                result.TargetSkillsPeopleMaturity = ReadNullableInt(prop.Value, "targetSkillsPeopleMaturity");
+            }
+            else if (string.Equals(prop.Name, "automationMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.AutomationMaturitySpecified = true;
+                result.AutomationMaturity = ReadNullableInt(prop.Value, "automationMaturity");
+            }
+            else if (string.Equals(prop.Name, "targetAutomationMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TargetAutomationMaturitySpecified = true;
+                result.TargetAutomationMaturity = ReadNullableInt(prop.Value, "targetAutomationMaturity");
+            }
+            else if (string.Equals(prop.Name, "measurabilityMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.MeasurabilityMaturitySpecified = true;
+                result.MeasurabilityMaturity = ReadNullableInt(prop.Value, "measurabilityMaturity");
+            }
+            else if (string.Equals(prop.Name, "targetMeasurabilityMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TargetMeasurabilityMaturitySpecified = true;
+                result.TargetMeasurabilityMaturity = ReadNullableInt(prop.Value, "targetMeasurabilityMaturity");
+            }
+            else if (string.Equals(prop.Name, "technologyMaturityOverride", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TechnologyMaturityOverrideSpecified = true;
+                result.TechnologyMaturityOverride = ReadNullableInt(prop.Value, "technologyMaturityOverride");
+            }
+            else if (string.Equals(prop.Name, "targetTechnologyMaturity", StringComparison.OrdinalIgnoreCase))
+            {
+                result.TargetTechnologyMaturitySpecified = true;
+                result.TargetTechnologyMaturity = ReadNullableInt(prop.Value, "targetTechnologyMaturity");
+            }
+            else if (string.Equals(prop.Name, "ownerUserId", StringComparison.OrdinalIgnoreCase))
+            {
+                result.OwnerUserIdSpecified = true;
+                result.OwnerUserId = PatchJson.ReadNullableGuid(prop.Value, "ownerUserId");
+            }
+            else if (string.Equals(prop.Name, "justification", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Justification = prop.Value.ValueKind == JsonValueKind.Null ? null : prop.Value.GetString();
+            }
+        }
+
+        return result;
+    }
+
+    public override void Write(Utf8JsonWriter writer, PatchCapabilityPortfolioRequest value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        WriteNullableString(writer, "domainRole", value.DomainRoleSpecified, value.DomainRole);
+        WriteNullableString(writer, "differentiation", value.DifferentiationSpecified, value.Differentiation);
+        WriteNullableString(writer, "paceLayer", value.PaceLayerSpecified, value.PaceLayer);
+        WriteNullableString(writer, "sourcingStrategy", value.SourcingStrategySpecified, value.SourcingStrategy);
+        WriteNullableInt(writer, "strategicImportance", value.StrategicImportanceSpecified, value.StrategicImportance);
+        WriteNullableInt(writer, "processMaturity", value.ProcessMaturitySpecified, value.ProcessMaturity);
+        WriteNullableInt(writer, "targetProcessMaturity", value.TargetProcessMaturitySpecified, value.TargetProcessMaturity);
+        WriteNullableInt(writer, "dataQualityMaturity", value.DataQualityMaturitySpecified, value.DataQualityMaturity);
+        WriteNullableInt(writer, "targetDataQualityMaturity", value.TargetDataQualityMaturitySpecified, value.TargetDataQualityMaturity);
+        WriteNullableInt(writer, "skillsPeopleMaturity", value.SkillsPeopleMaturitySpecified, value.SkillsPeopleMaturity);
+        WriteNullableInt(writer, "targetSkillsPeopleMaturity", value.TargetSkillsPeopleMaturitySpecified, value.TargetSkillsPeopleMaturity);
+        WriteNullableInt(writer, "automationMaturity", value.AutomationMaturitySpecified, value.AutomationMaturity);
+        WriteNullableInt(writer, "targetAutomationMaturity", value.TargetAutomationMaturitySpecified, value.TargetAutomationMaturity);
+        WriteNullableInt(writer, "measurabilityMaturity", value.MeasurabilityMaturitySpecified, value.MeasurabilityMaturity);
+        WriteNullableInt(writer, "targetMeasurabilityMaturity", value.TargetMeasurabilityMaturitySpecified, value.TargetMeasurabilityMaturity);
+        WriteNullableInt(writer, "technologyMaturityOverride", value.TechnologyMaturityOverrideSpecified, value.TechnologyMaturityOverride);
+        WriteNullableInt(writer, "targetTechnologyMaturity", value.TargetTechnologyMaturitySpecified, value.TargetTechnologyMaturity);
+        PatchJson.WriteNullableGuid(writer, "ownerUserId", value.OwnerUserIdSpecified, value.OwnerUserId);
+        if (value.Justification is not null) writer.WriteString("justification", value.Justification);
+        writer.WriteEndObject();
+    }
+
+    private static string? ReadNullableString(JsonElement value, string fieldName) =>
+        value.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.String => value.GetString(),
+            _ => throw new JsonException($"Invalid value for {fieldName}.")
+        };
+
+    private static int? ReadNullableInt(JsonElement value, string fieldName)
+    {
+        if (value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n)) return n;
+        if (value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(value.GetString())) return null;
+        throw new JsonException($"Invalid value for {fieldName}.");
+    }
+
+    private static void WriteNullableString(Utf8JsonWriter writer, string name, bool specified, string? value)
+    {
+        if (!specified) return;
+        if (value is not null) writer.WriteString(name, value);
+        else writer.WriteNull(name);
+    }
+
+    private static void WriteNullableInt(Utf8JsonWriter writer, string name, bool specified, int? value)
+    {
+        if (!specified) return;
+        if (value.HasValue) writer.WriteNumber(name, value.Value);
+        else writer.WriteNull(name);
+    }
+}

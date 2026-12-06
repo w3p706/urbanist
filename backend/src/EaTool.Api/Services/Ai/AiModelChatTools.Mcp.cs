@@ -93,6 +93,24 @@ public sealed partial class AiModelChatTools
                 Annotations: new McpToolAnnotations("Technologie-Portfolio abrufen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
             new(
                 CreateTool(
+                    GetCapabilityPortfolioAsync,
+                    "get_capability_portfolio",
+                    "Lädt das Capability Portfolio des Workspaces inkl. L1–L3-Hierarchie, Domänengruppe, Klassifikation, 6-dimensionalen Reifegraden (Ist/Soll inkl. abgeleiteter Technologie-Gesundheit), deduplizierten Applikations-/Kosten-Rollups, Wirkungskette, Plateau-Steuerungsentscheiden und Pflegebedarf."),
+                RequiredScope: McpScopes.Read,
+                RequiresCommentRole: false,
+                RequiresEditRole: false,
+                Annotations: new McpToolAnnotations("Capability-Portfolio abrufen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
+            new(
+                CreateTool(
+                    CheckCapabilityDemandAsync,
+                    "check_capability_demand",
+                    "Prüft für einen fachlichen Bedarf passende Capabilities im Workspace und im Mandantenkatalog, zeigt bestehende Applikationen (TIME-Empfehlung, Lebenszyklus, Kosten), Ablösungen sowie offene Work Packages und gibt Hinweise zur Wiederverwendung."),
+                RequiredScope: McpScopes.Read,
+                RequiresCommentRole: false,
+                RequiresEditRole: false,
+                Annotations: new McpToolAnnotations("Bedarf gegen Capabilities prüfen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
+            new(
+                CreateTool(
                     GetModelReviewStatusAsync,
                     "get_model_review_status",
                     "Lädt den Review-Status aller Modellelemente (Datum des letzten Reviews, prüfende Person, letztes Bearbeitungsdatum), filterbar nach ungeprüften oder veralteten Elementen."),
@@ -154,7 +172,7 @@ public sealed partial class AiModelChatTools
         if (includeAllForSchema || _allowModelMutations)
         {
             list.Add(new(CreateTool(PublishCatalogAsync, "publish_catalog_entry",
-                "Veröffentlicht öffentliche Metadaten. Bei Applikationen (Application Component): owner, standardStatus (Approved, Evaluating, PhasingOut) und ausdrücklich bestätigte strategicRecommendation (Recommended, ExistingUse, ReplacementPlanned). Fehlende Bewertungen bleiben leer. expectedVersion ist bei Erstveröffentlichung 0, sonst die aktuelle Versionsnummer. Kategorien: " + string.Join(", ", WorkspaceCatalogService.Categories)),
+                "Veröffentlicht öffentliche Metadaten. Bei Applikationen (Application Component): owner, standardStatus (Approved, Evaluating, PhasingOut) und ausdrücklich bestätigte strategicRecommendation (Recommended, ExistingUse, ReplacementPlanned). Bei Capabilities: owner, capabilityDomainRole (Strategic, Core, Supporting), capabilityDifferentiation (Differentiating, Competitive, Commodity) und capabilityStrategicImportance (1–5). Fehlende Bewertungen bleiben leer. expectedVersion ist bei Erstveröffentlichung 0, sonst die aktuelle Versionsnummer. Kategorien: " + string.Join(", ", WorkspaceCatalogService.Categories)),
                 McpScopes.Write, false, true, new("Element veröffentlichen", false, false, false, false)));
 
             list.Add(new(CreateTool(AdoptCatalogAsync, "adopt_catalog_reference",
@@ -363,6 +381,26 @@ public sealed partial class AiModelChatTools
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
                 Annotations: new McpToolAnnotations("Technologiedaten pflegen", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)));
+
+            list.Add(new(
+                CreateTool(
+                    AssessCapabilityPortfolioAsync,
+                    "assess_capability_portfolio",
+                    "Bewertet und pflegt eine Capability (ArchiMate Capability): Domänengruppe (Strategic/Core/Supporting), Differenzierung, Pace Layer, Sourcing, Strategische Wichtigkeit (1–5), 5 fachliche Reifegrade (Ist & Soll, 1–5), optionales Technologie-Override und Owner inkl. Historisierung & SignalR-Sync."),
+                RequiredScope: McpScopes.Write,
+                RequiresCommentRole: false,
+                RequiresEditRole: true,
+                Annotations: new McpToolAnnotations("Capability bewerten & pflegen", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)));
+
+            list.Add(new(
+                CreateTool(
+                    SetCapabilityPlateauDecisionAsync,
+                    "set_capability_plateau_decision",
+                    "Legt für eine Capability und ein Zielbild-Plateau den Steuerungsentscheid fest (Start, Improve, Keep, Stop oder CLEAR) inkl. Begründung, Historisierung & SignalR-Sync."),
+                RequiredScope: McpScopes.Write,
+                RequiresCommentRole: false,
+                RequiresEditRole: true,
+                Annotations: new McpToolAnnotations("Capability-Steuerungsentscheid pflegen", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)));
 
             list.Add(new(
                 CreateTool(

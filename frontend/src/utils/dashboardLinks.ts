@@ -96,6 +96,11 @@ export function drilldownLocation(projectId: string, drilldown: string): RouteLo
         const { elementId, ...rest } = query
         return { name: PORTFOLIO_ROUTE_NAMES.application, params: { projectId, elementId }, query: rest }
       }
+      if (tab === 'capability' && query.elementId) {
+        const { elementId, ...rest } = query
+        return { name: PORTFOLIO_ROUTE_NAMES.capability, params: { projectId, elementId }, query: rest }
+      }
+      if (tab === 'capabilities') return { name: PORTFOLIO_ROUTE_NAMES.capabilities, params, query }
       if (tab === 'technologies') return { name: PORTFOLIO_ROUTE_NAMES.technologies, params, query }
       if (tab === 'applications') return { name: PORTFOLIO_ROUTE_NAMES.applications, params, query }
       return { name: PORTFOLIO_ROUTE_NAMES.overview, params, query }

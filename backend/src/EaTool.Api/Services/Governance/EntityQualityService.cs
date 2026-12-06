@@ -246,14 +246,18 @@ public sealed class EntityQualityService
         var packageOwners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
         var activeMembers = await _ownership.GetActiveReadableUserIdsAsync(projectId, ct);
 
-        // Application & technology specifics come from the portfolio stewardship evaluation.
+        // Application, technology & capability specifics come from the portfolio stewardship evaluation.
         Dictionary<Guid, ApplicationPortfolioItemDto> appItems = new();
         Dictionary<Guid, TechnologyPortfolioItemDto> techItems = new();
-        if (elements.Any(e => e.ElementType == ElementTypes.ArchiMateApplicationComponent || TechnologyElementTypes.IsSupported(e.ElementType)))
+        Dictionary<Guid, CapabilityPortfolioItemDto> capItems = new();
+        if (elements.Any(e => e.ElementType == ElementTypes.ArchiMateApplicationComponent ||
+                              TechnologyElementTypes.IsSupported(e.ElementType) ||
+                              e.ElementType == ElementTypes.ArchiMateCapability))
         {
             var portfolio = await _portfolioService.GetOverviewAsync(projectId, access, ct);
             appItems = portfolio.Items.ToDictionary(i => i.ElementId);
             techItems = (portfolio.Technologies ?? []).ToDictionary(i => i.ElementId);
+            capItems = (portfolio.Capabilities ?? []).ToDictionary(i => i.ElementId);
         }
 
         var result = new List<OwnedEntityItemDto>(elements.Count + views.Count);
@@ -261,10 +265,27 @@ public sealed class EntityQualityService
         foreach (var el in elements)
         {
             var issues = new List<QualityIssueDto>();
-            AddOwnerIssues(issues, el.OwnerUserId, activeMembers, "Kein Owner zugewiesen");
+            var cap = capItems.GetValueOrDefault(el.Id);
+            var isL1Cap = cap is { Level: 1 };
+
+            if (!el.OwnerUserId.HasValue)
+            {
+                issues.Add(new("MISSING_OWNER",
+                    isL1Cap ? QualitySeverities.Error : QualitySeverities.Warning,
+                    isL1Cap ? "L1-Capability ohne Owner" : "Kein Owner zugewiesen",
+                    QualityQuickFixKinds.AssignOwner));
+            }
+            else if (!activeMembers.Contains(el.OwnerUserId.Value))
+            {
+                issues.Add(new("INACTIVE_OWNER", QualitySeverities.Error, "Owner ohne aktiven Workspace-Zugriff", QualityQuickFixKinds.AssignOwner));
+            }
+
             if (string.IsNullOrWhiteSpace(el.Description))
             {
-                issues.Add(new("MISSING_DESCRIPTION", QualitySeverities.Warning, "Beschreibung fehlt", QualityQuickFixKinds.EditDescription));
+                issues.Add(new("MISSING_DESCRIPTION",
+                    isL1Cap ? QualitySeverities.Error : QualitySeverities.Warning,
+                    isL1Cap ? "L1-Capability ohne Beschreibung" : "Beschreibung fehlt",
+                    QualityQuickFixKinds.EditDescription));
             }
 
             if (!el.LastReviewedAt.HasValue)
@@ -293,6 +314,10 @@ public sealed class EntityQualityService
             else if (techItems.TryGetValue(el.Id, out var tech))
             {
                 AddTechnologyIssues(issues, tech, today);
+            }
+            else if (cap is not null)
+            {
+                AddCapabilityIssues(issues, cap);
             }
 
             var pkgOwner = packageOwners.GetValueOrDefault(el.PackageId);
@@ -454,6 +479,29 @@ public sealed class EntityQualityService
         if (string.IsNullOrWhiteSpace(tech.TechnologyStandardStatus))
         {
             issues.Add(new("MISSING_TECH_STANDARD_STATUS", QualitySeverities.Warning, "Standardstatus fehlt", QualityQuickFixKinds.TechnologyGovernance));
+        }
+    }
+
+    private static void AddCapabilityIssues(List<QualityIssueDto> issues, CapabilityPortfolioItemDto cap)
+    {
+        if (cap.Level == 1 && string.IsNullOrWhiteSpace(cap.EffectiveDomainRole))
+        {
+            issues.Add(new("MISSING_CAPABILITY_DOMAIN_ROLE", QualitySeverities.Warning, "Domänengruppe (L1) fehlt", QualityQuickFixKinds.CapabilityPortfolio));
+        }
+
+        if (cap.Level <= 2 && !cap.StrategicImportance.HasValue)
+        {
+            issues.Add(new("CAPABILITY_UNASSESSED", QualitySeverities.Warning, "Strategische Wichtigkeit fehlt", QualityQuickFixKinds.CapabilityPortfolio));
+        }
+
+        if (cap.HasHowNamingWarning)
+        {
+            issues.Add(new("CAPABILITY_NAMING_HOW", QualitySeverities.Warning, cap.HowNamingHint ?? "Capability beschreibt „Wie“ statt „Was“", QualityQuickFixKinds.CapabilityPortfolio));
+        }
+
+        if (cap.Level >= 4)
+        {
+            issues.Add(new("CAPABILITY_DEPTH_EXCEEDED", QualitySeverities.Info, $"Ebene L{cap.Level} überschreitet empfohlene Tiefe L1–L3", QualityQuickFixKinds.CapabilityPortfolio));
         }
     }
 

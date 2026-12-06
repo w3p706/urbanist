@@ -20,7 +20,18 @@ public sealed record CatalogResult(int Status, object? Value = null)
 
 public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessService permissions, CollaborationNotifier notifier)
 {
-    public sealed record Publication(string Title, string? Alias, string Description, string Category, int ExpectedVersion, string? Owner = null, string? StandardStatus = null, string? StrategicRecommendation = null);
+    public sealed record Publication(
+        string Title,
+        string? Alias,
+        string Description,
+        string Category,
+        int ExpectedVersion,
+        string? Owner = null,
+        string? StandardStatus = null,
+        string? StrategicRecommendation = null,
+        string? CapabilityDomainRole = null,
+        string? CapabilityDifferentiation = null,
+        int? CapabilityStrategicImportance = null);
     public sealed record Adoption(Guid EntryId, Guid PackageId, Guid? ViewId = null, double X = 100, double Y = 100);
     public static readonly IReadOnlyList<string> Categories = ["Glossary", "Standard", "CoreSystem", "Service", "Data", "Capability", "ValueStream", "ValueStreamStage", "Goal", "Outcome"];
     private IQueryable<CatalogEntry> Entries(Guid tenantId) => db.CatalogEntries.Where(e => e.TenantId == tenantId);
@@ -41,10 +52,14 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         from v in entry.Versions
         where v.Number == entry.Version && (entryId == null || entry.Id == entryId)
         select new CatalogItem(entry.Id, entry.Category, entry.ElementType, entry.Version, entry.Deprecated,
-            v.Title, v.Alias, v.Description, v.Publisher, v.PublishedAt, entry.ProjectId == workspaceId, v.Owner, v.StandardStatus, v.StrategicRecommendation);
+            v.Title, v.Alias, v.Description, v.Publisher, v.PublishedAt, entry.ProjectId == workspaceId,
+            v.Owner, v.StandardStatus, v.StrategicRecommendation,
+            v.CapabilityDomainRole, v.CapabilityDifferentiation, v.CapabilityStrategicImportance);
 
     public sealed record CatalogItem(Guid Id, string Category, string ElementType, int Version, bool Deprecated,
-        string Title, string Alias, string Description, string Publisher, DateTime PublishedAt, bool IsSourceWorkspace, string? Owner, string? StandardStatus, string? StrategicRecommendation);
+        string Title, string Alias, string Description, string Publisher, DateTime PublishedAt, bool IsSourceWorkspace,
+        string? Owner, string? StandardStatus, string? StrategicRecommendation,
+        string? CapabilityDomainRole = null, string? CapabilityDifferentiation = null, int? CapabilityStrategicImportance = null);
 
     public async Task<CatalogResult> WorkspaceCatalog(Guid projectId, CancellationToken ct, string? query = null, string? category = null)
     {
@@ -124,10 +139,19 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         if (source == null) return NotFound();
         if (source.CatalogEntryId.HasValue || !await permissions.CanEditPackageAsync(access, projectId, source.PackageId, ct)) return Forbid();
         var owner = string.IsNullOrWhiteSpace(request.Owner) ? null : request.Owner.Trim();
+        var capDomainRole = string.IsNullOrWhiteSpace(request.CapabilityDomainRole) ? null : request.CapabilityDomainRole.Trim();
+        var capDifferentiation = string.IsNullOrWhiteSpace(request.CapabilityDifferentiation) ? null : request.CapabilityDifferentiation.Trim();
+        var capImportance = request.CapabilityStrategicImportance;
+        var isApp = source.ElementType == ElementTypes.ArchiMateApplicationComponent;
+        var isCap = source.ElementType == ElementTypes.ArchiMateCapability;
         if (owner?.Length > 300 || request.StandardStatus is not (null or "Approved" or "Evaluating" or "PhasingOut") ||
             request.StrategicRecommendation is not (null or "Recommended" or "ExistingUse" or "ReplacementPlanned") ||
-            (source.ElementType != ElementTypes.ArchiMateApplicationComponent &&
-             (owner != null || request.StandardStatus != null || request.StrategicRecommendation != null)))
+            (!isApp && (request.StandardStatus != null || request.StrategicRecommendation != null)) ||
+            (!isApp && !isCap && owner != null) ||
+            (capDomainRole != null && !CapabilityDomainRoles.IsValid(capDomainRole)) ||
+            (capDifferentiation != null && !CapabilityDifferentiations.IsValid(capDifferentiation)) ||
+            (capImportance.HasValue && (capImportance.Value < 1 || capImportance.Value > 5)) ||
+            (!isCap && (capDomainRole != null || capDifferentiation != null || capImportance.HasValue)))
             return BadRequest(new { message = "Ungültige öffentliche Portfolioangaben." });
         var entry = await LockEntry(source.Project!.TenantId, elementId, true).SingleOrDefaultAsync(ct);
         if (entry != null) await db.Entry(entry).Collection(e => e.Versions).LoadAsync(ct);
@@ -143,13 +167,15 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         var publisher = source.Project!.Name;
         var prior = entry.Versions.SingleOrDefault(v => v.Number == entry.Version);
         if (prior != null && prior.Title == title && prior.Alias == alias && prior.Description == description && prior.Publisher == publisher &&
-            prior.Owner == owner && prior.StandardStatus == request.StandardStatus && prior.StrategicRecommendation == request.StrategicRecommendation)
+            prior.Owner == owner && prior.StandardStatus == request.StandardStatus && prior.StrategicRecommendation == request.StrategicRecommendation &&
+            prior.CapabilityDomainRole == capDomainRole && prior.CapabilityDifferentiation == capDifferentiation && prior.CapabilityStrategicImportance == capImportance)
             return Ok(new { entry.Id, entry.Version });
         entry.GlossaryKey = entry.Category == "Glossary" ? title.ToUpperInvariant() : null;
         if (entry.GlossaryKey != null && await Entries(entry.TenantId).AnyAsync(e => e.Id != entry.Id && e.GlossaryKey == entry.GlossaryKey, ct))
             return Conflict(new { message = "Dieser Glossarbegriff ist bereits veröffentlicht." });
         var version = new CatalogVersion { EntryId = entry.Id, Number = ++entry.Version, Title = title, Alias = alias,
             Owner = owner, StandardStatus = request.StandardStatus, StrategicRecommendation = request.StrategicRecommendation,
+            CapabilityDomainRole = capDomainRole, CapabilityDifferentiation = capDifferentiation, CapabilityStrategicImportance = capImportance,
             Description = description, PublishedBy = userId, PublishedAt = DateTime.UtcNow, Publisher = publisher };
         entry.Versions.Add(version);
         var copies = await db.ModelElements.Where(e => e.CatalogEntryId == entry.Id).ToListAsync(ct);
@@ -172,6 +198,9 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         copy.CatalogOwner = v.Owner;
         copy.CatalogStandardStatus = v.StandardStatus;
         copy.CatalogStrategicRecommendation = v.StrategicRecommendation;
+        copy.CatalogCapabilityDomainRole = v.CapabilityDomainRole;
+        copy.CatalogCapabilityDifferentiation = v.CapabilityDifferentiation;
+        copy.CatalogCapabilityStrategicImportance = v.CapabilityStrategicImportance;
         copy.Title = v.Title;
         copy.Alias = v.Alias;
         copy.Description = v.Description;

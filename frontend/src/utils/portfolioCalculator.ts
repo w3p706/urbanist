@@ -1,6 +1,7 @@
 import type {
   ApplicationCriterionScoreDto,
   ApplicationPortfolioItemDto,
+  CapabilityPortfolioItemDto,
   ModelElementReviewItemDto,
   PortfolioCategoryStyleDto,
   PortfolioConfigDto,
@@ -122,6 +123,7 @@ export function computePortfolioSummary(
   items: ApplicationPortfolioItemDto[],
   technologies: TechnologyPortfolioItemDto[] = [],
   modelReviews: ModelElementReviewItemDto[] = [],
+  capabilities: CapabilityPortfolioItemDto[] = [],
 ): PortfolioSummaryCountsDto {
   let classifiedCount = 0
   let unclassifiedCount = 0
@@ -167,6 +169,11 @@ export function computePortfolioSummary(
 
   const missingTechnologyDataCount = technologies.filter((t) => t.missingFields.length > 0).length
   const reviewedModelElementsCount = modelReviews.filter((m) => Boolean(m.lastReviewedAt)).length
+  const uncoveredCapabilitiesCount = capabilities.filter((c) => c.coverageStatus === 'WhiteSpot').length
+  const redundantCapabilitiesCount = capabilities.filter(
+    (c) => c.coverageStatus === 'Overlap' || c.coverageStatus === 'Redundant',
+  ).length
+  const missingCapabilityPortfolioDataCount = capabilities.filter((c) => c.missingFields.length > 0).length
 
   return {
     totalApplications: items.length,
@@ -186,6 +193,10 @@ export function computePortfolioSummary(
     totalModelElementsCount: modelReviews.length,
     reviewedModelElementsCount,
     unreviewedModelElementsCount: modelReviews.length - reviewedModelElementsCount,
+    totalCapabilities: capabilities.length,
+    uncoveredCapabilitiesCount,
+    redundantCapabilitiesCount,
+    missingCapabilityPortfolioDataCount,
   }
 }
 

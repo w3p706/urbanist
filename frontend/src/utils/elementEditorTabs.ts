@@ -2,29 +2,25 @@ import type { ElementType } from '@/types/models'
 import {
   APPLICATION_DETAIL_TABS,
   APPLICATION_DETAIL_TAB_LABELS,
+  CAPABILITY_DETAIL_TABS,
+  CAPABILITY_DETAIL_TAB_LABELS,
   type ApplicationDetailTab,
+  type CapabilityDetailTab,
 } from '@/utils/portfolioRoutes'
 
-/**
- * Tabs of the element editor popup (radial menu "Bearbeiten"). The popup is context sensitive: every element gets the
- * general properties, element types with a portfolio get their portfolio tabs on top. New portfolios (e.g. a capability
- * portfolio) register another provider here and a matching panel in ElementEditorModal.
- */
-export type ElementEditorPanel = 'properties' | 'application'
+export type ElementEditorPanel = 'properties' | 'application' | 'capability'
 
 export interface ElementEditorTab {
-  /** Stable id, also used to request a tab from outside (e.g. `application:data`). */
   id: string
   label: string
   panel: ElementEditorPanel
-  /** Sub-tab of the panel, e.g. the tab of the application detail page. */
-  panelTab?: ApplicationDetailTab
+  panelTab?: ApplicationDetailTab | CapabilityDetailTab
 }
 
 export interface ElementEditorContext {
   elementType: ElementType
-  /** The element is part of the application portfolio of the workspace. */
   hasApplicationPortfolioItem: boolean
+  hasCapabilityPortfolioItem?: boolean
 }
 
 type TabProvider = (ctx: ElementEditorContext) => ElementEditorTab[]
@@ -37,6 +33,15 @@ export const ELEMENT_EDITOR_TAB_PROVIDERS: readonly TabProvider[] = [
           id: `application:${tab}`,
           label: APPLICATION_DETAIL_TAB_LABELS[tab],
           panel: 'application' as const,
+          panelTab: tab,
+        }))
+      : [],
+  (ctx) =>
+    ctx.elementType === 'ArchiMate_Capability' && ctx.hasCapabilityPortfolioItem
+      ? CAPABILITY_DETAIL_TABS.map((tab) => ({
+          id: `capability:${tab}`,
+          label: CAPABILITY_DETAIL_TAB_LABELS[tab],
+          panel: 'capability' as const,
           panelTab: tab,
         }))
       : [],

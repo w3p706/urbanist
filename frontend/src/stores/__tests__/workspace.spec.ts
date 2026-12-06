@@ -477,7 +477,7 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
         retire: { label: 'Ausser Betrieb nehmen', bgColor: '#fae7e6', pointColor: '#ae4444' },
         defaultSizeProperty: 'None',
         defaultColorProperty: 'EffectiveRecommendation',
-        visibleProperties: ['AnnualOperatingCost'],
+        visibleProperties: ['AnnualOperatingCost' as const],
         currencyCode: 'CHF',
         reviewIntervalMonths: 12,
         criteria: [],
@@ -656,6 +656,117 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     await store.unloadProject()
     expect(store.elementEditorRequest).toBeNull()
     expect(store.elementEditorDirty).toBe(false)
+  })
+
+  it('merges capability portfolio items spread-first and updates active plateau decision on config change', async () => {
+    const store = useWorkspaceStore()
+    await store.loadProject('proj-1')
+
+    const baseConfig = {
+      projectId: 'proj-1',
+      businessThreshold: 3.0,
+      technicalThreshold: 3.0,
+      invest: { label: 'Investieren', bgColor: '#e4f2e9', pointColor: '#26764d' },
+      migrate: { label: 'Migrieren', bgColor: '#fff1d9', pointColor: '#a66b1e' },
+      sustain: { label: 'Weiterbetreiben', bgColor: '#e5eef9', pointColor: '#386da1' },
+      retire: { label: 'Ausser Betrieb nehmen', bgColor: '#fae7e6', pointColor: '#ae4444' },
+      defaultSizeProperty: 'None' as const,
+      defaultColorProperty: 'EffectiveRecommendation' as const,
+      visibleProperties: ['AnnualOperatingCost' as const],
+      currencyCode: 'CHF',
+      reviewIntervalMonths: 12,
+      criteria: [],
+      updatedAt: '2026-12-01T00:00:00Z',
+    }
+
+    store.applyPortfolioConfigUpdated({
+      projectId: 'proj-1',
+      config: {
+        ...baseConfig,
+        activePlateauElementId: 'el-plateau-1',
+        activePlateauTitle: 'Plateau 2027',
+      },
+    })
+
+    store.applyPortfolioCapabilityUpdated({
+      projectId: 'proj-1',
+      items: [
+        {
+          elementId: 'cap-1',
+          packageId: 'pkg-sales',
+          packagePath: '01 Vertrieb',
+          title: 'Kundenmanagement',
+          alias: '',
+          description: 'Stammdaten',
+          isCatalogReference: false,
+          level: 2,
+          childCapabilityIds: [],
+          effectiveDomainRole: 'Core',
+          differentiation: 'Differentiating',
+          strategicImportance: 5,
+          processMaturity: 3,
+          currentMaturity: 3.0,
+          targetMaturity: 4.5,
+          maturityGap: 1.5,
+          technologyHealthFactors: [],
+          directApplications: [],
+          rollupApplications: [],
+          activeApplicationCount: 1,
+          coverageStatus: 'Covered',
+          riskApplicationCount: 0,
+          goalsAndOutcomes: [],
+          valueStreams: [],
+          coursesOfAction: [],
+          businessProcesses: [],
+          applicationServices: [],
+          dataObjects: [],
+          resourcesAndActors: [],
+          workPackagesAndGaps: [],
+          activePlateauDecision: 'Improve',
+          plateauDecisions: [
+            { plateauElementId: 'el-plateau-1', plateauTitle: 'Plateau 2027', decision: 'Improve', rationale: '', updatedAt: '2026-12-01T00:00:00Z' },
+            { plateauElementId: 'el-plateau-2', plateauTitle: 'Plateau 2029', decision: 'Keep', rationale: '', updatedAt: '2026-12-01T00:00:00Z' },
+          ],
+          updatedAt: '2026-12-01T00:00:00Z',
+          canEdit: true,
+          missingFields: [],
+          hasHowNamingWarning: false,
+        },
+      ],
+      capabilityCoverage: [],
+      summary: {
+        totalApplications: 0,
+        classifiedCount: 0,
+        unclassifiedCount: 0,
+        investCount: 0,
+        migrateCount: 0,
+        sustainCount: 0,
+        retireCount: 0,
+        manualOverrideCount: 0,
+        reviewDueCount: 0,
+        missingApplicationDataCount: 0,
+        missingCapabilityCount: 0,
+        openExceptionsCount: 0,
+        technologiesCount: 0,
+        missingTechnologyDataCount: 0,
+        totalModelElementsCount: 0,
+        reviewedModelElementsCount: 0,
+        unreviewedModelElementsCount: 0,
+      },
+    })
+
+    expect(store.getCapabilityItemForElement('cap-1')?.strategicImportance).toBe(5)
+    expect(store.getCapabilityItemForElement('cap-1')?.activePlateauDecision).toBe('Improve')
+
+    store.applyPortfolioConfigUpdated({
+      projectId: 'proj-1',
+      config: {
+        ...baseConfig,
+        activePlateauElementId: 'el-plateau-2',
+        activePlateauTitle: 'Plateau 2029',
+      },
+    })
+    expect(store.getCapabilityItemForElement('cap-1')?.activePlateauDecision).toBe('Keep')
   })
 
   it('passes direction "both" through to the impact analysis API', async () => {

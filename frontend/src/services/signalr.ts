@@ -13,6 +13,7 @@ import type {
   ModelRootDto,
   PackageDto,
   PortfolioAssessmentUpdatedEventDto,
+  PortfolioCapabilityUpdatedEventDto,
   PortfolioConfigUpdatedEventDto,
   PortfolioElementReviewUpdatedEventDto,
   PortfolioTechnologyUpdatedEventDto,
@@ -87,6 +88,7 @@ export interface CollaborationHandlers {
   onPortfolioAssessmentUpdated?: (evt: PortfolioAssessmentUpdatedEventDto) => void
   onPortfolioTechnologyUpdated?: (evt: PortfolioTechnologyUpdatedEventDto) => void
   onPortfolioElementReviewUpdated?: (evt: PortfolioElementReviewUpdatedEventDto) => void
+  onPortfolioCapabilityUpdated?: (evt: PortfolioCapabilityUpdatedEventDto) => void
   onSynchronizationPointUpdated?: (dto: SynchronizationPointDto) => void
   onSynchronizationPointDeleted?: (evt: SynchronizationPointDeletedEventDto) => void
 }
@@ -234,6 +236,9 @@ class CollaborationClient {
     })
     connection.on('PortfolioElementReviewUpdated', (evt: PortfolioElementReviewUpdatedEventDto) => {
       handlers.onPortfolioElementReviewUpdated?.(evt)
+    })
+    connection.on('PortfolioCapabilityUpdated', (evt: PortfolioCapabilityUpdatedEventDto) => {
+      handlers.onPortfolioCapabilityUpdated?.(evt)
     })
     connection.on('SynchronizationPointUpdated', (dto: SynchronizationPointDto) => {
       handlers.onSynchronizationPointUpdated?.(dto)

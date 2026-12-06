@@ -7,6 +7,7 @@ import TransformationFilterControls from '@/components/transformation/Transforma
 import { useTransformationState } from '@/composables/useTransformationState'
 import { useTransformationData } from '@/composables/useTransformationData'
 import { useToastStore } from '@/stores/toast'
+import { CAPABILITY_DECISION_LABELS } from '@/types/models'
 import { portfolioSubpageLocation } from '@/utils/portfolioRoutes'
 import {
   ALL_PHASES,
@@ -295,6 +296,20 @@ function visibleMarkers(row: RoadmapRow) {
 
 function truncateLabel(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+function capabilityLaneMeta(laneKey: string): string | null {
+  if (state.value.perspective !== 'capability' || laneKey === '__none__') return null
+  const cap = workspace.getCapabilityItemForElement(laneKey)
+  if (!cap) return null
+  const parts: string[] = []
+  if (cap.activePlateauDecision) {
+    parts.push(CAPABILITY_DECISION_LABELS[cap.activePlateauDecision])
+  }
+  if (cap.maturityGap != null && cap.maturityGap >= 1.5) {
+    parts.push(`Lücke +${cap.maturityGap.toFixed(1)}`)
+  }
+  return parts.length > 0 ? parts.join(' · ') : null
 }
 
 const recommendationLabels = computed(() => {
@@ -611,6 +626,14 @@ async function runExport(kind: 'png' | 'pdf') {
             <rect class="rm-lane-bg" x="0" y="0" :width="svgWidth" :height="r.h" />
             <text class="rm-chevron" x="12" :y="r.h / 2 + 4">{{ r.collapsed ? '▸' : '▾' }}</text>
             <text class="rm-lane-title" x="28" :y="r.h / 2 + 4">{{ truncateLabel(r.label, 30) }} ({{ r.count }})</text>
+            <text
+              v-if="capabilityLaneMeta(r.laneKey)"
+              class="rm-axis-label"
+              x="244"
+              :y="r.h / 2 + 4"
+            >
+              {{ capabilityLaneMeta(r.laneKey) }}
+            </text>
           </g>
 
           <!-- Application row -->

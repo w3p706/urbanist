@@ -1157,7 +1157,8 @@ public sealed partial class PortfolioService
         string? updatedByDisplayNameOverride = null)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var allElements = await _db.AuthoredElements
+        var today = DateOnly.FromDateTime(now);
+        var projectElements = await _db.ModelElements
             .AsNoTracking()
             .Include(e => e.LastReviewedByUser)
             .Include(e => e.OwnerUser)
@@ -1165,6 +1166,10 @@ public sealed partial class PortfolioService
             .OrderBy(e => e.Title)
             .ThenBy(e => e.Id)
             .ToListAsync(ct);
+
+        var allElements = projectElements
+            .Where(e => e.CatalogEntryId == null)
+            .ToList();
 
         var allRelationships = await _db.ModelRelationships
             .AsNoTracking()
@@ -1179,6 +1184,23 @@ public sealed partial class PortfolioService
             .Where(a => a.ProjectId == projectId)
             .ToListAsync(ct);
         var assessmentByElementId = assessments.ToDictionary(a => a.ElementId);
+
+        var capAssessments = await _db.CapabilityAssessments
+            .AsNoTracking()
+            .Include(a => a.LastAssessedByUser)
+            .Where(a => a.ProjectId == projectId)
+            .ToListAsync(ct);
+        var capAssessmentsById = capAssessments.ToDictionary(a => a.ElementId);
+
+        var capDecisions = await _db.CapabilityPlateauDecisions
+            .AsNoTracking()
+            .Include(d => d.PlateauElement)
+            .Include(d => d.UpdatedByUser)
+            .Where(d => d.ProjectId == projectId)
+            .ToListAsync(ct);
+        var capDecisionsByCapId = capDecisions
+            .GroupBy(d => d.ElementId)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         var plateauStatuses = await _db.ApplicationPlateauStatuses
             .AsNoTracking()
@@ -1205,7 +1227,7 @@ public sealed partial class PortfolioService
 
         var packagePaths = await BuildPackagePathMapAsync(projectId, ct);
         var packageOwners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
-        var graph = BuildStewardshipGraph(allElements, allRelationships, packagePaths);
+        var graph = BuildStewardshipGraph(projectElements, allRelationships, packagePaths);
         var successionLookup = await LoadSuccessionLookupAsync(projectId, allElements, packagePaths, null, ct);
         var retiredAppIds = assessments
             .Where(a => a.LifecycleStatus == PortfolioLifecycleStatuses.Retired)
@@ -1261,7 +1283,7 @@ public sealed partial class PortfolioService
             .Select(e => new ExceptionLinkTargetOptionDto(e.Id, e.Title, e.ElementType, packagePaths.GetValueOrDefault(e.PackageId, string.Empty)))
             .ToList();
 
-        var capabilityCoverage = allElements
+        var capabilityCoverage = projectElements
             .Where(e => string.Equals(e.ElementType, ElementTypes.ArchiMateCapability, StringComparison.Ordinal))
             .Select(cap =>
             {
@@ -1275,6 +1297,20 @@ public sealed partial class PortfolioService
                     IsUncovered: apps.Count == 0);
             })
             .ToList();
+
+        var appItemsById = items.ToDictionary(i => i.ElementId);
+        var capabilities = BuildCapabilityPortfolioItems(
+            projectElements,
+            allRelationships,
+            appItemsById,
+            config,
+            capAssessmentsById,
+            capDecisionsByCapId,
+            graph,
+            packagePaths,
+            packageOwners,
+            access,
+            today);
 
         var modelReviews = allElements
             .Select(el => new ModelElementReviewItemDto(
@@ -1305,7 +1341,7 @@ public sealed partial class PortfolioService
             : null;
 
         var configDto = ToConfigDto(config, criteria, configUpdatedByName, activePlateauTitle);
-        var summary = ComputeSummary(items, technologies, modelReviews);
+        var summary = ComputeSummary(items, technologies, modelReviews, capabilities);
 
         return new PortfolioOverviewDto(
             Config: configDto,
@@ -1316,7 +1352,8 @@ public sealed partial class PortfolioService
             ExceptionLinkTargets: exceptionLinkTargets,
             Technologies: technologies,
             CapabilityCoverage: capabilityCoverage,
-            ModelReviews: modelReviews);
+            ModelReviews: modelReviews,
+            Capabilities: capabilities);
     }
 
     private async Task<ApplicationPortfolioItemDto> BuildSingleItemAsync(
@@ -1341,15 +1378,16 @@ public sealed partial class PortfolioService
             .Include(e => e.OwnerUser)
             .SingleOrDefaultAsync(e => e.Id == element.Id && e.ProjectId == projectId, ct) ?? element;
 
-        var allElements = await _db.AuthoredElements
+        var projectElements = await _db.ModelElements
             .AsNoTracking()
             .Where(e => e.ProjectId == projectId)
             .ToListAsync(ct);
+        var allElements = projectElements.Where(e => e.CatalogEntryId == null).ToList();
         var allRelationships = await _db.ModelRelationships
             .AsNoTracking()
             .Where(r => r.ProjectId == projectId)
             .ToListAsync(ct);
-        var graph = BuildStewardshipGraph(allElements, allRelationships, packagePaths);
+        var graph = BuildStewardshipGraph(projectElements, allRelationships, packagePaths);
         var successionLookup = await LoadSuccessionLookupAsync(projectId, allElements, packagePaths, element.Id, ct);
         var costAllocation = ComputeCostAllocation(graph, allElements, await LoadRetiredApplicationIdsAsync(projectId, ct));
 
@@ -1586,7 +1624,8 @@ public sealed partial class PortfolioService
     private static PortfolioSummaryCountsDto ComputeSummary(
         IReadOnlyList<ApplicationPortfolioItemDto> items,
         IReadOnlyList<TechnologyPortfolioItemDto> technologies,
-        IReadOnlyList<ModelElementReviewItemDto> modelReviews)
+        IReadOnlyList<ModelElementReviewItemDto> modelReviews,
+        IReadOnlyList<CapabilityPortfolioItemDto> capabilities)
     {
         var classified = 0;
         var unclassified = 0;
@@ -1647,6 +1686,9 @@ public sealed partial class PortfolioService
 
         var missingTechData = technologies.Count(t => t.MissingFields.Count > 0);
         var reviewedCount = modelReviews.Count(m => m.LastReviewedAt.HasValue);
+        var uncoveredCaps = capabilities.Count(c => c.CoverageStatus == "WhiteSpot");
+        var redundantCaps = capabilities.Count(c => c.CoverageStatus is "Overlap" or "Redundant");
+        var missingCapData = capabilities.Count(c => c.MissingFields.Count > 0);
 
         return new PortfolioSummaryCountsDto(
             TotalApplications: items.Count,
@@ -1665,7 +1707,11 @@ public sealed partial class PortfolioService
             MissingTechnologyDataCount: missingTechData,
             TotalModelElementsCount: modelReviews.Count,
             ReviewedModelElementsCount: reviewedCount,
-            UnreviewedModelElementsCount: modelReviews.Count - reviewedCount);
+            UnreviewedModelElementsCount: modelReviews.Count - reviewedCount,
+            TotalCapabilities: capabilities.Count,
+            UncoveredCapabilitiesCount: uncoveredCaps,
+            RedundantCapabilitiesCount: redundantCaps,
+            MissingCapabilityPortfolioDataCount: missingCapData);
     }
 
     private async Task<Dictionary<Guid, string>> BuildPackagePathMapAsync(Guid projectId, CancellationToken ct)

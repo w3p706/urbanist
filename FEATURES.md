@@ -291,6 +291,15 @@
 - **Ausnahmen** (`…/transformation/exceptions`): Alle Architektur-Ausnahmen gruppiert in *Abgelaufen*, *Läuft in 90 Tagen ab*, *Offen* und *Abgeschlossen*, wahlweise nach Abteilung gruppiert
 - **Teilbare Sicht**: Reiter, Horizont, Zeitraum, Fokus, Perspektive, Suche und Filter stehen in der URL; beim Bereichswechsel bleibt der Zustand erhalten
 
+### Capability Portfolio (L1–L3 Landkarte, Reifegrad-Radar & Bebauungsplan)
+- **Strukturierte L1–L3-Hierarchie & Domänenvererbung**: Leitet L1-Domänen, L2-Planungs-Capabilities und L3-Detail-Capabilities zyklenfrei aus `Composition`-/`Aggregation`-Beziehungen ab, vererbt die Domänengruppe (*Strategisch*, *Kernleistung*, *Unterstützend*) nach unten und berechnet ein dedupliziertes Roll-up aktiver Applikationen sowie jährlicher Betriebskosten je Teilbaum
+- **Vier verzahnte Ansichten (`/projects/:projectId/portfolio/capabilities`)**:
+  - **Interaktive Capability-Landkarte**: Kachel-Landkarte mit L1-Containern, L2-Kacheln und optionaler L3-Ebene sowie vier umschaltbaren Einfärbungen (*Reifegrad-Lücke*, *IT-Abdeckung & Redundanz* 0/1/2/3+, *Kosten & Risiko*, *Klassifikation & Sourcing*) inklusive Zielbild-Projektion und Kontextleiste
+  - **Steckbrief (`…/capabilities/:elementId/:tab?`)**: 6-dimensionales Spinnendiagramm (*Reifegrad Ist vs. Soll* inkl. automatisch aus dem Applikationsportfolio hergeleiteter *Technologie-Gesundheit* samt Risiko-Faktoren), vollständige Wirkungskette (*Warum?* Goals/Outcomes/Value Streams/Courses of Action ↔ *Hierarchie* ↔ *Womit?* Prozesse, Services, Applikationen, Daten, Ressourcen, Work Packages), **4-Fragen-Zielbildentscheid je Plateau** (*Start*, *Improve*, *Keep*, *Stop*) und Änderungshistorie; direkt auch eingebettet im Element-Editor-Popup verfügbar
+  - **Bebauungsplan-Matrix**: L1/L2-Capabilities gegen *Organisationseinheiten*, *Wertströme* oder *Plateaus* mit TIME-farbigen Applikations-Chips sowie Umschaltung zwischen *Ist-Bestand*, *Zielbild* und *Delta*
+  - **Capability-Liste & Pflegebedarf**: Durchsuch- und sortierbare Tabelle mit Spaltensets, eigenem Zähler **«Pflegebedarf (n)»** und Qualitätsprüfungen (z. B. fehlender L1-Owner, fehlende Beschreibung, White Spots, Redundanzen und «What, never how»-Namenshinweise)
+- **Verzahnung über alle Module**: Kompakte Capability-KPI-Kacheln auf der Portfolio-Übersicht, *Capability-Kontext* inklusive nicht-blockierendem Hinweis (*Invest* auf *Commodity*/*Stop*) im Applikations-Steckbrief, Entscheid- und Lücken-Badges in Capability-Bahnen der Transformations-Roadmap, **Mandantenkatalog (Shared Core)** mit zentraler Veröffentlichung samt Domänengruppe/Differenzierung/Wichtigkeit und lokaler Zuordnung in Abteilungs-Workspaces, PNG-/PDF-/CSV-Export, verlustfreiem JSON-Round-Trip (`capabilityPortfolio` in `ea-model-v1`) sowie KI-Chat- & MCP-Tools (`get_capability_portfolio`, `check_capability_demand`, `assess_capability_portfolio`, `set_capability_plateau_decision`)
+
 ### Auswirkung & Konsistenz-Check
 - **Analyse von Wirkungsbereich und Abhängigkeiten (`Analyse`-Drawer im Studio)**: Beliebiges Element (z. B. Server-Node, Datenbank, Applikation, Service, Prozess oder Ziel) auswählen und in Echtzeit die gesamte Auswirkungskette (**Wirkungsbereich**) oder alle technischen und fachlichen Zulieferer (**Abhängigkeiten**) bis zu 12 Hops tief berechnen; mit **Beide** werden beide Richtungen gemeinsam gezeigt (jedes Element mit seinem kürzesten Abstand)
 - **ArchiMate-3.2-Ableitung (Appendix B, Weakest-Link)**: Normkonforme Herleitung der abgeleiteten Beziehung entlang jedes Pfads (`Composition` > `Aggregation` > `Assignment` > `Realization` > `Serving`/`Flow`/`Triggering` > `Access` > `Influence` > `Association`) sowie automatische Zielauswirkungs-Erkennung (`GoalImpact`) auf Motivation-Elementen (`Goal`, `Outcome`); optional zuschaltbare `Influence`- und `Association`-Kanten sowie Lebenszyklus-Filter (`Nur aktive Elemente`)
@@ -301,10 +310,10 @@
   1. Single Source of Truth, semantische/visuelle Waisen & Multi-View-Wiederverwendungsquote
   2. Schicht-Entkopplung (`Technology` → `Business` ohne Application-Layer) & saubere Richtungen
   3. Motivation- & Migrations-Abschluss (unkonkretisierte `Principles`, unadressierte `Gaps`, offene Work Packages)
-  4. Benennung, Beschreibungen, Reviews & Vollständigkeit (inkl. fehlender bzw. inaktiver Owner: `MISSING_OWNER`, `INACTIVE_OWNER`)
+  4. Benennung, Beschreibungen, Reviews & Vollständigkeit (inkl. fehlender bzw. inaktiver Owner: `MISSING_OWNER`, `INACTIVE_OWNER`, L1-Capability-Pflichtfelder, „What, never how“-Namenshinweis `CAPABILITY_NAMING_HOW` sowie `CAPABILITY_DEPTH_EXCEEDED` bei L4+)
   5. Single Points of Failure (SPoF) & Technologie-Risiken (z. B. abgelaufenes `VendorSupportEndDate`, Status `Retired`) inkl. 1-Klick-Start der Auswirkung
   6. Redundanzen & Datensilos (mehrfach realisierte `Application Services`, gemeinsam zugegriffene `Data Objects`, unversorgte Capabilities / White Spots)
-  7. Portfolio- & Plateau-Qualität (`Retire`-Empfehlung im aktiven Zielbild `InTarget`, abgelaufene offene Architektur-Ausnahmen)
+  7. Portfolio- & Plateau-Qualität (`Retire`-Empfehlung im aktiven Zielbild `InTarget`, abgelaufene offene Architektur-Ausnahmen sowie `Invest` auf reine *Commodity*- oder auslaufende `Stop`-Capabilities `INVEST_ON_COMMODITY_OR_STOP_CAPABILITY`)
 - **REST-API, KI-Chat & MCP-Server**: Schreibgeschützte Endpunkte (`GET /api/projects/{projectId}/analysis/impact` und `GET /api/projects/{projectId}/analysis/consistency`, ab Rolle `Viewer`, mit `404`-Mandantenisolation) sowie vollwertige KI-Chat- & MCP-Tools (`analyze_element_impact`, `check_model_consistency`, Scope `read`, `readOnlyHint: true`)
 
 ---

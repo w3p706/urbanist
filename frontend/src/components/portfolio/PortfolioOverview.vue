@@ -113,6 +113,19 @@ const techTiles = computed<TechTile[]>(() => {
   return tiles
 })
 
+function openCapabilityTile(query: Record<string, string>) {
+  void nav.openSubpage('capabilities', query)
+}
+
+const capabilitySummary = computed(() => {
+  const caps = workspace.portfolioCapabilities
+  const total = caps.length
+  const whiteSpots = caps.filter((c) => c.coverageStatus === 'WhiteSpot').length
+  const redundant = caps.filter((c) => c.coverageStatus === 'Overlap' || c.coverageStatus === 'Redundant').length
+  const missing = caps.filter((c) => c.missingFields.length > 0).length
+  return { total, whiteSpots, redundant, missing }
+})
+
 function openTechTile(query: Record<string, string>) {
   nav.openSubpage('technologies', query)
 }
@@ -260,6 +273,43 @@ onBeforeUnmount(() => {
           @click="openTechTile(tile.query)"
         >
           {{ tile.label }} <strong>{{ tile.count }}</strong>
+        </button>
+      </div>
+
+      <div
+        v-if="capabilitySummary.total > 0"
+        class="tech-strip"
+        role="group"
+        aria-label="Capabilities"
+        title="Alle Capabilities im Workspace"
+      >
+        <span class="tech-strip-title">Capabilities</span>
+        <button type="button" class="tech-tile" @click="openCapabilityTile({})">
+          Gesamt <strong>{{ capabilitySummary.total }}</strong>
+        </button>
+        <button
+          type="button"
+          class="tech-tile"
+          :class="{ zero: capabilitySummary.whiteSpots === 0 }"
+          @click="openCapabilityTile({ cov: 'WhiteSpot' })"
+        >
+          White Spots <strong>{{ capabilitySummary.whiteSpots }}</strong>
+        </button>
+        <button
+          type="button"
+          class="tech-tile"
+          :class="{ zero: capabilitySummary.redundant === 0, danger: capabilitySummary.redundant > 0 }"
+          @click="openCapabilityTile({ cov: 'Redundant' })"
+        >
+          Redundant / Überschneidung <strong>{{ capabilitySummary.redundant }}</strong>
+        </button>
+        <button
+          type="button"
+          class="tech-tile"
+          :class="{ zero: capabilitySummary.missing === 0 }"
+          @click="openCapabilityTile({ missing: '1' })"
+        >
+          Pflegebedarf <strong>{{ capabilitySummary.missing }}</strong>
         </button>
       </div>
 

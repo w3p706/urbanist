@@ -88,6 +88,17 @@
           "type": "null"
         }
       ]
+    },
+    "capabilityPortfolio": {
+      "description": "Optional capability portfolio classifications, multi-dimensional maturity ratings and plateau steering decisions for ArchiMate_Capability elements. Omitted on export when empty.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/capabilityPortfolio"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "$defs": {
@@ -1569,6 +1580,122 @@
             "$ref": "#/$defs/synchronizationPointCriterion"
           },
           "default": []
+        }
+      }
+    },
+    "nullableScale1To5": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "capabilityPlateauDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plateauElementId",
+        "decision"
+      ],
+      "properties": {
+        "plateauElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "decision": {
+          "type": "string",
+          "enum": ["Start", "Improve", "Keep", "Stop"]
+        },
+        "rationale": {
+          "type": "string",
+          "maxLength": 2000,
+          "default": ""
+        }
+      }
+    },
+    "capabilityPortfolioAssessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "elementId"
+      ],
+      "properties": {
+        "elementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "domainRole": {
+          "oneOf": [
+            { "type": "string", "enum": ["Strategic", "Core", "Supporting"] },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "differentiation": {
+          "oneOf": [
+            { "type": "string", "enum": ["Differentiating", "Competitive", "Commodity"] },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "paceLayer": {
+          "oneOf": [
+            { "type": "string", "enum": ["Innovation", "Differentiation", "SystemOfRecord"] },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "sourcingStrategy": {
+          "oneOf": [
+            { "type": "string", "enum": ["Inhouse", "StrategicPartner", "BuySaaS", "Outsource"] },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "strategicImportance": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "processMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "targetProcessMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "dataQualityMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "targetDataQualityMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "skillsPeopleMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "targetSkillsPeopleMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "automationMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "targetAutomationMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "measurabilityMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "targetMeasurabilityMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "technologyMaturityOverride": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "targetTechnologyMaturity": { "$ref": "#/$defs/nullableScale1To5", "default": null },
+        "lastAssessedAt": {
+          "oneOf": [
+            { "type": "string", "format": "date-time" },
+            { "type": "null" }
+          ],
+          "default": null
+        },
+        "plateauDecisions": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/capabilityPlateauDecision"
+          }
+        }
+      }
+    },
+    "capabilityPortfolio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assessments"
+      ],
+      "properties": {
+        "assessments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/capabilityPortfolioAssessment"
+          }
         }
       }
     }

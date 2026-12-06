@@ -20,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'open-assess': [payload: { elementId: string; tab?: AssessTab }]
   'open-tech': [elementId: string]
+  'open-capability': [elementId: string]
   'show-in-diagram': [payload: { entityKind: 'Element' | 'View'; entityId: string }]
   'show-in-model': []
 }>()
@@ -66,6 +67,7 @@ const tabs: Array<{ key: QualityTab; label: string }> = [
       :focus-entity-id="focusEntityId"
       @open-assess="emit('open-assess', $event)"
       @open-tech="emit('open-tech', $event)"
+      @open-capability="emit('open-capability', $event)"
       @show-in-diagram="emit('show-in-diagram', $event)"
     />
 

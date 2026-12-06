@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveElementEditorTabs, resolveInitialEditorTab } from '@/utils/elementEditorTabs'
-import { APPLICATION_DETAIL_TABS } from '@/utils/portfolioRoutes'
+import { APPLICATION_DETAIL_TABS, CAPABILITY_DETAIL_TABS } from '@/utils/portfolioRoutes'
 
 describe('elementEditorTabs', () => {
   it('offers only the general properties for ordinary elements', () => {
@@ -36,5 +36,16 @@ describe('elementEditorTabs', () => {
     expect(resolveInitialEditorTab(tabs, 'application:unknown')).toBe('properties')
     expect(resolveInitialEditorTab(tabs, null)).toBe('properties')
     expect(resolveInitialEditorTab([], 'properties')).toBe('properties')
+  })
+
+  it('adds capability detail tabs for ArchiMate capabilities in the portfolio', () => {
+    const tabs = resolveElementEditorTabs({
+      elementType: 'ArchiMate_Capability',
+      hasApplicationPortfolioItem: false,
+      hasCapabilityPortfolioItem: true,
+    })
+    expect(tabs[0].id).toBe('properties')
+    expect(tabs.slice(1).map((t) => t.panelTab)).toEqual([...CAPABILITY_DETAIL_TABS])
+    expect(tabs.slice(1).every((t) => t.panel === 'capability' && t.id === `capability:${t.panelTab}`)).toBe(true)
   })
 })

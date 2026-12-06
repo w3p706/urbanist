@@ -43,6 +43,7 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `views` | `View[]` | Ja | Diagrammsichten inklusive platzierter Knoten (`nodes`) und Kanten (`edges`) |
 | `applicationPortfolio` | `object \| null` | Nein | Applikationsportfolio-Bewertung (siehe Abschnitt 8) |
 | `synchronizationPoints` | `SynchronizationPoint[] \| null` | Nein | Synchronisationspunkte an `ArchiMate_ImplementationEvent`-Elementen (siehe Abschnitt 9) |
+| `capabilityPortfolio` | `object \| null` | Nein | Capability-Portfolio-Bewertung und Zielbild-Entscheide (siehe Abschnitt 10) |
 
 ---
 
@@ -281,7 +282,19 @@ Synchronisationspunkte dokumentieren an einem `ArchiMate_ImplementationEvent` ei
 
 Semantische Prüfungen: Elementtypen von `elementId`, `sourcePlateauElementId`, `targetPlateauElementId` und `deliverableElementId`, ungleiche Plateaus, gültige Datumsangaben sowie keine Dubletten je `elementId`. Beim Mehrfachimport in derselben Instanz werden alle referenzierten IDs sowie `synchronizationPoints[].id` und `criteria[].id` konsistent neu gemappt.
 
+---
 
+## 10. Optionaler Block `capabilityPortfolio` (Abwärtskompatibel in `v1.0`)
+
+Seit Einführung des Capability Portfolios unterstützt `ea-model-v1.schema.json` ein optionales Top-Level-Objekt `capabilityPortfolio` für den verlustfreien Round-Trip von Fähigkeitsklassifikation, 6-dimensionalem Reifegrad (Ist & Soll) und Plateau-Steuerungsentscheiden:
+
+- `capabilityPortfolio.assessments[]`: Angaben je `ArchiMate_Capability` (`elementId` verweist auf ein `ArchiMate_Capability` in `elements[]`):
+  - Klassifikation & Bedeutung: `domainRole` (`"Strategic"`, `"Core"`, `"Supporting"`), `differentiation` (`"Differentiating"`, `"Competitive"`, `"Commodity"`), `paceLayer` (`"Innovation"`, `"Differentiation"`, `"SystemOfRecord"`), `sourcingStrategy` (`"Inhouse"`, `"StrategicPartner"`, `"BuySaaS"`, `"Outsource"`), `strategicImportance` (`1..5`).
+  - Sechs Reifegrad-Dimensionen (je `1..5` oder `null`): `processMaturity` / `targetProcessMaturity`, `dataQualityMaturity` / `targetDataQualityMaturity`, `skillsPeopleMaturity` / `targetSkillsPeopleMaturity`, `automationMaturity` / `targetAutomationMaturity`, `measurabilityMaturity` / `targetMeasurabilityMaturity`, `technologyMaturityOverride` / `targetTechnologyMaturity` (die abgeleitete Technologie-Gesundheit wird zur Laufzeit aus dem Applikations- und Technologieportfolio berechnet).
+  - Zeitstempel & Entscheide: optionales `lastAssessedAt` (`date-time`) sowie `plateauDecisions[]` mit `plateauElementId` (`ArchiMate_Plateau` in `elements[]`), `decision` (`"Start"`, `"Improve"`, `"Keep"`, `"Stop"`) und optionalem `rationale` (max. 1000 Zeichen).
+- Alle `elementId`- und `plateauElementId`-Verweise werden beim Import gegen die gemappten Elemente und Typen validiert und beim Mehrfachimport in derselben Instanz konsistent neu zugeordnet. Ältere Dateien ohne `capabilityPortfolio` bleiben gültig.
+
+---
 
 ## Mandantenkatalog und portable Referenzen
 

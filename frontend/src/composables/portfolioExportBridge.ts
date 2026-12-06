@@ -13,4 +13,10 @@ export interface MatrixExportSource {
   unclassifiedCount: () => number
 }
 
+export interface CapabilityExportSource {
+  kind: 'heatmap' | 'matrix'
+  exportImage: (format: 'png' | 'pdf') => Promise<string>
+}
+
 export const matrixExportSource = shallowRef<MatrixExportSource | null>(null)
+export const capabilityExportSource = shallowRef<CapabilityExportSource | null>(null)

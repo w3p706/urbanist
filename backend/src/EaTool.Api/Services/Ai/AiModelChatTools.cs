@@ -193,6 +193,14 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 "get_technology_portfolio",
                 "Lädt alle relevanten Technologieelemente (ArchiMate System Software, Node, Technology Service) inkl. Hersteller-Supportende, Standardstatus (Freigegeben/Erprobung/Eingeschränkt/Ausgemustert), Review, verknüpften Applikationen und fehlenden Angaben."),
             CreateTool(
+                GetCapabilityPortfolioAsync,
+                "get_capability_portfolio",
+                "Lädt das Capability Portfolio des Workspaces inkl. L1–L3-Hierarchie, Domänengruppe, Klassifikation, 6-dimensionalen Reifegraden (Ist/Soll inkl. abgeleiteter Technologie-Gesundheit), deduplizierten Applikations-/Kosten-Rollups, Wirkungskette (Ziele, Wertströme, Prozesse, Services, Daten), Plateau-Steuerungsentscheiden und Pflegebedarf."),
+            CreateTool(
+                CheckCapabilityDemandAsync,
+                "check_capability_demand",
+                "Prüft für einen fachlichen Bedarf passende Capabilities im Workspace und im Mandantenkatalog, zeigt bestehende Applikationen (TIME-Empfehlung, Lebenszyklus, Kosten), Ablösungen sowie offene Work Packages und gibt Hinweise zur Wiederverwendung."),
+            CreateTool(
                 GetModelReviewStatusAsync,
                 "get_model_review_status",
                 "Lädt den Review-Status aller Modellelemente (Datum des letzten Reviews, prüfende Person, letztes Bearbeitungsdatum), filterbar nach ungeprüften oder veralteten Elementen."),
@@ -296,6 +304,14 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 UpdateTechnologyGovernanceAsync,
                 "update_technology_governance",
                 "Pflegt Hersteller-Supportende (YYYY-MM-DD), Standardstatus (Approved, Trial, Restricted, Retired) und jährliche Betriebskosten direkt am semantischen Technologieelement (System Software, Node, Technology Service) inkl. Historisierung & SignalR-Sync. Die Kosten werden gleichmässig auf die nutzenden Applikationen umgelegt (ausgemusterte ausgenommen)."));
+            list.Add(CreateTool(
+                AssessCapabilityPortfolioAsync,
+                "assess_capability_portfolio",
+                "Bewertet und pflegt eine Capability (ArchiMate Capability): Domänengruppe (Strategic/Core/Supporting), Differenzierung, Pace Layer, Sourcing, Strategische Wichtigkeit (1–5), 5 fachliche Reifegrade (Ist & Soll, 1–5), optionales Technologie-Override und Owner inkl. Historisierung & SignalR-Sync."));
+            list.Add(CreateTool(
+                SetCapabilityPlateauDecisionAsync,
+                "set_capability_plateau_decision",
+                "Legt für eine Capability und ein Zielbild-Plateau den Steuerungsentscheid fest (Start, Improve, Keep, Stop oder CLEAR) inkl. Begründung, Historisierung & SignalR-Sync."));
             list.Add(CreateTool(
                 UpsertSynchronizationPointAsync,
                 "upsert_synchronization_point",

@@ -4,12 +4,14 @@ import type {
   BatchUpdateViewLayoutRequest,
   BpmnEventDefinition,
   BpmnLoopCharacteristic,
+  CapabilityPortfolioItemDto,
   DiagramViewDto,
   ElementTagDto,
   ElementType,
   ModelElementDto,
   ModelRelationshipDto,
   PackageDto,
+  PatchCapabilityPortfolioRequest,
   PatchPortfolioMetadataRequest,
   PatchTechnologyGovernanceRequest,
   ProjectSummaryDto,
@@ -533,6 +535,54 @@ export function buildTechnologyGovernanceInversePatch(
     const oldVal = prevTech?.technologyAnnualCost ?? prevEl?.technologyAnnualCost ?? null
     inverse.technologyAnnualCost = oldVal
     if ((patch.technologyAnnualCost ?? null) !== oldVal) changed = true
+  }
+
+  if (!changed) return null
+  inverse.justification = 'Rückgängig gemacht'
+  return inverse
+}
+
+export function buildCapabilityPortfolioInversePatch(
+  prevCap: CapabilityPortfolioItemDto | null,
+  prevEl: ModelElementDto | undefined,
+  patch: PatchCapabilityPortfolioRequest,
+): PatchCapabilityPortfolioRequest | null {
+  const inverse: PatchCapabilityPortfolioRequest = {}
+  let changed = false
+
+  const checkField = <K extends keyof PatchCapabilityPortfolioRequest & keyof CapabilityPortfolioItemDto>(
+    key: K,
+    fallback: PatchCapabilityPortfolioRequest[K] = null,
+  ) => {
+    if (key in patch) {
+      const oldVal = (prevCap?.[key] ?? fallback) as PatchCapabilityPortfolioRequest[K]
+      inverse[key] = oldVal
+      if ((patch[key] ?? null) !== (oldVal ?? null)) changed = true
+    }
+  }
+
+  checkField('domainRole')
+  checkField('differentiation')
+  checkField('paceLayer')
+  checkField('sourcingStrategy')
+  checkField('strategicImportance')
+  checkField('processMaturity')
+  checkField('targetProcessMaturity')
+  checkField('dataQualityMaturity')
+  checkField('targetDataQualityMaturity')
+  checkField('skillsPeopleMaturity')
+  checkField('targetSkillsPeopleMaturity')
+  checkField('automationMaturity')
+  checkField('targetAutomationMaturity')
+  checkField('measurabilityMaturity')
+  checkField('targetMeasurabilityMaturity')
+  checkField('technologyMaturityOverride')
+  checkField('targetTechnologyMaturity')
+
+  if ('ownerUserId' in patch) {
+    const oldVal = prevCap?.ownerUserId ?? prevEl?.ownerUserId ?? null
+    inverse.ownerUserId = oldVal
+    if ((patch.ownerUserId ?? null) !== oldVal) changed = true
   }
 
   if (!changed) return null

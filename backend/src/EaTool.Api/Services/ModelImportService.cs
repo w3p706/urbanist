@@ -643,6 +643,11 @@ public sealed class ModelImportService
                 await ImportSynchronizationPointsAsync(projectId, payload.SynchronizationPoints, MapId, now, ct);
             }
 
+            if (payload.CapabilityPortfolio?.Assessments is { Count: > 0 })
+            {
+                await ImportCapabilityPortfolioAsync(projectId, payload.CapabilityPortfolio, MapId, now, ct);
+            }
+
             if (tx != null) await tx.CommitAsync(ct);
 
             var result = new ImportResultDto(
@@ -1395,6 +1400,7 @@ public sealed class ModelImportService
 
         ValidateSuccessionGraph(payload, errors);
         ValidateSynchronizationPoints(payload, elementsById, TrackId, errors);
+        ValidateCapabilityPortfolio(payload, elementsById, errors);
 
         return errors;
     }
@@ -1620,6 +1626,151 @@ public sealed class ModelImportService
             }
 
             _db.SynchronizationPoints.Add(entity);
+        }
+
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private static void ValidateCapabilityPortfolio(
+        ImportPayload payload,
+        IReadOnlyDictionary<Guid, ImportElement> elementsById,
+        List<ImportErrorDto> errors)
+    {
+        var assessments = payload.CapabilityPortfolio?.Assessments;
+        if (assessments is null || assessments.Count == 0) return;
+
+        var seenElements = new HashSet<Guid>();
+        for (var i = 0; i < assessments.Count; i++)
+        {
+            var a = assessments[i];
+            var entityId = a.ElementId.ToString("D");
+            if (!seenElements.Add(a.ElementId))
+            {
+                errors.Add(new ImportErrorDto(
+                    $"$.capabilityPortfolio.assessments[{i}].elementId",
+                    entityId,
+                    $"Duplicate capability assessment for elementId '{entityId}'."));
+            }
+
+            if (!elementsById.TryGetValue(a.ElementId, out var el))
+            {
+                errors.Add(new ImportErrorDto(
+                    $"$.capabilityPortfolio.assessments[{i}].elementId",
+                    entityId,
+                    $"Referenced elementId '{entityId}' does not exist in elements."));
+            }
+            else if (!string.Equals(el.ElementType, ElementTypes.ArchiMateCapability, StringComparison.Ordinal))
+            {
+                errors.Add(new ImportErrorDto(
+                    $"$.capabilityPortfolio.assessments[{i}].elementId",
+                    entityId,
+                    $"Element '{entityId}' has type '{el.ElementType}' (expected ArchiMate_Capability)."));
+            }
+
+            if (a.DomainRole is not null && !CapabilityDomainRoles.IsValid(a.DomainRole))
+                errors.Add(new ImportErrorDto($"$.capabilityPortfolio.assessments[{i}].domainRole", entityId, $"Invalid domainRole '{a.DomainRole}'."));
+            if (a.Differentiation is not null && !CapabilityDifferentiations.IsValid(a.Differentiation))
+                errors.Add(new ImportErrorDto($"$.capabilityPortfolio.assessments[{i}].differentiation", entityId, $"Invalid differentiation '{a.Differentiation}'."));
+            if (a.PaceLayer is not null && !CapabilityPaceLayers.IsValid(a.PaceLayer))
+                errors.Add(new ImportErrorDto($"$.capabilityPortfolio.assessments[{i}].paceLayer", entityId, $"Invalid paceLayer '{a.PaceLayer}'."));
+            if (a.SourcingStrategy is not null && !CapabilitySourcingStrategies.IsValid(a.SourcingStrategy))
+                errors.Add(new ImportErrorDto($"$.capabilityPortfolio.assessments[{i}].sourcingStrategy", entityId, $"Invalid sourcingStrategy '{a.SourcingStrategy}'."));
+
+            if (a.PlateauDecisions is not null)
+            {
+                var seenPlateaus = new HashSet<Guid>();
+                for (var j = 0; j < a.PlateauDecisions.Count; j++)
+                {
+                    var pd = a.PlateauDecisions[j];
+                    if (!seenPlateaus.Add(pd.PlateauElementId))
+                    {
+                        errors.Add(new ImportErrorDto(
+                            $"$.capabilityPortfolio.assessments[{i}].plateauDecisions[{j}].plateauElementId",
+                            entityId,
+                            $"Duplicate decision for plateauElementId '{pd.PlateauElementId:D}'."));
+                    }
+
+                    if (!elementsById.TryGetValue(pd.PlateauElementId, out var plateauEl))
+                    {
+                        errors.Add(new ImportErrorDto(
+                            $"$.capabilityPortfolio.assessments[{i}].plateauDecisions[{j}].plateauElementId",
+                            entityId,
+                            $"Referenced plateauElementId '{pd.PlateauElementId:D}' does not exist in elements."));
+                    }
+                    else if (!string.Equals(plateauEl.ElementType, ElementTypes.ArchiMatePlateau, StringComparison.Ordinal))
+                    {
+                        errors.Add(new ImportErrorDto(
+                            $"$.capabilityPortfolio.assessments[{i}].plateauDecisions[{j}].plateauElementId",
+                            entityId,
+                            $"Element '{pd.PlateauElementId:D}' has type '{plateauEl.ElementType}' (expected ArchiMate_Plateau)."));
+                    }
+
+                    if (!CapabilityPlateauDecisions.IsValid(pd.Decision))
+                    {
+                        errors.Add(new ImportErrorDto(
+                            $"$.capabilityPortfolio.assessments[{i}].plateauDecisions[{j}].decision",
+                            entityId,
+                            $"Invalid capability decision '{pd.Decision}'."));
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task ImportCapabilityPortfolioAsync(
+        Guid projectId,
+        ImportCapabilityPortfolio portfolio,
+        Func<Guid, Guid> mapId,
+        DateTime now,
+        CancellationToken ct)
+    {
+        foreach (var a in portfolio.Assessments)
+        {
+            var mappedElId = mapId(a.ElementId);
+            DateTime? assessedAt = TryParseUtc(a.LastAssessedAt, out var parsed) ? parsed : null;
+
+            _db.CapabilityAssessments.Add(new CapabilityAssessment
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = projectId,
+                ElementId = mappedElId,
+                DomainRole = a.DomainRole,
+                Differentiation = a.Differentiation,
+                PaceLayer = a.PaceLayer,
+                SourcingStrategy = a.SourcingStrategy,
+                StrategicImportance = a.StrategicImportance,
+                ProcessMaturity = a.ProcessMaturity,
+                TargetProcessMaturity = a.TargetProcessMaturity,
+                DataQualityMaturity = a.DataQualityMaturity,
+                TargetDataQualityMaturity = a.TargetDataQualityMaturity,
+                SkillsPeopleMaturity = a.SkillsPeopleMaturity,
+                TargetSkillsPeopleMaturity = a.TargetSkillsPeopleMaturity,
+                AutomationMaturity = a.AutomationMaturity,
+                TargetAutomationMaturity = a.TargetAutomationMaturity,
+                MeasurabilityMaturity = a.MeasurabilityMaturity,
+                TargetMeasurabilityMaturity = a.TargetMeasurabilityMaturity,
+                TechnologyMaturityOverride = a.TechnologyMaturityOverride,
+                TargetTechnologyMaturity = a.TargetTechnologyMaturity,
+                LastAssessedAt = assessedAt,
+                UpdatedAt = now
+            });
+
+            if (a.PlateauDecisions is { Count: > 0 })
+            {
+                foreach (var pd in a.PlateauDecisions)
+                {
+                    _db.CapabilityPlateauDecisions.Add(new CapabilityPlateauDecision
+                    {
+                        Id = Guid.NewGuid(),
+                        ProjectId = projectId,
+                        ElementId = mappedElId,
+                        PlateauElementId = mapId(pd.PlateauElementId),
+                        Decision = pd.Decision,
+                        Rationale = (pd.Rationale ?? string.Empty).Trim(),
+                        UpdatedAt = now
+                    });
+                }
+            }
         }
 
         await _db.SaveChangesAsync(ct);

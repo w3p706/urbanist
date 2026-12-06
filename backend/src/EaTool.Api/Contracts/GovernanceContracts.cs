@@ -24,6 +24,7 @@ public static class QualityQuickFixKinds
     public const string ApplicationMetadata = "ApplicationMetadata";
     public const string ApplicationStewardship = "ApplicationStewardship";
     public const string TechnologyGovernance = "TechnologyGovernance";
+    public const string CapabilityPortfolio = "CapabilityPortfolio";
     public const string EditViewStatus = "EditViewStatus";
     public const string OpenModel = "OpenModel";
 }

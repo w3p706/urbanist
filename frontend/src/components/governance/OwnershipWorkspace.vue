@@ -48,6 +48,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'open-assess': [payload: { elementId: string; tab?: AssessTab }]
   'open-tech': [elementId: string]
+  'open-capability': [elementId: string]
   'show-in-diagram': [payload: { entityKind: 'Element' | 'View'; entityId: string }]
 }>()
 
@@ -346,6 +347,9 @@ function handleIssueClick(item: OwnedEntityItemDto, issue: QualityIssueDto) {
       return
     case 'TechnologyGovernance':
       emit('open-tech', item.entityId)
+      return
+    case 'CapabilityPortfolio':
+      emit('open-capability', item.entityId)
       return
     case 'OpenModel':
       emit('show-in-diagram', { entityKind: item.entityKind, entityId: item.entityId })

@@ -4,12 +4,18 @@ import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
  * Routes of the area "Portfolio" (REQ-IA-08 PF-01, PF-40). Pure helpers so that the redirect of old links and the
  * route names can be tested without a DOM.
  */
-export type PortfolioSubpage = 'overview' | 'applications' | 'technologies'
+export type PortfolioSubpage = 'overview' | 'capabilities' | 'applications' | 'technologies'
 
-export const PORTFOLIO_SUBPAGES: readonly PortfolioSubpage[] = ['overview', 'applications', 'technologies']
+export const PORTFOLIO_SUBPAGES: readonly PortfolioSubpage[] = [
+  'overview',
+  'capabilities',
+  'applications',
+  'technologies',
+]
 
 export const PORTFOLIO_SUBPAGE_LABELS: Record<PortfolioSubpage, string> = {
   overview: 'Übersicht',
+  capabilities: 'Capabilities',
   applications: 'Applikationen',
   technologies: 'Technologien',
 }
@@ -34,9 +40,21 @@ export const TECHNOLOGY_DETAIL_TAB_LABELS: Record<TechnologyDetailTab, string> =
   history: 'Historie',
 }
 
+/** Tabs of the detail page of a capability (`…/capabilities/:elementId/:tab?`). */
+export type CapabilityDetailTab = 'assessment' | 'lineage' | 'target' | 'history'
+export const CAPABILITY_DETAIL_TABS: readonly CapabilityDetailTab[] = ['assessment', 'lineage', 'target', 'history']
+export const CAPABILITY_DETAIL_TAB_LABELS: Record<CapabilityDetailTab, string> = {
+  assessment: 'Bewertung & Reifegrad',
+  lineage: 'Wirkungskette',
+  target: 'Zielbild & Steuerung',
+  history: 'Historie',
+}
+
 export const PORTFOLIO_ROUTE_NAMES = {
   base: 'project-portfolio',
   overview: 'project-portfolio-overview',
+  capabilities: 'project-portfolio-capabilities',
+  capability: 'project-portfolio-capability',
   applications: 'project-portfolio-applications',
   application: 'project-portfolio-application',
   technologies: 'project-portfolio-technologies',
@@ -55,6 +73,10 @@ export function resolveApplicationDetailTab(value: unknown): ApplicationDetailTa
 
 export function resolveTechnologyDetailTab(value: unknown): TechnologyDetailTab {
   return TECHNOLOGY_DETAIL_TABS.includes(value as TechnologyDetailTab) ? (value as TechnologyDetailTab) : 'standard'
+}
+
+export function resolveCapabilityDetailTab(value: unknown): CapabilityDetailTab {
+  return CAPABILITY_DETAIL_TABS.includes(value as CapabilityDetailTab) ? (value as CapabilityDetailTab) : 'assessment'
 }
 
 /** Maps the tabs of the old dialog (`PortfolioAssessmentModal`) to the tabs of the detail page. */
@@ -83,6 +105,9 @@ export function portfolioSubpageOfRoute(name: unknown): PortfolioSubpage | null 
   switch (name) {
     case PORTFOLIO_ROUTE_NAMES.overview:
       return 'overview'
+    case PORTFOLIO_ROUTE_NAMES.capabilities:
+    case PORTFOLIO_ROUTE_NAMES.capability:
+      return 'capabilities'
     case PORTFOLIO_ROUTE_NAMES.applications:
     case PORTFOLIO_ROUTE_NAMES.application:
       return 'applications'
@@ -95,7 +120,11 @@ export function portfolioSubpageOfRoute(name: unknown): PortfolioSubpage | null 
 }
 
 export function isPortfolioDetailRoute(name: unknown): boolean {
-  return name === PORTFOLIO_ROUTE_NAMES.application || name === PORTFOLIO_ROUTE_NAMES.technology
+  return (
+    name === PORTFOLIO_ROUTE_NAMES.application ||
+    name === PORTFOLIO_ROUTE_NAMES.technology ||
+    name === PORTFOLIO_ROUTE_NAMES.capability
+  )
 }
 
 type Query = Record<string, string | null | undefined | Array<string | null>>
@@ -190,6 +219,19 @@ export function technologyDetailLocation(
   return {
     name: PORTFOLIO_ROUTE_NAMES.technology,
     params: { projectId, elementId, ...(tab && tab !== 'standard' ? { tab } : {}) },
+    query: Object.keys(query).length > 0 ? query : undefined,
+  }
+}
+
+export function capabilityDetailLocation(
+  projectId: string,
+  elementId: string,
+  tab: CapabilityDetailTab | null = null,
+  query: Record<string, string> = {},
+): RouteLocationRaw {
+  return {
+    name: PORTFOLIO_ROUTE_NAMES.capability,
+    params: { projectId, elementId, ...(tab && tab !== 'assessment' ? { tab } : {}) },
     query: Object.keys(query).length > 0 ? query : undefined,
   }
 }

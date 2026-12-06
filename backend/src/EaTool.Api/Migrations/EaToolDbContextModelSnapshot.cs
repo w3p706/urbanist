@@ -438,6 +438,140 @@ namespace EaTool.Api.Migrations
                     b.ToTable("ApplicationSuccessions");
                 });
 
+            modelBuilder.Entity("EaTool.Api.Domain.CapabilityAssessment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("AutomationMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DataQualityMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Differentiation")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DomainRole")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("ElementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("LastAssessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LastAssessedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("MeasurabilityMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PaceLayer")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("ProcessMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("SkillsPeopleMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourcingStrategy")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("StrategicImportance")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TargetAutomationMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TargetDataQualityMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TargetMeasurabilityMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TargetProcessMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TargetSkillsPeopleMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TargetTechnologyMaturity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TechnologyMaturityOverride")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ElementId")
+                        .IsUnique();
+
+                    b.HasIndex("LastAssessedByUserId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("CapabilityAssessments");
+                });
+
+            modelBuilder.Entity("EaTool.Api.Domain.CapabilityPlateauDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("ElementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PlateauElementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Rationale")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ElementId");
+
+                    b.HasIndex("PlateauElementId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("ProjectId", "ElementId", "PlateauElementId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CapabilityPlateauDecisions_Project_Element_Plateau");
+
+                    b.ToTable("CapabilityPlateauDecisions");
+                });
+
             modelBuilder.Entity("EaTool.Api.Domain.CatalogEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -498,6 +632,17 @@ namespace EaTool.Api.Migrations
                     b.Property<string>("Alias")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("CapabilityDifferentiation")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("CapabilityDomainRole")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("CapabilityStrategicImportance")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -960,6 +1105,17 @@ namespace EaTool.Api.Migrations
                     b.Property<string>("BpmnLoopCharacteristic")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
+
+                    b.Property<string>("CatalogCapabilityDifferentiation")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("CatalogCapabilityDomainRole")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("CatalogCapabilityStrategicImportance")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("CatalogDeprecated")
                         .HasColumnType("boolean");
@@ -2239,6 +2395,66 @@ namespace EaTool.Api.Migrations
                     b.Navigation("UpdatedByUser");
                 });
 
+            modelBuilder.Entity("EaTool.Api.Domain.CapabilityAssessment", b =>
+                {
+                    b.HasOne("EaTool.Api.Domain.ModelElement", "Element")
+                        .WithOne()
+                        .HasForeignKey("EaTool.Api.Domain.CapabilityAssessment", "ElementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EaTool.Api.Domain.AppUser", "LastAssessedByUser")
+                        .WithMany()
+                        .HasForeignKey("LastAssessedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("EaTool.Api.Domain.Project", "Project")
+                        .WithMany("CapabilityAssessments")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Element");
+
+                    b.Navigation("LastAssessedByUser");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("EaTool.Api.Domain.CapabilityPlateauDecision", b =>
+                {
+                    b.HasOne("EaTool.Api.Domain.ModelElement", "Element")
+                        .WithMany()
+                        .HasForeignKey("ElementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EaTool.Api.Domain.ModelElement", "PlateauElement")
+                        .WithMany()
+                        .HasForeignKey("PlateauElementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EaTool.Api.Domain.Project", "Project")
+                        .WithMany("CapabilityPlateauDecisions")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EaTool.Api.Domain.AppUser", "UpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Element");
+
+                    b.Navigation("PlateauElement");
+
+                    b.Navigation("Project");
+
+                    b.Navigation("UpdatedByUser");
+                });
+
             modelBuilder.Entity("EaTool.Api.Domain.CatalogEntry", b =>
                 {
                     b.HasOne("EaTool.Api.Domain.ModelElement", null)
@@ -3019,6 +3235,10 @@ namespace EaTool.Api.Migrations
                     b.Navigation("ApplicationPlateauStatuses");
 
                     b.Navigation("ApplicationSuccessions");
+
+                    b.Navigation("CapabilityAssessments");
+
+                    b.Navigation("CapabilityPlateauDecisions");
 
                     b.Navigation("ChatThreads");
 

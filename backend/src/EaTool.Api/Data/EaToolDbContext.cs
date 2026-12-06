@@ -49,6 +49,8 @@ public sealed class EaToolDbContext : DbContext
     public DbSet<ApplicationPlateauStatus> ApplicationPlateauStatuses => Set<ApplicationPlateauStatus>();
     public DbSet<ApplicationExceptionRecord> ApplicationExceptions => Set<ApplicationExceptionRecord>();
     public DbSet<ApplicationSuccessionRecord> ApplicationSuccessions => Set<ApplicationSuccessionRecord>();
+    public DbSet<CapabilityAssessment> CapabilityAssessments => Set<CapabilityAssessment>();
+    public DbSet<CapabilityPlateauDecision> CapabilityPlateauDecisions => Set<CapabilityPlateauDecision>();
     public DbSet<PortfolioHistoryEntry> PortfolioHistoryEntries => Set<PortfolioHistoryEntry>();
     public DbSet<SynchronizationPoint> SynchronizationPoints => Set<SynchronizationPoint>();
     public DbSet<SynchronizationPointCriterion> SynchronizationPointCriteria => Set<SynchronizationPointCriterion>();
@@ -281,9 +283,13 @@ public sealed class EaToolDbContext : DbContext
         modelBuilder.Entity<CatalogVersion>().Property(e => e.Owner).HasMaxLength(300);
         modelBuilder.Entity<CatalogVersion>().Property(e => e.StandardStatus).HasMaxLength(32);
         modelBuilder.Entity<CatalogVersion>().Property(e => e.StrategicRecommendation).HasMaxLength(32);
+        modelBuilder.Entity<CatalogVersion>().Property(e => e.CapabilityDomainRole).HasMaxLength(32);
+        modelBuilder.Entity<CatalogVersion>().Property(e => e.CapabilityDifferentiation).HasMaxLength(32);
         modelBuilder.Entity<ModelElement>().Property(e => e.CatalogOwner).HasMaxLength(300);
         modelBuilder.Entity<ModelElement>().Property(e => e.CatalogStandardStatus).HasMaxLength(32);
         modelBuilder.Entity<ModelElement>().Property(e => e.CatalogStrategicRecommendation).HasMaxLength(32);
+        modelBuilder.Entity<ModelElement>().Property(e => e.CatalogCapabilityDomainRole).HasMaxLength(32);
+        modelBuilder.Entity<ModelElement>().Property(e => e.CatalogCapabilityDifferentiation).HasMaxLength(32);
         modelBuilder.Entity<CatalogVersion>().HasKey(v => new { v.EntryId, v.Number });
         modelBuilder.Entity<ModelElement>(entity =>
         {
@@ -981,6 +987,64 @@ public sealed class EaToolDbContext : DbContext
             entity.HasOne(x => x.ConfirmedByUser)
                 .WithMany()
                 .HasForeignKey(x => x.ConfirmedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CapabilityAssessment>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.DomainRole).HasMaxLength(32);
+            entity.Property(x => x.Differentiation).HasMaxLength(32);
+            entity.Property(x => x.PaceLayer).HasMaxLength(32);
+            entity.Property(x => x.SourcingStrategy).HasMaxLength(32);
+            entity.HasIndex(x => x.ProjectId);
+            entity.HasIndex(x => x.ElementId).IsUnique();
+
+            entity.HasOne(x => x.Project)
+                .WithMany(p => p.CapabilityAssessments)
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Element)
+                .WithOne()
+                .HasForeignKey<CapabilityAssessment>(x => x.ElementId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.LastAssessedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.LastAssessedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CapabilityPlateauDecision>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Decision).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Rationale).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(x => new { x.ProjectId, x.ElementId, x.PlateauElementId })
+                .IsUnique()
+                .HasDatabaseName("IX_CapabilityPlateauDecisions_Project_Element_Plateau");
+            entity.HasIndex(x => x.ElementId);
+            entity.HasIndex(x => x.PlateauElementId);
+
+            entity.HasOne(x => x.Project)
+                .WithMany(p => p.CapabilityPlateauDecisions)
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Element)
+                .WithMany()
+                .HasForeignKey(x => x.ElementId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.PlateauElement)
+                .WithMany()
+                .HasForeignKey(x => x.PlateauElementId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.UpdatedByUser)
+                .WithMany()
+                .HasForeignKey(x => x.UpdatedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }

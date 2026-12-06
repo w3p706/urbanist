@@ -291,6 +291,7 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(new PatchApplicationSuccessionRequestConverter());
         options.JsonSerializerOptions.Converters.Add(new PatchTechnologyGovernanceRequestConverter());
         options.JsonSerializerOptions.Converters.Add(new PatchElementReviewRequestConverter());
+        options.JsonSerializerOptions.Converters.Add(new PatchCapabilityPortfolioRequestConverter());
     });
 
 builder.Services

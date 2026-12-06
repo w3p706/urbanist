@@ -144,6 +144,8 @@ public sealed class Project
     public ICollection<ApplicationPlateauStatus> ApplicationPlateauStatuses { get; set; } = new List<ApplicationPlateauStatus>();
     public ICollection<ApplicationExceptionRecord> ApplicationExceptions { get; set; } = new List<ApplicationExceptionRecord>();
     public ICollection<ApplicationSuccessionRecord> ApplicationSuccessions { get; set; } = new List<ApplicationSuccessionRecord>();
+    public ICollection<CapabilityAssessment> CapabilityAssessments { get; set; } = new List<CapabilityAssessment>();
+    public ICollection<CapabilityPlateauDecision> CapabilityPlateauDecisions { get; set; } = new List<CapabilityPlateauDecision>();
     public ICollection<PortfolioHistoryEntry> PortfolioHistoryEntries { get; set; } = new List<PortfolioHistoryEntry>();
     public ICollection<SynchronizationPoint> SynchronizationPoints { get; set; } = new List<SynchronizationPoint>();
 }
@@ -213,6 +215,9 @@ public sealed class CatalogVersion
     public string? Owner { get; set; }
     public string? StandardStatus { get; set; }
     public string? StrategicRecommendation { get; set; }
+    public string? CapabilityDomainRole { get; set; }
+    public string? CapabilityDifferentiation { get; set; }
+    public int? CapabilityStrategicImportance { get; set; }
     public Guid EntryId { get; set; }
     public int Number { get; set; }
     public string Title { get; set; } = string.Empty;
@@ -228,6 +233,9 @@ public sealed class ModelElement
     public string? CatalogOwner { get; set; }
     public string? CatalogStandardStatus { get; set; }
     public string? CatalogStrategicRecommendation { get; set; }
+    public string? CatalogCapabilityDomainRole { get; set; }
+    public string? CatalogCapabilityDifferentiation { get; set; }
+    public int? CatalogCapabilityStrategicImportance { get; set; }
     public Guid? CatalogEntryId { get; set; }
     public Guid? CatalogTenantId { get; set; }
     public string? CatalogPublisher { get; set; }
@@ -737,4 +745,52 @@ public sealed class SynchronizationPointCriterion
     public AppUser? ResponsibleUser { get; set; }
     public ModelElement? DeliverableElement { get; set; }
     public AppUser? ConfirmedByUser { get; set; }
+}
+
+public sealed class CapabilityAssessment
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public Guid ElementId { get; set; }
+    public string? DomainRole { get; set; }
+    public string? Differentiation { get; set; }
+    public string? PaceLayer { get; set; }
+    public string? SourcingStrategy { get; set; }
+    public int? StrategicImportance { get; set; }
+    public int? ProcessMaturity { get; set; }
+    public int? TargetProcessMaturity { get; set; }
+    public int? DataQualityMaturity { get; set; }
+    public int? TargetDataQualityMaturity { get; set; }
+    public int? SkillsPeopleMaturity { get; set; }
+    public int? TargetSkillsPeopleMaturity { get; set; }
+    public int? AutomationMaturity { get; set; }
+    public int? TargetAutomationMaturity { get; set; }
+    public int? MeasurabilityMaturity { get; set; }
+    public int? TargetMeasurabilityMaturity { get; set; }
+    public int? TechnologyMaturityOverride { get; set; }
+    public int? TargetTechnologyMaturity { get; set; }
+    public DateTime? LastAssessedAt { get; set; }
+    public Guid? LastAssessedByUserId { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public Project? Project { get; set; }
+    public ModelElement? Element { get; set; }
+    public AppUser? LastAssessedByUser { get; set; }
+}
+
+public sealed class CapabilityPlateauDecision
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public Guid ElementId { get; set; }
+    public Guid PlateauElementId { get; set; }
+    public string Decision { get; set; } = CapabilityPlateauDecisions.Keep;
+    public string Rationale { get; set; } = string.Empty;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+
+    public Project? Project { get; set; }
+    public ModelElement? Element { get; set; }
+    public ModelElement? PlateauElement { get; set; }
+    public AppUser? UpdatedByUser { get; set; }
 }

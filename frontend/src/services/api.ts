@@ -1638,6 +1638,35 @@ export const api = {
     )
   },
 
+  patchCapabilityPortfolio(
+    projectId: string,
+    elementId: string,
+    payload: import('@/types/models').PatchCapabilityPortfolioRequest,
+  ): Promise<import('@/types/models').CapabilityPortfolioItemDto> {
+    return request<import('@/types/models').CapabilityPortfolioItemDto>(
+      `/projects/${projectId}/portfolio/capabilities/${elementId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  setCapabilityPlateauDecision(
+    projectId: string,
+    elementId: string,
+    plateauElementId: string,
+    payload: import('@/types/models').SetCapabilityPlateauDecisionRequest,
+  ): Promise<import('@/types/models').CapabilityPortfolioItemDto> {
+    return request<import('@/types/models').CapabilityPortfolioItemDto>(
+      `/projects/${projectId}/portfolio/capabilities/${elementId}/plateaus/${plateauElementId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
   patchTechnologyGovernance(
     projectId: string,
     elementId: string,

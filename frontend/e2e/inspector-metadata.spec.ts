@@ -46,7 +46,7 @@ test.describe('Inspector metadata: tags, Markdown notes and usage (TP-S6-01, TP-
     await page.getByPlaceholder('Wert').last().fill('99.9')
 
     // Markdown notes incl. a script payload that must never be rendered as HTML
-    await page.locator('#insp-notes').fill(
+    await page.getByLabel('Notizen (Markdown)', { exact: true }).fill(
       [
         '## Betriebsnotiz',
         '',
@@ -118,7 +118,7 @@ test.describe('Inspector metadata: tags, Markdown notes and usage (TP-S6-01, TP-
     await canvasNode(page, 'Kernsystem').click()
 
     // Section "Verwendung" lists the other view; the link switches to it and keeps the element in focus
-    const usage = page.locator('#inspector-section-usage')
+    const usage = page.locator('[data-section-id="usage"]').first()
     await expect(usage).toBeVisible()
     await usage.getByText('Sicht Zwei').first().click()
     await expect(page).toHaveURL(new RegExp(`/v/${second.shortCode}`))

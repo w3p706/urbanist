@@ -68,6 +68,20 @@ const router = createRouter({
       meta: { area: 'portfolio', requires: 'read' },
     },
     {
+      path: '/projects/:projectId/portfolio/capabilities',
+      name: PORTFOLIO_ROUTE_NAMES.capabilities,
+      component: WorkspaceView,
+      props: true,
+      meta: { area: 'portfolio', requires: 'read' },
+    },
+    {
+      path: '/projects/:projectId/portfolio/capabilities/:elementId/:tab?',
+      name: PORTFOLIO_ROUTE_NAMES.capability,
+      component: WorkspaceView,
+      props: true,
+      meta: { area: 'portfolio', requires: 'read' },
+    },
+    {
       path: '/projects/:projectId/portfolio/applications',
       name: PORTFOLIO_ROUTE_NAMES.applications,
       component: WorkspaceView,

@@ -8,6 +8,7 @@ import { useToastStore } from '@/stores/toast'
 import { useUndoStore, type UndoEntry } from '@/stores/undo'
 import {
   areViewLayoutsEqual,
+  buildCapabilityPortfolioInversePatch,
   buildElementInversePatch,
   buildPackageInversePatch,
   buildPortfolioMetadataInversePatch,
@@ -56,6 +57,7 @@ import {
   type BpmnEventDefinition,
   type BpmnLoopCharacteristic,
   type CapabilityCoverageItemDto,
+  type CapabilityPortfolioItemDto,
   type CloseApplicationExceptionRequest,
   type CommentDto,
   type CommentTargetType,
@@ -87,11 +89,13 @@ import {
   type PackageDto,
   type PatchApplicationExceptionRequest,
   type PatchApplicationSuccessionRequest,
+  type PatchCapabilityPortfolioRequest,
   type PatchElementReviewRequest,
   type PatchPortfolioMetadataRequest,
   type PatchTechnologyGovernanceRequest,
   type PlateauOptionDto,
   type PortfolioAssessmentUpdatedEventDto,
+  type PortfolioCapabilityUpdatedEventDto,
   type PortfolioConfigDto,
   type PortfolioConfigUpdatedEventDto,
   type PortfolioElementReviewUpdatedEventDto,
@@ -113,6 +117,7 @@ import {
   type ProjectUpdatedEventDto,
   type RelationshipType,
   type SetApplicationPlateauStatusRequest,
+  type SetCapabilityPlateauDecisionRequest,
   type TechnologyPortfolioItemDto,
   type TreeItemType,
   type TreeReorderedEventDto,
@@ -164,9 +169,9 @@ export interface AreaState {
     /** Last filter state of the lists as URL query (REQ-IA-08 PF-20): restores search and filters when the area is reopened. */
     filterQuery: Record<string, string>
     /** Last visited sub page: the rail link reopens it (BN-13). */
-    lastSubpage: 'overview' | 'applications' | 'technologies'
+    lastSubpage: 'overview' | 'capabilities' | 'applications' | 'technologies'
     /** Scroll position of the lists, restored by "← Liste" (PF-46). */
-    listScroll: { applications: number; technologies: number; overview: number }
+    listScroll: { applications: number; technologies: number; capabilities: number; overview: number }
     /** Last opened element per list, marked after coming back from the detail page (PF-46). */
     lastOpenedElementId: string | null
   }
@@ -206,7 +211,7 @@ export function createAreaState(): AreaState {
     portfolio: {
       filterQuery: {},
       lastSubpage: 'overview',
-      listScroll: { applications: 0, technologies: 0, overview: 0 },
+      listScroll: { applications: 0, technologies: 0, capabilities: 0, overview: 0 },
       lastOpenedElementId: null,
     },
     transformation: { tab: 'roadmap', query: {} },
@@ -257,6 +262,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const portfolioTechnologiesByElementId = ref<Record<string, TechnologyPortfolioItemDto>>({})
   const portfolioModelReviewsByElementId = ref<Record<string, ModelElementReviewItemDto>>({})
   const portfolioCapabilityCoverage = ref<CapabilityCoverageItemDto[]>([])
+  const portfolioCapabilitiesByElementId = ref<Record<string, CapabilityPortfolioItemDto>>({})
   const portfolioLoading = ref(false)
   const portfolioLoadedProjectId = ref<string | null>(null)
   const portfolioCanConfigure = computed(() => canManageProject.value)
@@ -704,11 +710,40 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       .sort((a, b) => a.title.localeCompare(b.title))
   })
 
+  const portfolioCapabilities = computed<CapabilityPortfolioItemDto[]>(() => {
+    const cfg = portfolioConfig.value
+    const activePlateauId = cfg?.activePlateauElementId ?? null
+    return Object.values(portfolioCapabilitiesByElementId.value)
+      .map((item) => {
+        if (!cfg) return item
+        const decision = activePlateauId
+          ? item.plateauDecisions?.find((d) => d.plateauElementId === activePlateauId)?.decision ?? null
+          : null
+        if (decision === (item.activePlateauDecision ?? null)) return item
+        return { ...item, activePlateauDecision: decision }
+      })
+      .sort((a, b) => a.title.localeCompare(b.title))
+  })
+
+  const portfolioCapabilityByElementId = computed(() => {
+    const map = new Map<string, CapabilityPortfolioItemDto>()
+    for (const item of portfolioCapabilities.value) {
+      map.set(item.elementId, item)
+    }
+    return map
+  })
+
+  function getCapabilityItemForElement(elementId: string | null | undefined): CapabilityPortfolioItemDto | null {
+    if (!elementId) return null
+    return portfolioCapabilityByElementId.value.get(elementId) ?? null
+  }
+
   const portfolioSummary = computed<PortfolioSummaryCountsDto>(() =>
     computePortfolioSummary(
       portfolioItems.value,
       portfolioTechnologies.value,
       portfolioModelReviews.value,
+      portfolioCapabilities.value,
     ),
   )
 
@@ -767,7 +802,62 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       realizingApplications: c.realizingApplications.map((a) => ({ ...a })),
     }))
 
+    const nextCapMap: Record<string, CapabilityPortfolioItemDto> = {}
+    for (const cap of overview.capabilities ?? []) {
+      nextCapMap[cap.elementId] = {
+        ...cap,
+        childCapabilityIds: [...cap.childCapabilityIds],
+        technologyHealthFactors: cap.technologyHealthFactors.map((f) => ({ ...f })),
+        directApplications: cap.directApplications.map((a) => ({ ...a })),
+        rollupApplications: cap.rollupApplications.map((a) => ({ ...a })),
+        goalsAndOutcomes: cap.goalsAndOutcomes.map((g) => ({ ...g })),
+        valueStreams: cap.valueStreams.map((v) => ({ ...v })),
+        coursesOfAction: cap.coursesOfAction.map((c) => ({ ...c })),
+        businessProcesses: cap.businessProcesses.map((b) => ({ ...b })),
+        applicationServices: cap.applicationServices.map((s) => ({ ...s })),
+        dataObjects: cap.dataObjects.map((d) => ({ ...d })),
+        resourcesAndActors: cap.resourcesAndActors.map((r) => ({ ...r })),
+        workPackagesAndGaps: cap.workPackagesAndGaps.map((w) => ({ ...w })),
+        plateauDecisions: cap.plateauDecisions.map((d) => ({ ...d })),
+        missingFields: [...cap.missingFields],
+      }
+    }
+    portfolioCapabilitiesByElementId.value = nextCapMap
+
     portfolioLoadedProjectId.value = overview.config.projectId
+  }
+
+  function applyPortfolioCapabilityUpdated(evt: PortfolioCapabilityUpdatedEventDto) {
+    if (project.value?.id !== evt.projectId) return
+    const nextCapMap: Record<string, CapabilityPortfolioItemDto> = {}
+    for (const cap of evt.items) {
+      const existing = portfolioCapabilitiesByElementId.value[cap.elementId]
+      nextCapMap[cap.elementId] = {
+        ...(existing ?? {}),
+        ...cap,
+        childCapabilityIds: [...cap.childCapabilityIds],
+        technologyHealthFactors: cap.technologyHealthFactors.map((f) => ({ ...f })),
+        directApplications: cap.directApplications.map((a) => ({ ...a })),
+        rollupApplications: cap.rollupApplications.map((a) => ({ ...a })),
+        goalsAndOutcomes: cap.goalsAndOutcomes.map((g) => ({ ...g })),
+        valueStreams: cap.valueStreams.map((v) => ({ ...v })),
+        coursesOfAction: cap.coursesOfAction.map((c) => ({ ...c })),
+        businessProcesses: cap.businessProcesses.map((b) => ({ ...b })),
+        applicationServices: cap.applicationServices.map((s) => ({ ...s })),
+        dataObjects: cap.dataObjects.map((d) => ({ ...d })),
+        resourcesAndActors: cap.resourcesAndActors.map((r) => ({ ...r })),
+        workPackagesAndGaps: cap.workPackagesAndGaps.map((w) => ({ ...w })),
+        plateauDecisions: cap.plateauDecisions.map((d) => ({ ...d })),
+        missingFields: [...cap.missingFields],
+      }
+    }
+    portfolioCapabilitiesByElementId.value = nextCapMap
+    if (evt.capabilityCoverage) {
+      portfolioCapabilityCoverage.value = evt.capabilityCoverage.map((c) => ({
+        ...c,
+        realizingApplications: c.realizingApplications.map((a) => ({ ...a })),
+      }))
+    }
   }
 
   function applyPortfolioConfigUpdated(evt: PortfolioConfigUpdatedEventDto) {
@@ -889,6 +979,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         technologies: portfolioTechnologies.value,
         capabilityCoverage: portfolioCapabilityCoverage.value,
         modelReviews: portfolioModelReviews.value,
+        capabilities: portfolioCapabilities.value,
       }
     }
     portfolioLoading.value = true
@@ -1082,6 +1173,96 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         },
         redo: async () => {
           await patchApplicationPortfolioMetadata(elementId, forwardPatch)
+        },
+      })
+    }
+    return updated
+  }
+
+  async function patchCapabilityPortfolio(
+    elementId: string,
+    payload: PatchCapabilityPortfolioRequest,
+  ): Promise<CapabilityPortfolioItemDto> {
+    const pid = requireProjectId()
+    const prevCap = getCapabilityItemForElement(elementId)
+    const prevEl = elementById.value.get(elementId)
+    const elTitle = prevEl?.title ?? prevCap?.title ?? 'Capability'
+    const inverse = buildCapabilityPortfolioInversePatch(prevCap, prevEl, payload)
+
+    const updated = await api.patchCapabilityPortfolio(pid, elementId, payload)
+    portfolioCapabilitiesByElementId.value = {
+      ...portfolioCapabilitiesByElementId.value,
+      [updated.elementId]: {
+        ...(prevCap ?? {}),
+        ...updated,
+      },
+    }
+    if (updated.ownerUserId !== undefined) {
+      const idx = elements.value.findIndex((e) => e.id === elementId)
+      if (idx >= 0) {
+        elements.value[idx] = {
+          ...elements.value[idx],
+          ownerUserId: updated.ownerUserId ?? null,
+          ownerDisplayName: updated.ownerDisplayName ?? null,
+        }
+      }
+    }
+    schedulePortfolioRefresh()
+
+    if (inverse) {
+      undo.record({
+        projectId: pid,
+        label: `Capability „${elTitle}“ aktualisiert`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await patchCapabilityPortfolio(elementId, inverse)
+        },
+        redo: async () => {
+          await patchCapabilityPortfolio(elementId, payload)
+        },
+      })
+    }
+    return updated
+  }
+
+  async function setCapabilityPlateauDecision(
+    elementId: string,
+    plateauElementId: string,
+    payload: SetCapabilityPlateauDecisionRequest,
+  ): Promise<CapabilityPortfolioItemDto> {
+    const pid = requireProjectId()
+    const prevCap = getCapabilityItemForElement(elementId)
+    const elTitle = elementById.value.get(elementId)?.title ?? prevCap?.title ?? 'Capability'
+    const prevEntry = prevCap?.plateauDecisions.find((d) => d.plateauElementId === plateauElementId)
+    const prevDecision = prevEntry?.decision ?? null
+    const prevRationale = prevEntry?.rationale ?? ''
+    const nextDecision = payload.decision ?? null
+    const nextRationale = (payload.rationale ?? '').trim()
+
+    const updated = await api.setCapabilityPlateauDecision(pid, elementId, plateauElementId, payload)
+    portfolioCapabilitiesByElementId.value = {
+      ...portfolioCapabilitiesByElementId.value,
+      [updated.elementId]: {
+        ...(prevCap ?? {}),
+        ...updated,
+      },
+    }
+    schedulePortfolioRefresh()
+
+    if (prevDecision !== nextDecision || prevRationale !== nextRationale) {
+      undo.record({
+        projectId: pid,
+        label: `Steuerungsentscheid von „${elTitle}“`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await setCapabilityPlateauDecision(elementId, plateauElementId, {
+            decision: prevDecision,
+            rationale: prevRationale,
+            justification: 'Rückgängig gemacht',
+          })
+        },
+        redo: async () => {
+          await setCapabilityPlateauDecision(elementId, plateauElementId, payload)
         },
       })
     }
@@ -3456,6 +3637,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       onPortfolioAssessmentUpdated: (evt) => applyPortfolioAssessmentUpdated(evt),
       onPortfolioTechnologyUpdated: (evt) => applyPortfolioTechnologyUpdated(evt),
       onPortfolioElementReviewUpdated: (evt) => applyPortfolioElementReviewUpdated(evt),
+      onPortfolioCapabilityUpdated: (evt) => applyPortfolioCapabilityUpdated(evt),
       onSynchronizationPointUpdated: (dto) => {
         upsertSynchronizationPoint(dto)
         useInboxStore().invalidateTasks()
@@ -3651,6 +3833,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     portfolioTechnologiesByElementId.value = {}
     portfolioModelReviewsByElementId.value = {}
     portfolioCapabilityCoverage.value = []
+    portfolioCapabilitiesByElementId.value = {}
     if (portfolioRefreshTimer) {
       clearTimeout(portfolioRefreshTimer)
       portfolioRefreshTimer = null
@@ -6058,6 +6241,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     portfolioPlateaus,
     portfolioExceptionLinkTargets,
     portfolioCapabilityCoverage,
+    portfolioCapabilities,
     portfolioSummary,
     portfolioLoading,
     portfolioCanConfigure,
@@ -6065,6 +6249,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     applicationComponentCount,
     getPortfolioItemForElement,
     getTechnologyItemForElement,
+    getCapabilityItemForElement,
     ensurePortfolioLoaded,
     updatePortfolioConfig,
     updatePortfolioActivePlateau,
@@ -6072,6 +6257,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     updateApplicationManualRecommendation,
     patchApplicationPortfolioMetadata,
     setApplicationPlateauStatus,
+    patchCapabilityPortfolio,
+    setCapabilityPlateauDecision,
     createApplicationException,
     patchApplicationException,
     closeApplicationException,
@@ -6087,6 +6274,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     applyPortfolioAssessmentUpdated,
     applyPortfolioTechnologyUpdated,
     applyPortfolioElementReviewUpdated,
+    applyPortfolioCapabilityUpdated,
     impactAnalysis,
     impactLoading,
     impactFocusTargetId,

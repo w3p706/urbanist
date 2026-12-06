@@ -31,6 +31,7 @@ import { exportProjectAsJson } from '@/utils/projectJsonExport'
 import { undoShortcutLabel } from '@/utils/undoHelpers'
 import {
   applicationDetailLocation,
+  capabilityDetailLocation,
   isPortfolioDetailRoute,
   isPortfolioRouteName,
   mapLegacyAssessmentTab,
@@ -249,6 +250,17 @@ async function openTechnologyDetail(elementId: string) {
   }
 }
 
+async function openCapabilityDetail(elementId: string) {
+  if (!workspace.project) return
+  try {
+    await workspace.ensurePortfolioLoaded()
+    workspace.selectElement(elementId, null)
+    await router.push(capabilityDetailLocation(workspace.project.id, elementId))
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'Capability-Portfolio konnte nicht geladen werden.')
+  }
+}
+
 function onEditorOpenImpact(elementId: string) {
   workspace.closeElementEditor()
   void openImpactAnalysisForElement(elementId)
@@ -324,6 +336,7 @@ function openPortfolioForElement(elementId: string) {
   if (!workspace.project) return
   const el = workspace.elementById.get(elementId)
   if (isTechnologyElementType(el?.elementType)) void openTechnologyDetail(elementId)
+  else if (el?.elementType === 'ArchiMate_Capability') void openCapabilityDetail(elementId)
   else void openApplicationDetail({ elementId })
 }
 
@@ -918,6 +931,7 @@ async function goBackToProjects() {
           :focus-entity-id="governanceFocusEntityId"
           @open-assess="openApplicationDetail"
           @open-tech="openTechnologyDetail"
+          @open-capability="openCapabilityDetail"
           @show-in-diagram="showEntityInDiagram"
           @show-in-model="switchToModel"
         />

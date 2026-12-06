@@ -103,7 +103,17 @@ public sealed record ModelElementDto(
     CatalogReferenceDto? CatalogReference = null,
     decimal? TechnologyAnnualCost = null);
 
-public sealed record CatalogReferenceDto(Guid EntryId, string Publisher, int Version, bool Deprecated, string? Owner = null, string? StandardStatus = null, string? StrategicRecommendation = null);
+public sealed record CatalogReferenceDto(
+    Guid EntryId,
+    string Publisher,
+    int Version,
+    bool Deprecated,
+    string? Owner = null,
+    string? StandardStatus = null,
+    string? StrategicRecommendation = null,
+    string? CapabilityDomainRole = null,
+    string? CapabilityDifferentiation = null,
+    int? CapabilityStrategicImportance = null);
 
 public sealed record ModelRelationshipDto(
     Guid Id,

@@ -31,6 +31,10 @@ import { usePortfolioFilters } from '@/composables/usePortfolioFilters'
 import { usePortfolioNavigation } from '@/composables/usePortfolioNavigation'
 import { usePortfolioPreferences } from '@/composables/usePortfolioPreferences'
 import {
+  CAPABILITY_DECISION_LABELS,
+  CAPABILITY_DIFFERENTIATION_LABELS,
+} from '@/types/models'
+import {
   ALL_PORTFOLIO_CRITICALITIES,
   ALL_PORTFOLIO_LIFECYCLE_STATUSES,
   ALL_PORTFOLIO_TARGET_STATUSES,
@@ -202,6 +206,29 @@ const plannedDatesOrderError = computed<string | null>(() => {
 const successors = computed<ApplicationSuccessionDto[]>(() => item.value?.successors ?? [])
 const predecessors = computed<ApplicationSuccessionDto[]>(() => item.value?.predecessors ?? [])
 const retiredWithoutSuccessor = computed(() => Boolean(item.value?.retiredWithoutSuccessor))
+
+const linkedCapabilityContexts = computed(() =>
+  (item.value?.capabilities ?? []).map((c) => {
+    const cap = workspace.getCapabilityItemForElement(c.elementId)
+    return {
+      elementId: c.elementId,
+      title: c.title,
+      level: cap?.level ?? null,
+      strategicImportance: cap?.strategicImportance ?? null,
+      differentiation: cap?.differentiation ?? null,
+      activeDecision: cap?.activePlateauDecision ?? null,
+    }
+  }),
+)
+
+const investCommodityWarning = computed(() => {
+  if (!item.value || linkedCapabilityContexts.value.length === 0) return false
+  const effective = manualRecDraft.value || livePreview.value?.autoRecommendation || item.value.effectiveRecommendation
+  if (effective !== 'Invest') return false
+  return linkedCapabilityContexts.value.every(
+    (c) => c.differentiation === 'Commodity' || c.activeDecision === 'Stop',
+  )
+})
 
 /** Applications reachable from `startId` over existing successions (excluding the edited one). */
 function reachableSuccessors(startId: string, excludeSuccessionId: string | null): Set<string> {
@@ -1355,6 +1382,29 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
               </div>
             </section>
           </div>
+
+          <section v-if="linkedCapabilityContexts.length > 0" class="sub-card cap-context-card">
+            <h4 class="sub-card-title"><Layers :size="14" /> Capability-Kontext (Unterstützte Fähigkeiten)</h4>
+            <div class="chip-wrap">
+              <button
+                v-for="cap in linkedCapabilityContexts"
+                :key="cap.elementId"
+                type="button"
+                class="tech-jump-chip"
+                @click="nav.openCapability(cap.elementId)"
+              >
+                <span v-if="cap.level">L{{ cap.level }}</span>
+                <span>{{ cap.title }}</span>
+                <span v-if="cap.strategicImportance" class="chip-sub">W{{ cap.strategicImportance }}</span>
+                <span v-if="cap.differentiation" class="chip-sub">{{ CAPABILITY_DIFFERENTIATION_LABELS[cap.differentiation] }}</span>
+                <span v-if="cap.activeDecision" class="chip-sub">{{ CAPABILITY_DECISION_LABELS[cap.activeDecision] }}</span>
+              </button>
+            </div>
+            <p v-if="investCommodityWarning" class="warn-inline" style="margin-top: 8px">
+              <AlertTriangle :size="13" />
+              Hinweis: Diese Applikation ist mit «Investieren» bewertet, unterstützt aber ausschliesslich Commodity- oder auslaufende (Stop) Capabilities.
+            </p>
+          </section>
 
           <div class="rec-panel">
             <div class="auto-rec-card">

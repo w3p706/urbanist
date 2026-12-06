@@ -3,7 +3,16 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { api, type CatalogItem, type PublicationState } from '@/services/api'
 import { useWorkspaceStore } from '@/stores/workspace'
 import PublicPortfolioProfile from './PublicPortfolioProfile.vue'
-import { publicStandardLabels, publicStrategyLabels, type PublicPortfolio, type ModelElementDto } from '@/types/models'
+import {
+  CAPABILITY_DIFFERENTIATION_LABELS,
+  CAPABILITY_DOMAIN_ROLE_LABELS,
+  publicStandardLabels,
+  publicStrategyLabels,
+  type CapabilityDifferentiation,
+  type CapabilityDomainRole,
+  type PublicPortfolio,
+  type ModelElementDto,
+} from '@/types/models'
 const props = defineProps<{ mode: 'catalog' | 'publication'; projectId: string; source: ModelElementDto | null; placeInView?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const workspace = useWorkspaceStore()
@@ -16,13 +25,21 @@ const state = ref<PublicationState>()
 const search = ref('')
 const filter = ref('')
 const publisher = ref('')
-const category = ref('Service')
+const application = source?.elementType === 'ArchiMate_ApplicationComponent'
+const capability = source?.elementType === 'ArchiMate_Capability'
+const category = ref(capability ? 'Capability' : 'Service')
 const title = ref(source?.title ?? '')
 const alias = ref(source?.alias ?? '')
 const description = ref(source?.description ?? '')
-const application = source?.elementType === 'ArchiMate_ApplicationComponent'
-const profile = ref<PublicPortfolio>({ owner: source?.ownerDisplayName ?? workspace.portfolioItems.find(i => i.elementId === source?.id)?.owner,
-  standardStatus: null, strategicRecommendation: null })
+const capItem = capability && source ? workspace.getCapabilityItemForElement(source.id) : null
+const profile = ref<PublicPortfolio>({
+  owner: source?.ownerDisplayName ?? workspace.portfolioItems.find(i => i.elementId === source?.id)?.owner,
+  standardStatus: null,
+  strategicRecommendation: null,
+  capabilityDomainRole: capItem?.domainRole ?? capItem?.effectiveDomainRole ?? null,
+  capabilityDifferentiation: capItem?.differentiation ?? null,
+  capabilityStrategicImportance: capItem?.strategicImportance ?? null,
+})
 const error = ref('')
 const message = ref('')
 const busy = ref(false)
@@ -53,8 +70,22 @@ onMounted(() => {
   void run(async () => {
     await refresh()
     if (state.value) {
-      const { owner, standardStatus, strategicRecommendation } = state.value.current
-      profile.value = { owner, standardStatus: standardStatus ?? null, strategicRecommendation: strategicRecommendation ?? null }
+      const {
+        owner,
+        standardStatus,
+        strategicRecommendation,
+        capabilityDomainRole,
+        capabilityDifferentiation,
+        capabilityStrategicImportance,
+      } = state.value.current
+      profile.value = {
+        owner,
+        standardStatus: standardStatus ?? null,
+        strategicRecommendation: strategicRecommendation ?? null,
+        capabilityDomainRole: (capabilityDomainRole as CapabilityDomainRole | null | undefined) ?? null,
+        capabilityDifferentiation: (capabilityDifferentiation as CapabilityDifferentiation | null | undefined) ?? null,
+        capabilityStrategicImportance: capabilityStrategicImportance ?? null,
+      }
       title.value = state.value.current.title
       alias.value = state.value.current.alias
       description.value = state.value.current.description
@@ -67,8 +98,20 @@ watch(() => workspace.catalogRevision, () => {
 })
 async function publish() {
   if (!source) return
-  await api.publish(props.projectId, source.id, { ...(application ? profile.value : {}), title: title.value, alias: alias.value, description: description.value,
-    category: category.value, expectedVersion: state.value?.version ?? 0 })
+  await api.publish(props.projectId, source.id, {
+    ...(application ? { owner: profile.value.owner, standardStatus: profile.value.standardStatus, strategicRecommendation: profile.value.strategicRecommendation } : {}),
+    ...(capability ? {
+      owner: profile.value.owner,
+      capabilityDomainRole: profile.value.capabilityDomainRole ?? null,
+      capabilityDifferentiation: profile.value.capabilityDifferentiation ?? null,
+      capabilityStrategicImportance: profile.value.capabilityStrategicImportance ?? null,
+    } : {}),
+    title: title.value,
+    alias: alias.value,
+    description: description.value,
+    category: category.value,
+    expectedVersion: state.value?.version ?? 0,
+  })
   await refresh()
   message.value = 'Öffentlicher Stand gespeichert.'
 }
@@ -113,11 +156,21 @@ async function release() {
         <p v-if="!results.length && !busy">Keine Veröffentlichungen gefunden.</p>
         <article v-for="i in results" :key="i.id"><strong>{{ i.title }}</strong> <span v-if="i.alias">({{ i.alias }})</span>
           <small>{{ categories[i.category] }} · {{ i.publisher }} · Version {{ i.version }} {{ i.deprecated ? '· Auslaufend' : '' }}</small>
-          <PublicPortfolioProfile v-if="i.elementType === 'ArchiMate_ApplicationComponent'" :profile="i" :purpose="i.description" />
+          <PublicPortfolioProfile
+            v-if="i.elementType === 'ArchiMate_ApplicationComponent' || i.elementType === 'ArchiMate_Capability'"
+            :profile="i"
+            :purpose="i.description"
+            :kind="i.elementType === 'ArchiMate_Capability' ? 'capability' : 'application'"
+          />
           <p v-else>{{ i.description }}</p><button v-if="packages.length && !i.deprecated && !i.isSourceWorkspace" class="btn btn-secondary" @click="run(() => adopt(i))">Als Referenz verwenden</button></article>
       </template>
       <template v-else-if="props.source?.catalogReference"><strong>{{ props.source.title }}</strong>
-        <PublicPortfolioProfile v-if="application" :profile="props.source.catalogReference" :purpose="props.source.description" />
+        <PublicPortfolioProfile
+          v-if="application || capability"
+          :profile="props.source.catalogReference"
+          :purpose="props.source.description"
+          :kind="capability ? 'capability' : 'application'"
+        />
         <p>{{ props.source.catalogReference.publisher }} · Version {{ props.source.catalogReference.version }}</p>
         <button class="btn btn-secondary" @click="run(release)">Referenz lösen</button>
       </template>
@@ -141,6 +194,18 @@ async function release() {
           <label>Strategische Empfehlung<select v-model="profile.strategicRecommendation"><option :value="null">Noch nicht bewertet</option>
             <option v-for="(label, key) in publicStrategyLabels" :key="key" :value="key">{{ label }}</option></select></label>
           <p>Mit der Veröffentlichung bestätigst du die angezeigte Handlungsempfehlung.</p>
+        </template>
+        <template v-else-if="capability">
+          <label>Öffentlich verantwortlicher Owner<input v-model.trim="profile.owner" maxlength="300" /></label>
+          <div class="row">
+            <label>Domänengruppe<select v-model="profile.capabilityDomainRole"><option :value="null">Nicht zugewiesen</option>
+              <option v-for="(label, key) in CAPABILITY_DOMAIN_ROLE_LABELS" :key="key" :value="key">{{ label }}</option></select></label>
+            <label>Differenzierung<select v-model="profile.capabilityDifferentiation"><option :value="null">Nicht klassifiziert</option>
+              <option v-for="(label, key) in CAPABILITY_DIFFERENTIATION_LABELS" :key="key" :value="key">{{ label }}</option></select></label>
+          </div>
+          <label>Strategische Wichtigkeit (1–5)<select v-model="profile.capabilityStrategicImportance"><option :value="null">Offen</option>
+            <option v-for="n in [1,2,3,4,5]" :key="n" :value="n">{{ n }}</option></select></label>
+          <p>Shared Core: Abteilungs-Workspaces können diese Unternehmens-Capability referenzieren und eigene Applikationen sowie Prozesse zuordnen.</p>
         </template>
         <p>Für Mitglieder dieses Mandanten sichtbar · {{ workspace.project?.name }} · {{ source.elementType }}</p>
         <button v-if="!state?.deprecated" class="btn btn-primary" type="submit">Im Mandantenkatalog veröffentlichen</button>

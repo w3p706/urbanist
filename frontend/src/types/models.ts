@@ -413,6 +413,9 @@ export interface PublicPortfolio {
   owner?: string | null
   standardStatus?: keyof typeof publicStandardLabels | null
   strategicRecommendation?: keyof typeof publicStrategyLabels | null
+  capabilityDomainRole?: CapabilityDomainRole | null
+  capabilityDifferentiation?: CapabilityDifferentiation | null
+  capabilityStrategicImportance?: number | null
 }
 
 export interface ModelElementDto {
@@ -1966,6 +1969,8 @@ export type PortfolioHistoryChangeType =
   | 'SuccessionCreated'
   | 'SuccessionUpdated'
   | 'SuccessionDeleted'
+  | 'CapabilityAssessmentUpdated'
+  | 'CapabilityPlateauDecisionUpdated'
 
 export type TechnologyStandardStatus = 'Approved' | 'Trial' | 'Restricted' | 'Retired'
 
@@ -2124,6 +2129,8 @@ export const PORTFOLIO_HISTORY_TYPE_LABELS: Record<PortfolioHistoryChangeType, s
   SuccessionCreated: 'Nachfolger zugeordnet',
   SuccessionUpdated: 'Nachfolge aktualisiert',
   SuccessionDeleted: 'Nachfolge entfernt',
+  CapabilityAssessmentUpdated: 'Capability-Bewertung',
+  CapabilityPlateauDecisionUpdated: 'Steuerungsentscheid (Capability)',
 }
 
 export const PORTFOLIO_RECOMMENDATION_GUIDANCE: Record<
@@ -2448,6 +2455,212 @@ export interface PortfolioSummaryCountsDto {
   totalModelElementsCount?: number
   reviewedModelElementsCount?: number
   unreviewedModelElementsCount?: number
+  totalCapabilities?: number
+  uncoveredCapabilitiesCount?: number
+  redundantCapabilitiesCount?: number
+  missingCapabilityPortfolioDataCount?: number
+}
+
+export type CapabilityDomainRole = 'Strategic' | 'Core' | 'Supporting'
+export type CapabilityDifferentiation = 'Differentiating' | 'Competitive' | 'Commodity'
+export type CapabilityPaceLayer = 'Innovation' | 'Differentiation' | 'SystemOfRecord'
+export type CapabilitySourcingStrategy = 'Inhouse' | 'StrategicPartner' | 'BuySaaS' | 'Outsource'
+export type CapabilityPlateauDecision = 'Start' | 'Improve' | 'Keep' | 'Stop'
+export type CapabilityCoverageStatus = 'WhiteSpot' | 'Covered' | 'Overlap' | 'Redundant'
+
+export const ALL_CAPABILITY_DOMAIN_ROLES: readonly CapabilityDomainRole[] = ['Strategic', 'Core', 'Supporting']
+export const ALL_CAPABILITY_DIFFERENTIATIONS: readonly CapabilityDifferentiation[] = [
+  'Differentiating',
+  'Competitive',
+  'Commodity',
+]
+export const ALL_CAPABILITY_PACE_LAYERS: readonly CapabilityPaceLayer[] = [
+  'Innovation',
+  'Differentiation',
+  'SystemOfRecord',
+]
+export const ALL_CAPABILITY_SOURCING_STRATEGIES: readonly CapabilitySourcingStrategy[] = [
+  'Inhouse',
+  'StrategicPartner',
+  'BuySaaS',
+  'Outsource',
+]
+export const ALL_CAPABILITY_DECISIONS: readonly CapabilityPlateauDecision[] = ['Start', 'Improve', 'Keep', 'Stop']
+export const ALL_CAPABILITY_COVERAGE_STATUSES: readonly CapabilityCoverageStatus[] = [
+  'WhiteSpot',
+  'Covered',
+  'Overlap',
+  'Redundant',
+]
+
+export const CAPABILITY_DOMAIN_ROLE_LABELS: Record<CapabilityDomainRole, string> = {
+  Strategic: 'Strategisch',
+  Core: 'Kernleistung',
+  Supporting: 'Unterstützend',
+}
+
+export const CAPABILITY_DIFFERENTIATION_LABELS: Record<CapabilityDifferentiation, string> = {
+  Differentiating: 'Differenzierend',
+  Competitive: 'Wettbewerbsfähig',
+  Commodity: 'Standard (Commodity)',
+}
+
+export const CAPABILITY_PACE_LAYER_LABELS: Record<CapabilityPaceLayer, string> = {
+  Innovation: 'Innovation',
+  Differentiation: 'Differenzierung',
+  SystemOfRecord: 'System of Record',
+}
+
+export const CAPABILITY_SOURCING_LABELS: Record<CapabilitySourcingStrategy, string> = {
+  Inhouse: 'Eigenentwicklung',
+  StrategicPartner: 'Strategischer Partner',
+  BuySaaS: 'Standardsoftware / SaaS',
+  Outsource: 'Auslagern (Outsourcing)',
+}
+
+export const CAPABILITY_DECISION_LABELS: Record<CapabilityPlateauDecision, string> = {
+  Start: 'Start (Neu aufbauen)',
+  Improve: 'Improve (Investieren)',
+  Keep: 'Keep (Halten)',
+  Stop: 'Stop (Auslaufen lassen)',
+}
+
+export const CAPABILITY_COVERAGE_LABELS: Record<CapabilityCoverageStatus, string> = {
+  WhiteSpot: 'White Spot (0)',
+  Covered: 'Abgedeckt (1)',
+  Overlap: 'Prüfen (2)',
+  Redundant: 'Redundant (3+)',
+}
+
+export interface CapabilityLineageAppRefDto {
+  elementId: string
+  title: string
+  packagePath: string
+  effectiveRecommendation: PortfolioRecommendation
+  lifecycleStatus?: PortfolioLifecycleStatus | null
+  activePlateauTargetStatus?: PortfolioTargetStatus | null
+  totalAnnualCost?: number | null
+  hasEolOrTechRisk: boolean
+  plateauStatuses: ApplicationPlateauStatusDto[]
+  organizationalUnit?: string | null
+}
+
+export interface CapabilityPlateauDecisionDto {
+  plateauElementId: string
+  plateauTitle: string
+  decision: CapabilityPlateauDecision
+  rationale: string
+  updatedAt: string
+  updatedByDisplayName?: string | null
+}
+
+export interface CapabilityTechHealthFactorDto {
+  elementId: string
+  title: string
+  elementType: ElementType
+  reason: string
+}
+
+export interface CapabilityPortfolioItemDto {
+  elementId: string
+  packageId: string
+  packagePath: string
+  title: string
+  alias: string
+  description: string
+  isCatalogReference: boolean
+  catalogPublisher?: string | null
+  level: number
+  parentCapabilityId?: string | null
+  parentCapabilityTitle?: string | null
+  childCapabilityIds: string[]
+  domainRole?: CapabilityDomainRole | null
+  effectiveDomainRole?: CapabilityDomainRole | null
+  differentiation?: CapabilityDifferentiation | null
+  paceLayer?: CapabilityPaceLayer | null
+  sourcingStrategy?: CapabilitySourcingStrategy | null
+  strategicImportance?: number | null
+  processMaturity?: number | null
+  targetProcessMaturity?: number | null
+  dataQualityMaturity?: number | null
+  targetDataQualityMaturity?: number | null
+  skillsPeopleMaturity?: number | null
+  targetSkillsPeopleMaturity?: number | null
+  automationMaturity?: number | null
+  targetAutomationMaturity?: number | null
+  measurabilityMaturity?: number | null
+  targetMeasurabilityMaturity?: number | null
+  derivedTechnologyHealth?: number | null
+  technologyMaturityOverride?: number | null
+  effectiveTechnologyMaturity?: number | null
+  targetTechnologyMaturity?: number | null
+  technologyHealthFactors: CapabilityTechHealthFactorDto[]
+  currentMaturity?: number | null
+  targetMaturity?: number | null
+  maturityGap?: number | null
+  strategicGap?: number | null
+  directApplications: CapabilityLineageAppRefDto[]
+  rollupApplications: CapabilityLineageAppRefDto[]
+  activeApplicationCount: number
+  coverageStatus: CapabilityCoverageStatus
+  rollupAnnualCost?: number | null
+  riskApplicationCount: number
+  goalsAndOutcomes: LinkedModelElementRefDto[]
+  valueStreams: LinkedModelElementRefDto[]
+  coursesOfAction: LinkedModelElementRefDto[]
+  businessProcesses: LinkedModelElementRefDto[]
+  applicationServices: LinkedModelElementRefDto[]
+  dataObjects: LinkedModelElementRefDto[]
+  resourcesAndActors: LinkedModelElementRefDto[]
+  workPackagesAndGaps: LinkedModelElementRefDto[]
+  activePlateauDecision?: CapabilityPlateauDecision | null
+  plateauDecisions: CapabilityPlateauDecisionDto[]
+  ownerUserId?: string | null
+  ownerDisplayName?: string | null
+  lastReviewedAt?: string | null
+  lastReviewedByDisplayName?: string | null
+  lastAssessedAt?: string | null
+  lastAssessedByDisplayName?: string | null
+  updatedAt: string
+  canEdit: boolean
+  missingFields: string[]
+  hasHowNamingWarning: boolean
+  howNamingHint?: string | null
+}
+
+export interface PatchCapabilityPortfolioRequest {
+  domainRole?: CapabilityDomainRole | null
+  differentiation?: CapabilityDifferentiation | null
+  paceLayer?: CapabilityPaceLayer | null
+  sourcingStrategy?: CapabilitySourcingStrategy | null
+  strategicImportance?: number | null
+  processMaturity?: number | null
+  targetProcessMaturity?: number | null
+  dataQualityMaturity?: number | null
+  targetDataQualityMaturity?: number | null
+  skillsPeopleMaturity?: number | null
+  targetSkillsPeopleMaturity?: number | null
+  automationMaturity?: number | null
+  targetAutomationMaturity?: number | null
+  measurabilityMaturity?: number | null
+  targetMeasurabilityMaturity?: number | null
+  technologyMaturityOverride?: number | null
+  targetTechnologyMaturity?: number | null
+  ownerUserId?: string | null
+  justification?: string | null
+}
+
+export interface SetCapabilityPlateauDecisionRequest {
+  decision: CapabilityPlateauDecision | null
+  rationale?: string | null
+  justification?: string | null
+}
+
+export interface PortfolioCapabilityUpdatedEventDto {
+  projectId: string
+  items: CapabilityPortfolioItemDto[]
+  capabilityCoverage: CapabilityCoverageItemDto[]
+  summary: PortfolioSummaryCountsDto
 }
 
 export interface PortfolioOverviewDto {
@@ -2460,6 +2673,7 @@ export interface PortfolioOverviewDto {
   technologies?: TechnologyPortfolioItemDto[]
   capabilityCoverage?: CapabilityCoverageItemDto[]
   modelReviews?: ModelElementReviewItemDto[]
+  capabilities?: CapabilityPortfolioItemDto[]
 }
 
 export interface PortfolioHistoryEntryDto {
@@ -2874,6 +3088,7 @@ export type QualityQuickFixKind =
   | 'ApplicationMetadata'
   | 'ApplicationStewardship'
   | 'TechnologyGovernance'
+  | 'CapabilityPortfolio'
   | 'EditViewStatus'
   | 'OpenModel'
 

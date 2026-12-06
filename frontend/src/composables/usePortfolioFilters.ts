@@ -22,7 +22,16 @@ import {
   technologySortValue,
   type SortContext,
 } from '@/utils/portfolioColumns'
-import type { ApplicationPortfolioItemDto, TechnologyPortfolioItemDto } from '@/types/models'
+import {
+  countCapabilityNeeds,
+  filterCapabilities,
+  type CapabilityFilterContext,
+} from '@/utils/capabilityPortfolio'
+import type {
+  ApplicationPortfolioItemDto,
+  CapabilityPortfolioItemDto,
+  TechnologyPortfolioItemDto,
+} from '@/types/models'
 
 /**
  * Filter state of the area "Portfolio" (REQ-IA-08 PF-20 … PF-22). The URL is the source of truth, so a filtered list is
@@ -138,6 +147,19 @@ export function usePortfolioFilters() {
   )
   const sortedTechnologies = computed(() => sortTechnologies(filteredTechnologies.value))
 
+  const capabilityContext = computed<CapabilityFilterContext>(() => ({
+    plateauId: plateauId.value,
+    matchesDepartment,
+  }))
+
+  const filteredCapabilities = computed<CapabilityPortfolioItemDto[]>(() =>
+    filterCapabilities(workspace.portfolioCapabilities, state.value, capabilityContext.value),
+  )
+
+  const capabilityNeedsCount = computed(() =>
+    countCapabilityNeeds(workspace.portfolioCapabilities, state.value, capabilityContext.value),
+  )
+
   /** "Pflegebedarf (n)": objects of the current list with open fields (PF-21), one counter per list. */
   const applicationNeedsCount = computed(() =>
     countApplicationNeeds(workspace.portfolioItems, state.value, applicationContext.value),
@@ -164,6 +186,9 @@ export function usePortfolioFilters() {
     sortedApplications,
     filteredTechnologies,
     sortedTechnologies,
+    capabilityContext,
+    filteredCapabilities,
+    capabilityNeedsCount,
     applicationNeedsCount,
     technologyNeedsCount,
   }

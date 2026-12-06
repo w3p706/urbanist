@@ -792,6 +792,81 @@ public sealed partial class ModelAnalysisService
                 Hint: "Fachliche oder technische Kurzbeschreibung im Inspector ergänzen."));
         }
 
+        // Capability „What, never how“ & depth guardrails
+        var capElements = scopedElements.Where(e => e.ElementType == ElementTypes.ArchiMateCapability).ToList();
+        if (capElements.Count > 0)
+        {
+            var capIds = capElements.Select(c => c.Id).ToHashSet();
+            var capParentById = new Dictionary<Guid, Guid>();
+            foreach (var r in ctx.Relationships.Where(r => r.RelationshipType is RelationshipTypes.Composition or RelationshipTypes.Aggregation))
+            {
+                if (capIds.Contains(r.SourceElementId) && capIds.Contains(r.TargetElementId) && r.SourceElementId != r.TargetElementId)
+                {
+                    capParentById.TryAdd(r.TargetElementId, r.SourceElementId);
+                }
+            }
+
+            var l1Count = capElements.Count(c => !capParentById.ContainsKey(c.Id));
+            if (l1Count > 15)
+            {
+                findings.Add(new ConsistencyFindingDto(
+                    Severity: "Info",
+                    Code: "CAPABILITY_L1_CROWDED",
+                    Message: $"{l1Count} L1-Capabilities im Prüfumfang (empfohlen: 8–12 strategische Domänen).",
+                    Hint: "Feingranulare Capabilities unter L1-Domänen über Composition/Aggregation gliedern."));
+            }
+
+            var systemTokens = ctx.Elements
+                .Where(e => e.ElementType is ElementTypes.ArchiMateApplicationComponent or ElementTypes.ArchiMateSystemSoftware)
+                .SelectMany(e => new[] { e.Title, e.Alias })
+                .Select(s => s?.Trim())
+                .Where(s => !string.IsNullOrWhiteSpace(s) && s!.Length >= 3)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var cap in capElements)
+            {
+                // Depth check
+                var depth = 1;
+                var cur = cap.Id;
+                var seen = new HashSet<Guid> { cur };
+                while (capParentById.TryGetValue(cur, out var p) && seen.Add(p))
+                {
+                    depth++;
+                    cur = p;
+                }
+                if (depth >= 4)
+                {
+                    findings.Add(new ConsistencyFindingDto(
+                        Severity: "Info",
+                        Code: "CAPABILITY_DEPTH_EXCEEDED",
+                        Message: $"Capability „{FormatElementName(cap)}“ liegt auf Ebene L{depth} (empfohlen: L1–L3).",
+                        ElementId: cap.Id,
+                        ElementTitle: cap.Title,
+                        ElementAlias: cap.Alias,
+                        ElementType: cap.ElementType,
+                        Hint: "Darunterliegende Details über Geschäftsprozesse, Services oder Applikationen modellieren."));
+                }
+
+                // Naming guardrail
+                var matchedToken = systemTokens.FirstOrDefault(tok =>
+                    System.Text.RegularExpressions.Regex.IsMatch(cap.Title, $@"\b{System.Text.RegularExpressions.Regex.Escape(tok!)}\b",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+                if (matchedToken is not null)
+                {
+                    findings.Add(new ConsistencyFindingDto(
+                        Severity: "Warning",
+                        Code: "CAPABILITY_NAMING_HOW",
+                        Message: $"Capability „{FormatElementName(cap)}“ enthält den System-/Techniknamen „{matchedToken}“ („Wie“ statt „Was“).",
+                        ElementId: cap.Id,
+                        ElementTitle: cap.Title,
+                        ElementAlias: cap.Alias,
+                        ElementType: cap.ElementType,
+                        Hint: "Capabilities sollten technologieneutral die fachliche Fähigkeit benennen."));
+                }
+            }
+        }
+
         // BPMN structural sanity check (only when BPMN activities exist in scope)
         var bpmnActivities = scopedElements
             .Where(e => e.ElementType.StartsWith("BPMN_", StringComparison.Ordinal) &&
@@ -1167,6 +1242,28 @@ public sealed partial class ModelAnalysisService
                         ElementType: app.ElementType,
                         Hint: "Ablösung einplanen oder eine befristete Ausnahme im Applikationsportfolio dokumentieren.",
                         CanRunImpactAnalysis: true));
+                }
+            }
+
+            if (meta?.EffectiveRecommendation == PortfolioRecommendations.Invest &&
+                appToCapabilities.TryGetValue(app.Id, out var realizedCaps) &&
+                realizedCaps.Count > 0)
+            {
+                var allLowPriority = realizedCaps.All(capId =>
+                    ctx.CapabilityMetaById.TryGetValue(capId, out var cMeta) &&
+                    (cMeta.Differentiation == CapabilityDifferentiations.Commodity ||
+                     cMeta.ActivePlateauDecision == CapabilityPlateauDecisions.Stop));
+                if (allLowPriority)
+                {
+                    findings.Add(new ConsistencyFindingDto(
+                        Severity: "Warning",
+                        Code: "INVEST_ON_COMMODITY_OR_STOP_CAPABILITY",
+                        Message: $"Applikation „{FormatElementName(app)}“ hat die Empfehlung „Investieren“, unterstützt aber ausschliesslich Standard-(Commodity-) oder „Stop“-Capabilities.",
+                        ElementId: app.Id,
+                        ElementTitle: app.Title,
+                        ElementAlias: app.Alias,
+                        ElementType: app.ElementType,
+                        Hint: "Investitionsschwerpunkt auf differenzierende bzw. „Start“/„Improve“-Capabilities prüfen."));
                 }
             }
         }
@@ -1712,6 +1809,10 @@ public sealed partial class ModelAnalysisService
         decimal? AnnualOperatingCost,
         string? ActivePlateauTargetStatus);
 
+    private sealed record CapabilityMetaSnapshot(
+        string? Differentiation,
+        string? ActivePlateauDecision);
+
     private sealed class ProjectGraphContext
     {
         public required List<ModelRoot> ModelRoots { get; init; }
@@ -1727,6 +1828,7 @@ public sealed partial class ModelAnalysisService
         public required Dictionary<Guid, IReadOnlyList<ImpactViewRefDto>> ViewsByElementId { get; init; }
         public PortfolioConfig? PortfolioConfig { get; init; }
         public required Dictionary<Guid, AppPortfolioSnapshot> AppPortfolioByElementId { get; init; }
+        public required Dictionary<Guid, CapabilityMetaSnapshot> CapabilityMetaById { get; init; }
         public required Dictionary<Guid, List<ApplicationExceptionRecord>> ExceptionsByAppId { get; init; }
     }
 
@@ -1787,6 +1889,17 @@ public sealed partial class ModelAnalysisService
             .Where(ex => ex.ProjectId == projectId)
             .ToListAsync(ct);
 
+        var capAssessments = await _db.CapabilityAssessments
+            .AsNoTracking()
+            .Where(a => a.ProjectId == projectId)
+            .Select(a => new { a.ElementId, a.Differentiation })
+            .ToListAsync(ct);
+
+        var capDecisions = await _db.CapabilityPlateauDecisions
+            .AsNoTracking()
+            .Where(d => d.ProjectId == projectId)
+            .ToListAsync(ct);
+
         var packagePaths = BuildPackagePaths(roots, packages);
         var viewsByElementId = new Dictionary<Guid, List<ImpactViewRefDto>>();
         foreach (var v in views)
@@ -1833,6 +1946,18 @@ public sealed partial class ModelAnalysisService
                 ActivePlateauTargetStatus: targetStatus);
         }
 
+        var capMetaById = new Dictionary<Guid, CapabilityMetaSnapshot>();
+        var capDiffMap = capAssessments.ToDictionary(x => x.ElementId, x => x.Differentiation);
+        var capActiveDecMap = activePlateauId.HasValue
+            ? capDecisions.Where(d => d.PlateauElementId == activePlateauId.Value).ToDictionary(d => d.ElementId, d => d.Decision)
+            : new Dictionary<Guid, string>();
+        foreach (var cap in elements.Where(e => e.ElementType == ElementTypes.ArchiMateCapability))
+        {
+            var diff = cap.CatalogEntryId.HasValue ? cap.CatalogCapabilityDifferentiation : capDiffMap.GetValueOrDefault(cap.Id);
+            var dec = capActiveDecMap.GetValueOrDefault(cap.Id);
+            capMetaById[cap.Id] = new CapabilityMetaSnapshot(diff, dec);
+        }
+
         return new ProjectGraphContext
         {
             ModelRoots = roots,
@@ -1848,6 +1973,7 @@ public sealed partial class ModelAnalysisService
             ViewsByElementId = viewsByElementId.ToDictionary(kvp => kvp.Key, kvp => (IReadOnlyList<ImpactViewRefDto>)kvp.Value),
             PortfolioConfig = portfolioConfig,
             AppPortfolioByElementId = appPortfolioMap,
+            CapabilityMetaById = capMetaById,
             ExceptionsByAppId = exceptions.GroupBy(e => e.ElementId).ToDictionary(g => g.Key, g => g.ToList())
         };
     }

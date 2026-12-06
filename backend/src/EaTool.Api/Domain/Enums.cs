@@ -1061,6 +1061,8 @@ public static class PortfolioHistoryChangeTypes
     public const string SuccessionCreated = "SuccessionCreated";
     public const string SuccessionUpdated = "SuccessionUpdated";
     public const string SuccessionDeleted = "SuccessionDeleted";
+    public const string CapabilityAssessmentUpdated = "CapabilityAssessmentUpdated";
+    public const string CapabilityPlateauDecisionUpdated = "CapabilityPlateauDecisionUpdated";
 
     public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -1080,7 +1082,93 @@ public static class PortfolioHistoryChangeTypes
         ModelReviewUpdated,
         SuccessionCreated,
         SuccessionUpdated,
-        SuccessionDeleted
+        SuccessionDeleted,
+        CapabilityAssessmentUpdated,
+        CapabilityPlateauDecisionUpdated
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class CapabilityDomainRoles
+{
+    public const string Strategic = "Strategic";
+    public const string Core = "Core";
+    public const string Supporting = "Supporting";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Strategic,
+        Core,
+        Supporting
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class CapabilityDifferentiations
+{
+    public const string Differentiating = "Differentiating";
+    public const string Competitive = "Competitive";
+    public const string Commodity = "Commodity";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Differentiating,
+        Competitive,
+        Commodity
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class CapabilityPaceLayers
+{
+    public const string Innovation = "Innovation";
+    public const string Differentiation = "Differentiation";
+    public const string SystemOfRecord = "SystemOfRecord";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Innovation,
+        Differentiation,
+        SystemOfRecord
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class CapabilitySourcingStrategies
+{
+    public const string Inhouse = "Inhouse";
+    public const string StrategicPartner = "StrategicPartner";
+    public const string BuySaaS = "BuySaaS";
+    public const string Outsource = "Outsource";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Inhouse,
+        StrategicPartner,
+        BuySaaS,
+        Outsource
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class CapabilityPlateauDecisions
+{
+    public const string Start = "Start";
+    public const string Improve = "Improve";
+    public const string Keep = "Keep";
+    public const string Stop = "Stop";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Start,
+        Improve,
+        Keep,
+        Stop
     };
 
     public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);

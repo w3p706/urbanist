@@ -1041,6 +1041,19 @@ public sealed partial class PortfolioService
                 new PortfolioTechnologyUpdatedEventDto(projectId, techDto),
                 ct);
         }
+        else if (string.Equals(element.ElementType, ElementTypes.ArchiMateCapability, StringComparison.Ordinal))
+        {
+            var (config, criteria) = await EnsureInitializedAsync(projectId, ct);
+            var overview = await BuildOverviewAsync(projectId, config, criteria, access, ct, userDisplayName);
+            await _notifier.PortfolioCapabilityUpdatedAsync(
+                projectId,
+                new PortfolioCapabilityUpdatedEventDto(
+                    projectId,
+                    overview.Capabilities ?? [],
+                    overview.CapabilityCoverage ?? [],
+                    overview.Summary),
+                ct);
+        }
 
         return PortfolioServiceResult<ModelElementReviewItemDto>.Ok(reviewItem);
     }
@@ -1172,9 +1185,10 @@ public sealed partial class PortfolioService
     {
         var packagePaths = await BuildPackagePathMapAsync(projectId, ct);
         var packageOwners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
-        var allElements = await _db.AuthoredElements.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct);
+        var projectElements = await _db.ModelElements.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct);
+        var allElements = projectElements.Where(e => e.CatalogEntryId == null).ToList();
         var allRelationships = await _db.ModelRelationships.AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct);
-        var graph = BuildStewardshipGraph(allElements, allRelationships, packagePaths);
+        var graph = BuildStewardshipGraph(projectElements, allRelationships, packagePaths);
         var allocation = ComputeCostAllocation(graph, allElements, await LoadRetiredApplicationIdsAsync(projectId, ct));
 
         return ProjectTechnologyItem(

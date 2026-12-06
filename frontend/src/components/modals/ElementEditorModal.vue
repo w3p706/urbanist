@@ -5,12 +5,13 @@ import { Loader2, X } from 'lucide-vue-next'
 import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
 import ElementPropertiesForm from '@/components/inspector/ElementPropertiesForm.vue'
 import ApplicationDetailPage from '@/components/portfolio/ApplicationDetailPage.vue'
+import CapabilityDetailPage from '@/components/portfolio/CapabilityDetailPage.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import { ELEMENT_TYPE_META } from '@/types/models'
 import type { InspectorSectionId } from '@/utils/inspectorSectionState'
 import { resolveElementEditorTabs, resolveInitialEditorTab, type ElementEditorTab } from '@/utils/elementEditorTabs'
-import type { ApplicationDetailTab } from '@/utils/portfolioRoutes'
+import type { ApplicationDetailTab, CapabilityDetailTab } from '@/utils/portfolioRoutes'
 
 /**
  * Context-sensitive editor popup of a model element, opened from the radial menu on the canvas. It shows the general
@@ -38,13 +39,17 @@ const element = computed(() => workspace.elementById.get(props.elementId) ?? nul
 const meta = computed(() => (element.value ? ELEMENT_TYPE_META[element.value.elementType] : null))
 const canEdit = computed(() => workspace.canEditElement(props.elementId))
 const isApplication = computed(() => element.value?.elementType === 'ArchiMate_ApplicationComponent')
-const portfolioReady = computed(() => !isApplication.value || Boolean(workspace.portfolioConfig))
+const isCapability = computed(() => element.value?.elementType === 'ArchiMate_Capability')
+const portfolioReady = computed(
+  () => (!isApplication.value && !isCapability.value) || Boolean(workspace.portfolioConfig),
+)
 
 const tabs = computed<ElementEditorTab[]>(() =>
   element.value
     ? resolveElementEditorTabs({
         elementType: element.value.elementType,
         hasApplicationPortfolioItem: Boolean(workspace.getPortfolioItemForElement(props.elementId)),
+        hasCapabilityPortfolioItem: Boolean(workspace.getCapabilityItemForElement(props.elementId)),
       })
     : [],
 )
@@ -67,13 +72,15 @@ watch(activeTab, (tab) => {
 })
 
 const applicationTab = computed<ApplicationDetailTab>(() => {
-  if (activeTab.value?.panel === 'application' && activeTab.value.panelTab) return activeTab.value.panelTab
+  if (activeTab.value?.panel === 'application' && activeTab.value.panelTab) {
+    return activeTab.value.panelTab as ApplicationDetailTab
+  }
   const last = [...tabs.value].find((t) => t.panel === 'application')
-  return lastApplicationTab.value ?? last?.panelTab ?? 'scores'
+  return lastApplicationTab.value ?? (last?.panelTab as ApplicationDetailTab | undefined) ?? 'scores'
 })
 const lastApplicationTab = ref<ApplicationDetailTab | null>(null)
 watch(activeTab, (tab) => {
-  if (tab?.panel === 'application' && tab.panelTab) lastApplicationTab.value = tab.panelTab
+  if (tab?.panel === 'application' && tab.panelTab) lastApplicationTab.value = tab.panelTab as ApplicationDetailTab
 })
 
 const hiddenSections = computed<InspectorSectionId[]>(() =>
@@ -82,9 +89,20 @@ const hiddenSections = computed<InspectorSectionId[]>(() =>
 
 const formRef = ref<InstanceType<typeof ElementPropertiesForm> | null>(null)
 const appRef = ref<InstanceType<typeof ApplicationDetailPage> | null>(null)
+const capRef = ref<InstanceType<typeof CapabilityDetailPage> | null>(null)
 const formDirty = ref(false)
 const appDirty = computed(() => Boolean(appRef.value?.hasUnsaved))
-const dirty = computed(() => formDirty.value || appDirty.value)
+const capDirty = computed(() => Boolean(capRef.value?.hasUnsaved))
+const dirty = computed(() => formDirty.value || appDirty.value || capDirty.value)
+
+const capabilityTab = computed<CapabilityDetailTab>(() =>
+  activeTab.value?.panel === 'capability' && activeTab.value.panelTab
+    ? (activeTab.value.panelTab as CapabilityDetailTab)
+    : 'assessment',
+)
+function onCapabilityTabChange(tab: CapabilityDetailTab) {
+  selectTab(`capability:${tab}`)
+}
 
 watch(dirty, (value) => {
   workspace.elementEditorDirty = value
@@ -92,7 +110,8 @@ watch(dirty, (value) => {
 
 function isTabDirty(tab: ElementEditorTab): boolean {
   if (tab.panel === 'properties') return formDirty.value
-  if (tab.panel === 'application' && tab.panelTab) return Boolean(appRef.value?.dirtyTabs[tab.panelTab])
+  if (tab.panel === 'application' && tab.panelTab) return Boolean(appRef.value?.dirtyTabs[tab.panelTab as ApplicationDetailTab])
+  if (tab.panel === 'capability' && tab.panelTab) return Boolean(capRef.value?.dirtyTabs[tab.panelTab as CapabilityDetailTab])
   return false
 }
 
@@ -125,6 +144,7 @@ function requestClose() {
 function discardAndClose() {
   formRef.value?.discard()
   appRef.value?.discardAll()
+  capRef.value?.discardAll()
   confirmClose.value = false
   emit('close')
 }
@@ -143,6 +163,9 @@ async function saveAndClose() {
           return
         }
         if (appDirty.value && appRef.value && !(await appRef.value.saveAllDirty())) {
+          ok = false
+        }
+        if (capDirty.value && capRef.value && !(await capRef.value.saveAllDirty())) {
           ok = false
         }
       },
@@ -191,7 +214,7 @@ watch(
 const cardRef = ref<HTMLElement | null>(null)
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
-  if (isApplication.value && !workspace.portfolioConfig && !workspace.portfolioLoading) {
+  if ((isApplication.value || isCapability.value) && !workspace.portfolioConfig && !workspace.portfolioLoading) {
     void workspace.ensurePortfolioLoaded().catch(() => {})
   }
   void nextTick(() => cardRef.value?.focus())
@@ -272,7 +295,7 @@ onBeforeUnmount(() => {
             @open-impact="emit('open-impact', $event)"
             @create-relationship="onCreateRelationship"
             @open-publication="emit('open-publication')"
-            @open-portfolio-matrix="selectTab('application:scores')"
+            @open-portfolio-matrix="selectTab(isCapability ? 'capability:assessment' : 'application:scores')"
           />
         </div>
 
@@ -291,6 +314,26 @@ onBeforeUnmount(() => {
             :element-id="elementId"
             :tab="applicationTab"
             @update:tab="onApplicationTabChange"
+            @open-section="openPropertiesSection"
+            @open-impact="emit('open-impact', $event)"
+          />
+        </div>
+
+        <div
+          v-if="visitedPanels.has('capability') && isCapability"
+          v-show="activeTab?.panel === 'capability'"
+          class="editor-panel editor-application"
+        >
+          <div v-if="!portfolioReady" class="editor-loading">
+            <Loader2 :size="16" class="spin" /> Portfolio wird geladen …
+          </div>
+          <CapabilityDetailPage
+            v-else
+            ref="capRef"
+            embedded
+            :element-id="elementId"
+            :tab="capabilityTab"
+            @update:tab="onCapabilityTabChange"
             @open-section="openPropertiesSection"
             @open-impact="emit('open-impact', $event)"
           />

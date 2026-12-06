@@ -91,7 +91,7 @@ test.describe('Modeling, Semantics vs. Presentation, View Governance & Exports',
     // Record initial coordinates of Core Banking in View B's Layout inspector section
     await canvasNode(page, 'Core Banking').click()
     await page.getByRole('button', { name: 'Layout', exact: true }).first().click()
-    const coordsInViewB = page.locator('#inspector-section-layout .coords-row strong').first()
+    const coordsInViewB = page.locator('[data-section-id="layout"] .coords-row strong').first()
     const initialCoordsText = (await coordsInViewB.textContent())?.trim()
     expect(initialCoordsText).toMatch(/^x=-?\d+, y=-?\d+$/)
 
@@ -112,7 +112,7 @@ test.describe('Modeling, Semantics vs. Presentation, View Governance & Exports',
     await page.locator('.explorer-panel').getByText('View B', { exact: true }).click()
     await expect(canvasNode(page, 'Core Banking v2')).toBeVisible()
     await canvasNode(page, 'Core Banking v2').click()
-    await expect(page.locator('#inspector-section-layout .coords-row strong').first()).toHaveText(
+    await expect(page.locator('[data-section-id="layout"] .coords-row strong').first()).toHaveText(
       initialCoordsText!,
     )
 

@@ -4,9 +4,11 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { parsePortfolioFilters, serializePortfolioFilters } from '@/utils/portfolioFilters'
 import {
   applicationDetailLocation,
+  capabilityDetailLocation,
   portfolioSubpageLocation,
   technologyDetailLocation,
   type ApplicationDetailTab,
+  type CapabilityDetailTab,
   type PortfolioSubpage,
   type TechnologyDetailTab,
 } from '@/utils/portfolioRoutes'
@@ -57,5 +59,29 @@ export function usePortfolioNavigation() {
     void router.push(portfolioSubpageLocation(projectId.value, sub, query))
   }
 
-  return { projectId, filterQuery, openApplication, replaceApplication, openTechnology, replaceTechnology, openSubpage }
+  function openCapability(elementId: string, tab: CapabilityDetailTab | null = null) {
+    if (!projectId.value) return
+    workspace.areaState.portfolio.lastOpenedElementId = elementId
+    workspace.selectElement(elementId, null)
+    void router.push(capabilityDetailLocation(projectId.value, elementId, tab, filterQuery.value))
+  }
+
+  function replaceCapability(elementId: string, tab: CapabilityDetailTab | null = null) {
+    if (!projectId.value) return
+    workspace.areaState.portfolio.lastOpenedElementId = elementId
+    workspace.selectElement(elementId, null)
+    void router.replace(capabilityDetailLocation(projectId.value, elementId, tab, filterQuery.value))
+  }
+
+  return {
+    projectId,
+    filterQuery,
+    openApplication,
+    replaceApplication,
+    openTechnology,
+    replaceTechnology,
+    openCapability,
+    replaceCapability,
+    openSubpage,
+  }
 }
