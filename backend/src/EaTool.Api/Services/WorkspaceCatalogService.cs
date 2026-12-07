@@ -31,7 +31,10 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         string? StrategicRecommendation = null,
         string? CapabilityDomainRole = null,
         string? CapabilityDifferentiation = null,
-        int? CapabilityStrategicImportance = null);
+        int? CapabilityStrategicImportance = null,
+        string? DataClassification = null,
+        bool? DataContainsPersonalData = null,
+        string? DataGranularity = null);
     public sealed record Adoption(Guid EntryId, Guid PackageId, Guid? ViewId = null, double X = 100, double Y = 100);
     public static readonly IReadOnlyList<string> Categories = ["Glossary", "Standard", "CoreSystem", "Service", "Data", "Capability", "ValueStream", "ValueStreamStage", "Goal", "Outcome"];
     private IQueryable<CatalogEntry> Entries(Guid tenantId) => db.CatalogEntries.Where(e => e.TenantId == tenantId);
@@ -54,12 +57,14 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         select new CatalogItem(entry.Id, entry.Category, entry.ElementType, entry.Version, entry.Deprecated,
             v.Title, v.Alias, v.Description, v.Publisher, v.PublishedAt, entry.ProjectId == workspaceId,
             v.Owner, v.StandardStatus, v.StrategicRecommendation,
-            v.CapabilityDomainRole, v.CapabilityDifferentiation, v.CapabilityStrategicImportance);
+            v.CapabilityDomainRole, v.CapabilityDifferentiation, v.CapabilityStrategicImportance,
+            v.DataClassification, v.DataContainsPersonalData, v.DataGranularity);
 
     public sealed record CatalogItem(Guid Id, string Category, string ElementType, int Version, bool Deprecated,
         string Title, string Alias, string Description, string Publisher, DateTime PublishedAt, bool IsSourceWorkspace,
         string? Owner, string? StandardStatus, string? StrategicRecommendation,
-        string? CapabilityDomainRole = null, string? CapabilityDifferentiation = null, int? CapabilityStrategicImportance = null);
+        string? CapabilityDomainRole = null, string? CapabilityDifferentiation = null, int? CapabilityStrategicImportance = null,
+        string? DataClassification = null, bool? DataContainsPersonalData = null, string? DataGranularity = null);
 
     public async Task<CatalogResult> WorkspaceCatalog(Guid projectId, CancellationToken ct, string? query = null, string? category = null)
     {
@@ -144,6 +149,14 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         var capImportance = request.CapabilityStrategicImportance;
         var isApp = source.ElementType == ElementTypes.ArchiMateApplicationComponent;
         var isCap = source.ElementType == ElementTypes.ArchiMateCapability;
+        var isData = DataGovernanceElementTypes.IsSupported(source.ElementType);
+        var dataClassification = string.IsNullOrWhiteSpace(request.DataClassification) ? null : request.DataClassification.Trim();
+        var dataGranularity = string.IsNullOrWhiteSpace(request.DataGranularity) ? null : request.DataGranularity.Trim();
+        var dataPersonal = request.DataContainsPersonalData;
+        if ((dataClassification != null && !DataClassifications.IsValid(dataClassification)) ||
+            (dataGranularity != null && !DataGranularities.IsValid(dataGranularity)) ||
+            (!isData && (dataClassification != null || dataGranularity != null || dataPersonal.HasValue)))
+            return BadRequest(new { message = "Ungültige öffentliche Datenangaben." });
         if (owner?.Length > 300 || request.StandardStatus is not (null or "Approved" or "Evaluating" or "PhasingOut") ||
             request.StrategicRecommendation is not (null or "Recommended" or "ExistingUse" or "ReplacementPlanned") ||
             (!isApp && (request.StandardStatus != null || request.StrategicRecommendation != null)) ||
@@ -168,7 +181,8 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         var prior = entry.Versions.SingleOrDefault(v => v.Number == entry.Version);
         if (prior != null && prior.Title == title && prior.Alias == alias && prior.Description == description && prior.Publisher == publisher &&
             prior.Owner == owner && prior.StandardStatus == request.StandardStatus && prior.StrategicRecommendation == request.StrategicRecommendation &&
-            prior.CapabilityDomainRole == capDomainRole && prior.CapabilityDifferentiation == capDifferentiation && prior.CapabilityStrategicImportance == capImportance)
+            prior.CapabilityDomainRole == capDomainRole && prior.CapabilityDifferentiation == capDifferentiation && prior.CapabilityStrategicImportance == capImportance &&
+            prior.DataClassification == dataClassification && prior.DataContainsPersonalData == dataPersonal && prior.DataGranularity == dataGranularity)
             return Ok(new { entry.Id, entry.Version });
         entry.GlossaryKey = entry.Category == "Glossary" ? title.ToUpperInvariant() : null;
         if (entry.GlossaryKey != null && await Entries(entry.TenantId).AnyAsync(e => e.Id != entry.Id && e.GlossaryKey == entry.GlossaryKey, ct))
@@ -176,6 +190,7 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         var version = new CatalogVersion { EntryId = entry.Id, Number = ++entry.Version, Title = title, Alias = alias,
             Owner = owner, StandardStatus = request.StandardStatus, StrategicRecommendation = request.StrategicRecommendation,
             CapabilityDomainRole = capDomainRole, CapabilityDifferentiation = capDifferentiation, CapabilityStrategicImportance = capImportance,
+            DataClassification = dataClassification, DataContainsPersonalData = dataPersonal, DataGranularity = dataGranularity,
             Description = description, PublishedBy = userId, PublishedAt = DateTime.UtcNow, Publisher = publisher };
         entry.Versions.Add(version);
         var copies = await db.ModelElements.Where(e => e.CatalogEntryId == entry.Id).ToListAsync(ct);
@@ -201,6 +216,9 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         copy.CatalogCapabilityDomainRole = v.CapabilityDomainRole;
         copy.CatalogCapabilityDifferentiation = v.CapabilityDifferentiation;
         copy.CatalogCapabilityStrategicImportance = v.CapabilityStrategicImportance;
+        copy.CatalogDataClassification = v.DataClassification;
+        copy.CatalogDataContainsPersonalData = v.DataContainsPersonalData;
+        copy.CatalogDataGranularity = v.DataGranularity;
         copy.Title = v.Title;
         copy.Alias = v.Alias;
         copy.Description = v.Description;

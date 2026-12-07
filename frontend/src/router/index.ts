@@ -1,7 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { isSafeRedirectPath } from '@/utils/viewShare'
-import { PORTFOLIO_ROUTE_NAMES, portfolioBaseRedirect } from '@/utils/portfolioRoutes'
+import {
+  PORTFOLIO_ROUTE_NAMES,
+  detailTabRedirect,
+  isPortfolioDetailRoute,
+  portfolioBaseRedirect,
+} from '@/utils/portfolioRoutes'
 import LoginView from '@/views/LoginView.vue'
 import AcceptInviteView from '@/views/AcceptInviteView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
@@ -110,6 +115,20 @@ const router = createRouter({
       meta: { area: 'portfolio', requires: 'read' },
     },
     {
+      path: '/projects/:projectId/portfolio/data',
+      name: PORTFOLIO_ROUTE_NAMES.data,
+      component: WorkspaceView,
+      props: true,
+      meta: { area: 'portfolio', requires: 'read' },
+    },
+    {
+      path: '/projects/:projectId/portfolio/data/:elementId/:tab?',
+      name: PORTFOLIO_ROUTE_NAMES.dataObject,
+      component: WorkspaceView,
+      props: true,
+      meta: { area: 'portfolio', requires: 'read' },
+    },
+    {
       path: '/projects/:projectId/transformation/:tab?',
       name: 'project-transformation',
       component: WorkspaceView,
@@ -174,6 +193,20 @@ router.beforeEach(async (to) => {
 
   if (!ok) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  // Old detail links (`…/applications/<id>/scores`, `…/data/<id>/compliance` …) lead to the new tab ids
+  if (isPortfolioDetailRoute(to.name)) {
+    const redirect = detailTabRedirect(to.params.tab)
+    if (redirect !== undefined) {
+      const { tab: _legacyTab, ...params } = to.params
+      return {
+        name: to.name as string,
+        params: redirect ? { ...params, tab: redirect } : params,
+        query: to.query,
+        replace: true,
+      }
+    }
   }
 
   if (to.meta.requiresSuperAdmin && !auth.isSuperAdmin) {

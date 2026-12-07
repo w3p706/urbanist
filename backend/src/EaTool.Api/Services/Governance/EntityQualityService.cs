@@ -183,7 +183,8 @@ public sealed class EntityQualityService
         Guid projectId,
         ProjectAccessResult access,
         Guid? onlyOwnerUserId,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        PortfolioOverviewDto? portfolioOverride = null)
     {
         var today = DateOnly.FromDateTime(_timeProvider.GetUtcNow().UtcDateTime);
 
@@ -254,10 +255,20 @@ public sealed class EntityQualityService
                               TechnologyElementTypes.IsSupported(e.ElementType) ||
                               e.ElementType == ElementTypes.ArchiMateCapability))
         {
-            var portfolio = await _portfolioService.GetOverviewAsync(projectId, access, ct);
+            var portfolio = portfolioOverride ?? await _portfolioService.GetOverviewAsync(projectId, access, ct);
             appItems = portfolio.Items.ToDictionary(i => i.ElementId);
             techItems = (portfolio.Technologies ?? []).ToDictionary(i => i.ElementId);
             capItems = (portfolio.Capabilities ?? []).ToDictionary(i => i.ElementId);
+        }
+
+        // Data-governance issues for Business Objects / Data Objects come from the shared pure calculator.
+        DataGovernanceAnalysis? dataAnalysis = null;
+        if (elements.Any(e => DataGovernanceElementTypes.IsSupported(e.ElementType)))
+        {
+            var allElements = await _db.ModelElements.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct);
+            var allRelationships = await _db.ModelRelationships.AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct);
+            dataAnalysis = DataGovernanceCalculator.Analyze(
+                allElements, allRelationships, new Dictionary<Guid, DataApplicationRisk>(), today);
         }
 
         var result = new List<OwnedEntityItemDto>(elements.Count + views.Count);
@@ -297,7 +308,8 @@ public sealed class EntityQualityService
                 issues.Add(new("REVIEW_OVERDUE", QualitySeverities.Warning, $"Review überfällig (älter als {reviewInterval} Monate)", QualityQuickFixKinds.MarkReviewed));
             }
 
-            if (!relatedIds.Contains(el.Id))
+            var isDataElement = DataGovernanceElementTypes.IsSupported(el.ElementType);
+            if (!isDataElement && !relatedIds.Contains(el.Id))
             {
                 issues.Add(new("SEMANTIC_ORPHAN", QualitySeverities.Warning, "Keine Beziehungen im Modell", QualityQuickFixKinds.OpenModel));
             }
@@ -318,6 +330,10 @@ public sealed class EntityQualityService
             else if (cap is not null)
             {
                 AddCapabilityIssues(issues, cap);
+            }
+            else if (isDataElement && dataAnalysis is not null && dataAnalysis.Objects.TryGetValue(el.Id, out var dataObj))
+            {
+                issues.AddRange(dataObj.Issues);
             }
 
             var pkgOwner = packageOwners.GetValueOrDefault(el.PackageId);
@@ -343,7 +359,9 @@ public sealed class EntityQualityService
                 CanAssignOwner: access.CanAssignOwner(pkgOwner),
                 VendorSupportEndDate: el.VendorSupportEndDate,
                 TechnologyStandardStatus: el.TechnologyStandardStatus,
-                EffectiveOwnerTeamId: pkgOwner));
+                EffectiveOwnerTeamId: pkgOwner,
+                DataClassification: isDataElement ? el.DataClassification : null,
+                DataContainsPersonalData: isDataElement ? el.DataContainsPersonalData : null));
         }
 
         foreach (var view in views)

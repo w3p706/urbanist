@@ -12,17 +12,26 @@ withDefaults(
     open: boolean
     /** Prefix of the DOM ids; set it when several inspectors can be mounted at the same time. */
     idPrefix?: string
+    /** Plain heading without toggle; the body is always shown (flat views such as the element detail tabs). */
+    static?: boolean
   }>(),
-  { idPrefix: 'inspector-section' },
+  { idPrefix: 'inspector-section', static: false },
 )
 
 const emit = defineEmits<{ toggle: [] }>()
 </script>
 
 <template>
-  <section :id="`${idPrefix}-${id}`" :data-section-id="id" class="inspector-section" :class="{ 'is-open': open }">
+  <section
+    :id="`${idPrefix}-${id}`"
+    :data-section-id="id"
+    class="inspector-section"
+    :class="{ 'is-open': open || static, 'is-static': static }"
+  >
     <header class="inspector-section-head">
+      <h4 v-if="static" class="inspector-section-static-title">{{ title }}</h4>
       <button
+        v-else
         type="button"
         class="inspector-section-toggle"
         :aria-expanded="open"
@@ -37,7 +46,7 @@ const emit = defineEmits<{ toggle: [] }>()
         <slot name="actions" />
       </div>
     </header>
-    <div v-show="open" :id="`${idPrefix}-body-${id}`" class="inspector-section-body">
+    <div v-show="open || static" :id="`${idPrefix}-body-${id}`" class="inspector-section-body">
       <slot />
     </div>
   </section>
@@ -54,6 +63,16 @@ const emit = defineEmits<{ toggle: [] }>()
   justify-content: space-between;
   gap: 8px;
   padding: 6px 14px 6px 8px;
+}
+
+.inspector-section-static-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
 .inspector-section-toggle {

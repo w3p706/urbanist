@@ -82,6 +82,13 @@ public sealed class RelationshipsController : ControllerBase
         var normalizedStereotype = string.IsNullOrWhiteSpace(request.Stereotype) ? null : request.Stereotype.Trim();
         var normalizedIsDefaultFlow = request.IsDefaultFlow;
         var normalizedConditionExpression = string.IsNullOrWhiteSpace(request.ConditionExpression) ? null : request.ConditionExpression.Trim();
+        var normalizedCrudFlags = string.IsNullOrWhiteSpace(request.CrudFlags) ? null : CrudFlags.Normalize(request.CrudFlags);
+        if (!string.IsNullOrWhiteSpace(request.CrudFlags) && normalizedCrudFlags is null)
+        {
+            return BadRequest(new { message = $"Invalid crudFlags '{request.CrudFlags}'. Allowed: any subset of the letters C, R, U, D." });
+        }
+        if (normalizedCrudFlags is { Length: 0 }) normalizedCrudFlags = null;
+        var normalizedIsSystemOfRecord = request.IsSystemOfRecord ?? false;
 
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 sourceElement.ElementType,
@@ -98,7 +105,9 @@ public sealed class RelationshipsController : ControllerBase
                 normalizedTargetRole,
                 normalizedStereotype,
                 normalizedIsDefaultFlow,
-                normalizedConditionExpression))
+                normalizedConditionExpression,
+                normalizedCrudFlags,
+                normalizedIsSystemOfRecord))
         {
             return BadRequest(new
             {
@@ -193,7 +202,9 @@ public sealed class RelationshipsController : ControllerBase
             TargetRole = normalizedTargetRole,
             Stereotype = normalizedStereotype,
             IsDefaultFlow = normalizedIsDefaultFlow,
-            ConditionExpression = normalizedConditionExpression
+            ConditionExpression = normalizedConditionExpression,
+            CrudFlags = normalizedCrudFlags,
+            IsSystemOfRecord = normalizedIsSystemOfRecord
         };
 
         ViewEdge? viewEdge = null;
@@ -310,6 +321,25 @@ public sealed class RelationshipsController : ControllerBase
             ? request.ConditionExpression
             : (typeChanged && newType != RelationshipTypes.SequenceFlow ? null : rel.ConditionExpression);
 
+        string? newCrudFlags;
+        if (request.CrudFlagsSpecified)
+        {
+            newCrudFlags = string.IsNullOrWhiteSpace(request.CrudFlags) ? null : CrudFlags.Normalize(request.CrudFlags);
+            if (!string.IsNullOrWhiteSpace(request.CrudFlags) && newCrudFlags is null)
+            {
+                return BadRequest(new { message = $"Invalid crudFlags '{request.CrudFlags}'. Allowed: any subset of the letters C, R, U, D." });
+            }
+            if (newCrudFlags is { Length: 0 }) newCrudFlags = null;
+        }
+        else
+        {
+            newCrudFlags = typeChanged && newType != RelationshipTypes.Access ? null : rel.CrudFlags;
+        }
+
+        var newIsSystemOfRecord = request.IsSystemOfRecordSpecified
+            ? request.IsSystemOfRecord
+            : (typeChanged && newType != RelationshipTypes.Access ? false : rel.IsSystemOfRecord);
+
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 rel.SourceElement!.ElementType,
                 rel.TargetElement!.ElementType,
@@ -325,7 +355,9 @@ public sealed class RelationshipsController : ControllerBase
                 newTargetRole,
                 newStereotype,
                 newIsDefaultFlow,
-                newConditionExpression))
+                newConditionExpression,
+                newCrudFlags,
+                newIsSystemOfRecord))
         {
             return BadRequest(new
             {
@@ -347,6 +379,8 @@ public sealed class RelationshipsController : ControllerBase
         rel.Stereotype = newStereotype;
         rel.IsDefaultFlow = newIsDefaultFlow;
         rel.ConditionExpression = newConditionExpression;
+        rel.CrudFlags = newCrudFlags;
+        rel.IsSystemOfRecord = newIsSystemOfRecord;
 
         await _db.SaveChangesAsync(ct);
 

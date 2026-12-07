@@ -639,6 +639,10 @@ const viewEdgeRoutingBundle = computed(() => {
     if (relType === 'SequenceFlow' && rel?.conditionExpression && !rel?.name) {
       labelParts.push(`[${rel.conditionExpression}]`)
     }
+    // CRUD semantics of an access to a business/data object ("*" = system of record)
+    if (relType === 'Access' && rel?.crudFlags) {
+      labelParts.push(`${rel.crudFlags}${rel.isSystemOfRecord ? '*' : ''}`)
+    }
     const labelText = labelParts.join(' ')
     const tooltip = rel?.name
       ? `${rel.name} (${meta.label})`

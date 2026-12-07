@@ -36,6 +36,8 @@ const mockGetProjectAccess = vi.fn()
 const mockGetMentionableUsers = vi.fn()
 const mockBatchUpdateViewLayout = vi.fn()
 const mockMoveViewNode = vi.fn()
+const mockGetDataPortfolio = vi.fn()
+const mockPatchDataGovernance = vi.fn()
 
 vi.mock('@/services/api', () => ({
   ApiError: class ApiError extends Error {},
@@ -49,6 +51,8 @@ vi.mock('@/services/api', () => ({
     getMentionableUsers: (...args: unknown[]) => mockGetMentionableUsers(...args),
     batchUpdateViewLayout: (...args: unknown[]) => mockBatchUpdateViewLayout(...args),
     moveViewNode: (...args: unknown[]) => mockMoveViewNode(...args),
+    getDataPortfolio: (...args: unknown[]) => mockGetDataPortfolio(...args),
+    patchDataGovernance: (...args: unknown[]) => mockPatchDataGovernance(...args),
   },
 }))
 
@@ -635,9 +639,9 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     store.openElementEditor('el-it')
     const first = store.elementEditorRequest
     expect(first).toMatchObject({ elementId: 'el-it', tab: null })
-    store.openElementEditor('el-it', 'application:data')
+    store.openElementEditor('el-it', 'operations')
     expect(store.elementEditorRequest?.seq).toBeGreaterThan(first!.seq)
-    expect(store.elementEditorRequest?.tab).toBe('application:data')
+    expect(store.elementEditorRequest?.tab).toBe('operations')
 
     store.elementEditorDirty = true
     store.closeElementEditor()
@@ -767,6 +771,121 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       },
     })
     expect(store.getCapabilityItemForElement('cap-1')?.activePlateauDecision).toBe('Keep')
+  })
+
+  describe('data portfolio (Portfolio › Daten)', () => {
+    const dataItem = (extra: Record<string, unknown> = {}) => ({
+      elementId: 'do-1',
+      packageId: 'pkg-it',
+      packagePath: '02 IT-Systeme',
+      elementType: 'ArchiMate_DataObject',
+      title: 'Kundendaten',
+      alias: '',
+      description: '',
+      isCatalogReference: false,
+      classification: 'Internal',
+      systemOfRecordIsExplicit: false,
+      writerCount: 0,
+      readerCount: 0,
+      qualityScore: 70,
+      qualityLevel: 'NeedsAttention',
+      qualityIssues: [],
+      missingFields: [],
+      conflictCodes: [],
+      updatedAt: '2026-12-01T00:00:00Z',
+      canEdit: true,
+      canAssignSteward: true,
+      realizingDataObjects: [],
+      realizedBusinessObjects: [],
+      artifacts: [],
+      applications: [],
+      processes: [],
+      ...extra,
+    })
+    const portfolio = (items: unknown[]) => ({
+      axis: 'applications',
+      items,
+      columns: [],
+      cells: [],
+      conflicts: [],
+      summary: {
+        totalCount: items.length,
+        businessObjectCount: 0,
+        dataObjectCount: items.length,
+        personalDataCount: 0,
+        unclassifiedCount: 0,
+        conflictCount: 0,
+        missingDataCount: 0,
+        withoutSystemOfRecordCount: 0,
+      },
+    })
+
+    it('loads lazily per project and axis and merges SignalR items spread-first', async () => {
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+      mockGetDataPortfolio.mockResolvedValue(portfolio([dataItem()]))
+
+      await store.ensureDataPortfolioLoaded()
+      await store.ensureDataPortfolioLoaded()
+      expect(mockGetDataPortfolio).toHaveBeenCalledTimes(1)
+      expect(mockGetDataPortfolio).toHaveBeenCalledWith('proj-1', 'applications')
+
+      await store.ensureDataPortfolioLoaded('processes')
+      expect(mockGetDataPortfolio).toHaveBeenCalledTimes(2)
+      expect(store.dataPortfolioAxis).toBe('processes')
+
+      // a partial incoming item must not drop fields the store already knows (future DTO fields included)
+      store.applyPortfolioDataUpdated({
+        projectId: 'proj-1',
+        elementId: 'do-1',
+        item: { ...dataItem({ retentionMonths: 24 }), futureField: 'kept' } as never,
+      })
+      const merged = store.getDataItemForElement('do-1') as unknown as Record<string, unknown>
+      expect(merged.retentionMonths).toBe(24)
+      expect(merged.classification).toBe('Internal')
+      expect(merged.futureField).toBe('kept')
+
+      // events of another workspace are ignored
+      store.applyPortfolioDataUpdated({ projectId: 'proj-2', elementId: 'do-1', item: dataItem({ title: 'Fremd' }) as never })
+      expect(store.getDataItemForElement('do-1')?.title).toBe('Kundendaten')
+    })
+
+    it('patches governance fields, mirrors them onto the element and records an undo step', async () => {
+      const ws = createSampleWorkspace()
+      ws.elements.push({
+        id: 'do-1',
+        projectId: 'proj-1',
+        packageId: 'pkg-it',
+        elementType: 'ArchiMate_DataObject',
+        title: 'Kundendaten',
+        alias: '',
+        description: '',
+        tags: [],
+        updatedAt: '2026-11-27T10:00:00Z',
+      })
+      mockGetWorkspace.mockResolvedValue(ws)
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+      mockGetDataPortfolio.mockResolvedValue(portfolio([dataItem()]))
+      await store.ensureDataPortfolioLoaded()
+
+      mockPatchDataGovernance.mockResolvedValueOnce(dataItem({ classification: 'Secret', retentionMonths: 12 }))
+      await store.patchDataGovernance('do-1', { classification: 'Secret', retentionMonths: 12 })
+
+      expect(mockPatchDataGovernance).toHaveBeenCalledWith('proj-1', 'do-1', { classification: 'Secret', retentionMonths: 12 })
+      expect(store.getDataItemForElement('do-1')?.classification).toBe('Secret')
+      expect(store.elementById.get('do-1')?.dataGovernance?.classification).toBe('Secret')
+      expect(store.elementById.get('do-1')?.dataGovernance?.retentionMonths).toBe(12)
+
+      // undo sends the previous values (explicit null clears a field that was not set before)
+      mockPatchDataGovernance.mockResolvedValueOnce(dataItem())
+      await store.undoLastAction({ currentArea: 'portfolio' })
+      expect(mockPatchDataGovernance).toHaveBeenLastCalledWith('proj-1', 'do-1', {
+        classification: 'Internal',
+        retentionMonths: null,
+        justification: 'Rückgängig gemacht',
+      })
+    })
   })
 
   it('passes direction "both" through to the impact analysis API', async () => {

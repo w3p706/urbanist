@@ -218,6 +218,9 @@ public sealed class CatalogVersion
     public string? CapabilityDomainRole { get; set; }
     public string? CapabilityDifferentiation { get; set; }
     public int? CapabilityStrategicImportance { get; set; }
+    public string? DataClassification { get; set; }
+    public bool? DataContainsPersonalData { get; set; }
+    public string? DataGranularity { get; set; }
     public Guid EntryId { get; set; }
     public int Number { get; set; }
     public string Title { get; set; } = string.Empty;
@@ -236,6 +239,9 @@ public sealed class ModelElement
     public string? CatalogCapabilityDomainRole { get; set; }
     public string? CatalogCapabilityDifferentiation { get; set; }
     public int? CatalogCapabilityStrategicImportance { get; set; }
+    public string? CatalogDataClassification { get; set; }
+    public bool? CatalogDataContainsPersonalData { get; set; }
+    public string? CatalogDataGranularity { get; set; }
     public Guid? CatalogEntryId { get; set; }
     public Guid? CatalogTenantId { get; set; }
     public string? CatalogPublisher { get; set; }
@@ -263,6 +269,21 @@ public sealed class ModelElement
     public DateOnly? VendorSupportEndDate { get; set; }
     public decimal? TechnologyAnnualCost { get; set; }
     public string? TechnologyStandardStatus { get; set; }
+    public string? DataGranularity { get; set; }
+    public string? DataClassification { get; set; }
+    public bool? DataContainsPersonalData { get; set; }
+    public bool? DataIsSensitive { get; set; }
+    public string? DataSensitiveCategory { get; set; }
+    public string? DataLegalBasis { get; set; }
+    public int? DataRetentionMonths { get; set; }
+    public string? DataRetentionTrigger { get; set; }
+    public string? DataDeletionMechanism { get; set; }
+    public string? DataResidency { get; set; }
+    public string? DataConfidentiality { get; set; }
+    public string? DataIntegrity { get; set; }
+    public string? DataAvailability { get; set; }
+    public Guid? DataStewardUserId { get; set; }
+    public Guid? DataSystemOfRecordElementId { get; set; }
     public DateOnly? LastReviewedAt { get; set; }
     public Guid? LastReviewedByUserId { get; set; }
     public Guid? OwnerUserId { get; set; }
@@ -273,6 +294,8 @@ public sealed class ModelElement
     public Package? Package { get; set; }
     public AppUser? LastReviewedByUser { get; set; }
     public AppUser? OwnerUser { get; set; }
+    public AppUser? DataStewardUser { get; set; }
+    public ModelElement? DataSystemOfRecordElement { get; set; }
     public ICollection<ElementTag> Tags { get; set; } = new List<ElementTag>();
     public ICollection<ViewNode> ViewNodes { get; set; } = new List<ViewNode>();
     public ICollection<ModelRelationship> OutgoingRelationships { get; set; } = new List<ModelRelationship>();
@@ -309,6 +332,8 @@ public sealed class ModelRelationship
     public string? Stereotype { get; set; }
     public bool? IsDefaultFlow { get; set; }
     public string? ConditionExpression { get; set; }
+    public string? CrudFlags { get; set; }
+    public bool IsSystemOfRecord { get; set; }
 
     public Project? Project { get; set; }
     public ModelElement? SourceElement { get; set; }

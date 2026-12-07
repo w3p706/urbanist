@@ -290,6 +290,10 @@ public sealed class EaToolDbContext : DbContext
         modelBuilder.Entity<ModelElement>().Property(e => e.CatalogStrategicRecommendation).HasMaxLength(32);
         modelBuilder.Entity<ModelElement>().Property(e => e.CatalogCapabilityDomainRole).HasMaxLength(32);
         modelBuilder.Entity<ModelElement>().Property(e => e.CatalogCapabilityDifferentiation).HasMaxLength(32);
+        modelBuilder.Entity<CatalogVersion>().Property(e => e.DataClassification).HasMaxLength(32);
+        modelBuilder.Entity<CatalogVersion>().Property(e => e.DataGranularity).HasMaxLength(32);
+        modelBuilder.Entity<ModelElement>().Property(e => e.CatalogDataClassification).HasMaxLength(32);
+        modelBuilder.Entity<ModelElement>().Property(e => e.CatalogDataGranularity).HasMaxLength(32);
         modelBuilder.Entity<CatalogVersion>().HasKey(v => new { v.EntryId, v.Number });
         modelBuilder.Entity<ModelElement>(entity =>
         {
@@ -312,8 +316,29 @@ public sealed class EaToolDbContext : DbContext
             entity.Property(x => x.BpmnLoopCharacteristic).HasMaxLength(30);
             entity.Property(x => x.BpmnDataState).HasMaxLength(100);
             entity.Property(x => x.TechnologyStandardStatus).HasMaxLength(32);
+            entity.Property(x => x.DataGranularity).HasMaxLength(32);
+            entity.Property(x => x.DataClassification).HasMaxLength(32);
+            entity.Property(x => x.DataSensitiveCategory).HasMaxLength(200);
+            entity.Property(x => x.DataLegalBasis).HasMaxLength(32);
+            entity.Property(x => x.DataRetentionTrigger).HasMaxLength(300);
+            entity.Property(x => x.DataDeletionMechanism).HasMaxLength(500);
+            entity.Property(x => x.DataResidency).HasMaxLength(32);
+            entity.Property(x => x.DataConfidentiality).HasMaxLength(32);
+            entity.Property(x => x.DataIntegrity).HasMaxLength(32);
+            entity.Property(x => x.DataAvailability).HasMaxLength(32);
             entity.HasIndex(x => x.ProjectId);
             entity.HasIndex(x => x.PackageId);
+            entity.HasIndex(x => x.DataSystemOfRecordElementId);
+
+            entity.HasOne(x => x.DataStewardUser)
+                .WithMany()
+                .HasForeignKey(x => x.DataStewardUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(x => x.DataSystemOfRecordElement)
+                .WithMany()
+                .HasForeignKey(x => x.DataSystemOfRecordElementId)
+                .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasOne(x => x.Project)
                 .WithMany(p => p.Elements)
@@ -365,6 +390,7 @@ public sealed class EaToolDbContext : DbContext
             entity.Property(x => x.TargetRole).HasMaxLength(100);
             entity.Property(x => x.Stereotype).HasMaxLength(100);
             entity.Property(x => x.ConditionExpression).HasMaxLength(500);
+            entity.Property(x => x.CrudFlags).HasMaxLength(4);
             entity.HasIndex(x => x.ProjectId);
             entity.HasIndex(x => x.SourceElementId);
             entity.HasIndex(x => x.TargetElementId);

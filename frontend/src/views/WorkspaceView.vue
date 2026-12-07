@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import {
+  isDataElementType,
   isTechnologyElementType,
   type CommentTargetType,
   type EdgeHandleId,
@@ -32,9 +33,10 @@ import { undoShortcutLabel } from '@/utils/undoHelpers'
 import {
   applicationDetailLocation,
   capabilityDetailLocation,
+  dataObjectDetailLocation,
   isPortfolioDetailRoute,
   isPortfolioRouteName,
-  mapLegacyAssessmentTab,
+  resolveDetailTabParam,
   technologyDetailLocation,
 } from '@/utils/portfolioRoutes'
 import {
@@ -232,7 +234,7 @@ async function openApplicationDetail(payload: { elementId: string; tab?: LegacyA
     await workspace.ensurePortfolioLoaded()
     workspace.selectElement(payload.elementId, null)
     await router.push(
-      applicationDetailLocation(workspace.project.id, payload.elementId, mapLegacyAssessmentTab(payload.tab)),
+      applicationDetailLocation(workspace.project.id, payload.elementId, resolveDetailTabParam(payload.tab)),
     )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Applikationsportfolio konnte nicht geladen werden.')
@@ -258,6 +260,17 @@ async function openCapabilityDetail(elementId: string) {
     await router.push(capabilityDetailLocation(workspace.project.id, elementId))
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Capability-Portfolio konnte nicht geladen werden.')
+  }
+}
+
+async function openDataObjectDetail(elementId: string) {
+  if (!workspace.project) return
+  try {
+    await Promise.all([workspace.ensurePortfolioLoaded(), workspace.ensureDataPortfolioLoaded()])
+    workspace.selectElement(elementId, null)
+    await router.push(dataObjectDetailLocation(workspace.project.id, elementId, 'operations'))
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'Datenportfolio konnte nicht geladen werden.')
   }
 }
 
@@ -337,6 +350,7 @@ function openPortfolioForElement(elementId: string) {
   const el = workspace.elementById.get(elementId)
   if (isTechnologyElementType(el?.elementType)) void openTechnologyDetail(elementId)
   else if (el?.elementType === 'ArchiMate_Capability') void openCapabilityDetail(elementId)
+  else if (isDataElementType(el?.elementType)) void openDataObjectDetail(elementId)
   else void openApplicationDetail({ elementId })
 }
 
@@ -725,7 +739,7 @@ async function applyPortfolioDeepLinkFromQuery() {
     if (el.elementType === 'ArchiMate_ApplicationComponent') {
       await workspace.ensurePortfolioLoaded().catch(() => {})
       void router.replace(
-        applicationDetailLocation(workspace.project.id, targetElId, mapLegacyAssessmentTab(tabParam ?? 'metadata')),
+        applicationDetailLocation(workspace.project.id, targetElId, resolveDetailTabParam(tabParam ?? 'metadata')),
       )
       return
     }
@@ -932,6 +946,7 @@ async function goBackToProjects() {
           @open-assess="openApplicationDetail"
           @open-tech="openTechnologyDetail"
           @open-capability="openCapabilityDetail"
+          @open-data="openDataObjectDetail"
           @show-in-diagram="showEntityInDiagram"
           @show-in-model="switchToModel"
         />

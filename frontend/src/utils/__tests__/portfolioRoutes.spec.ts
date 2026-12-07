@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  dataObjectDetailLocation,
+  isPortfolioDetailRoute,
   legacyPortfolioTarget,
-  mapLegacyAssessmentTab,
+  detailTabRedirect,
   portfolioBaseRedirect,
   portfolioSubpageOfRoute,
-  resolveApplicationDetailTab,
+  resolveDetailTabParam,
 } from '@/utils/portfolioRoutes'
 
 describe('old portfolio links are rewritten once (PF-01, A-02)', () => {
@@ -36,18 +38,49 @@ describe('old portfolio links are rewritten once (PF-01, A-02)', () => {
     ).toMatchObject({ name: 'project-portfolio-applications', query: { missing: '1' } })
   })
 
-  it('maps the tabs of the old dialog to the tabs of the detail page', () => {
-    expect(mapLegacyAssessmentTab('metadata')).toBe('data')
-    expect(mapLegacyAssessmentTab('recommendation')).toBe('scores')
-    expect(mapLegacyAssessmentTab('exceptions')).toBe('target')
-    expect(mapLegacyAssessmentTab('history')).toBe('history')
-    expect(mapLegacyAssessmentTab(undefined)).toBe('scores')
-    expect(resolveApplicationDetailTab('nonsense')).toBe('scores')
+  it('maps the tabs of the old dialog and the old detail links to the new tab ids', () => {
+    expect(resolveDetailTabParam('metadata')).toBe('operations')
+    expect(resolveDetailTabParam('recommendation')).toBe('assessment')
+    expect(resolveDetailTabParam('exceptions')).toBe('target')
+    expect(resolveDetailTabParam('history')).toBe('history')
+    expect(resolveDetailTabParam(undefined)).toBeNull()
+    expect(resolveDetailTabParam('nonsense')).toBeNull()
+  })
+
+  it('redirects old detail links once and leaves current ones alone', () => {
+    expect(detailTabRedirect('scores')).toBe('assessment')
+    expect(detailTabRedirect('data')).toBe('operations')
+    expect(detailTabRedirect('standard')).toBe('operations')
+    expect(detailTabRedirect('usage')).toBe('relations')
+    expect(detailTabRedirect('lineage')).toBe('relations')
+    expect(detailTabRedirect('compliance')).toBe('operations')
+    expect(detailTabRedirect('nonsense')).toBeNull()
+    expect(detailTabRedirect('assessment')).toBeUndefined()
+    expect(detailTabRedirect('overview')).toBeUndefined()
+    expect(detailTabRedirect(undefined)).toBeUndefined()
   })
 
   it('knows the sub page of every portfolio route', () => {
     expect(portfolioSubpageOfRoute('project-portfolio-application')).toBe('applications')
     expect(portfolioSubpageOfRoute('project-portfolio-technology')).toBe('technologies')
     expect(portfolioSubpageOfRoute('project-quality')).toBeNull()
+  })
+})
+
+describe('data sub page (Portfolio › Daten)', () => {
+  it('knows the sub page of the list and of the detail route', () => {
+    expect(portfolioSubpageOfRoute('project-portfolio-data')).toBe('data')
+    expect(portfolioSubpageOfRoute('project-portfolio-data-object')).toBe('data')
+    expect(isPortfolioDetailRoute('project-portfolio-data-object')).toBe(true)
+    expect(isPortfolioDetailRoute('project-portfolio-data')).toBe(false)
+  })
+
+  it('keeps the tab in the detail location and omits the first tab', () => {
+    expect(dataObjectDetailLocation('p1', 'e1')).toMatchObject({ params: { projectId: 'p1', elementId: 'e1' } })
+    expect(dataObjectDetailLocation('p1', 'e1', 'overview')).toMatchObject({ params: { projectId: 'p1', elementId: 'e1' } })
+    expect(dataObjectDetailLocation('p1', 'e1', 'operations', { q: 'x' })).toMatchObject({
+      params: { tab: 'operations' },
+      query: { q: 'x' },
+    })
   })
 })

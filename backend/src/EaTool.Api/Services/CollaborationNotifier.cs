@@ -257,6 +257,9 @@ public sealed class CollaborationNotifier
     public Task PortfolioTechnologyUpdatedAsync(Guid projectId, PortfolioTechnologyUpdatedEventDto dto, CancellationToken ct = default) =>
         BroadcastAsync(projectId, "PortfolioTechnologyUpdated", dto, ct);
 
+    public Task PortfolioDataUpdatedAsync(Guid projectId, PortfolioDataUpdatedEventDto dto, CancellationToken ct = default) =>
+        BroadcastAsync(projectId, "PortfolioDataUpdated", dto, ct);
+
     public Task SynchronizationPointUpdatedAsync(Guid projectId, SynchronizationPointDto dto, CancellationToken ct = default) =>
         BroadcastAsync(projectId, "SynchronizationPointUpdated", dto, ct);
 

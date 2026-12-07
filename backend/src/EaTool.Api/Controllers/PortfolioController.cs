@@ -450,6 +450,50 @@ public sealed class PortfolioController : ControllerBase
         return Ok(result.Value);
     }
 
+    [HttpGet("data")]
+    [RequireProjectAccess(ProjectAccessLevel.Read)]
+    public async Task<ActionResult<DataPortfolioDto>> GetDataPortfolio(
+        Guid projectId,
+        [FromQuery] string? axis,
+        [FromServices] DataPortfolioService dataPortfolioService,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(axis) && !DataPortfolioAxes.IsValid(axis))
+        {
+            return BadRequest(new { message = "Ungültige Achse. Erlaubt: applications, processes." });
+        }
+
+        var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
+        return Ok(await dataPortfolioService.GetDataPortfolioAsync(projectId, axis, access, ct));
+    }
+
+    [HttpPatch("data/{elementId:guid}")]
+    [RequireProjectAccess(ProjectAccessLevel.Edit)]
+    public async Task<ActionResult<DataObjectPortfolioItemDto>> PatchDataGovernance(
+        Guid projectId,
+        Guid elementId,
+        [FromBody] PatchDataGovernanceRequest request,
+        [FromServices] DataPortfolioService dataPortfolioService,
+        CancellationToken ct)
+    {
+        var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
+        var (userId, displayName) = await GetCurrentUserInfoAsync(ct);
+        if (userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var result = await dataPortfolioService.PatchDataGovernanceAsync(
+            projectId, elementId, userId, displayName, request, access, ct);
+
+        if (!result.IsSuccess)
+        {
+            return StatusCode(result.StatusCode, new { message = result.ErrorMessage });
+        }
+
+        return Ok(result.Value);
+    }
+
     [HttpPatch("elements/{elementId:guid}/review")]
     [RequireProjectAccess(ProjectAccessLevel.Edit)]
     public async Task<ActionResult<ModelElementReviewItemDto>> PatchElementReview(

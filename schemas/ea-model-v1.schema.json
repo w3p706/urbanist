@@ -701,7 +701,224 @@
         "lastReviewedAt": {
           "$ref": "#/$defs/nullableIsoDate",
           "default": null
+        },
+        "dataGovernance": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/dataGovernance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
+      }
+    },
+    "dataGovernance": {
+      "type": "object",
+      "description": "Datenarchitektur-Governance für ArchiMate_BusinessObject und ArchiMate_DataObject. Owner und Datensteward werden bewusst nicht exportiert.",
+      "additionalProperties": false,
+      "properties": {
+      "granularity": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "CoreBusinessObject",
+              "BusinessObject",
+              "InformationObject"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "classification": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Public",
+              "Internal",
+              "Confidential",
+              "Secret"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "containsPersonalData": {
+        "oneOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "isSensitive": {
+        "oneOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "sensitiveCategory": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 200
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "legalBasis": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Contract",
+              "LegalObligation",
+              "Consent",
+              "LegitimateInterest",
+              "VitalInterest",
+              "PublicTask"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "retentionMonths": {
+        "oneOf": [
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1200
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "retentionTrigger": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 300
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "deletionMechanism": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 500
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "residency": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "CH",
+              "EU_EEA",
+              "Global",
+              "Other"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "confidentiality": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Normal",
+              "High",
+              "VeryHigh"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "integrity": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Normal",
+              "High",
+              "VeryHigh"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "availability": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "Normal",
+              "High",
+              "VeryHigh"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "systemOfRecordElementId": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/uuid"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
       }
     },
     "relationship": {
@@ -837,6 +1054,29 @@
             {
               "type": "string",
               "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "crudFlags": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^C?R?U?D?$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isSystemOfRecord": {
+          "oneOf": [
+            {
+              "type": "boolean"
             },
             {
               "type": "null"

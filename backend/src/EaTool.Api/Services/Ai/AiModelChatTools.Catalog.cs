@@ -11,10 +11,12 @@ public sealed partial class AiModelChatTools
     private Task<object> PublishCatalogAsync(Guid elementId, string title, string category, int expectedVersion,
         string description = "", string? alias = null, string? owner = null, string? standardStatus = null,
         string? strategicRecommendation = null, string? capabilityDomainRole = null,
-        string? capabilityDifferentiation = null, int? capabilityStrategicImportance = null, CancellationToken ct = default) =>
+        string? capabilityDifferentiation = null, int? capabilityStrategicImportance = null,
+        string? dataClassification = null, bool? dataContainsPersonalData = null, string? dataGranularity = null, CancellationToken ct = default) =>
         RunCatalogAsync("publish_catalog_entry", true, (catalog, access) => catalog.Publish(_projectId, elementId,
             new(title, alias, description, category, expectedVersion, owner, standardStatus, strategicRecommendation,
-                capabilityDomainRole, capabilityDifferentiation, capabilityStrategicImportance), access, _userId, ct), ct);
+                capabilityDomainRole, capabilityDifferentiation, capabilityStrategicImportance,
+                dataClassification, dataContainsPersonalData, dataGranularity), access, _userId, ct), ct);
 
     private Task<object> AdoptCatalogAsync(Guid entryId, Guid packageId, Guid? viewId = null, double x = 100,
         double y = 100, CancellationToken ct = default) =>

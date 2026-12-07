@@ -12,12 +12,11 @@ import {
 } from '@/utils/capabilityPortfolio'
 import { createPortfolioFilterState, parsePortfolioFilters, serializePortfolioFilters } from '@/utils/portfolioFilters'
 import {
-  CAPABILITY_DETAIL_TABS,
   PORTFOLIO_ROUTE_NAMES,
   capabilityDetailLocation,
   portfolioSubpageLocation,
   portfolioSubpageOfRoute,
-  resolveCapabilityDetailTab,
+  resolveDetailTabParam,
 } from '@/utils/portfolioRoutes'
 
 function makeCap(overrides: Partial<CapabilityPortfolioItemDto> = {}): CapabilityPortfolioItemDto {
@@ -224,12 +223,12 @@ describe('capabilityPortfolio helpers', () => {
       name: PORTFOLIO_ROUTE_NAMES.capabilities,
       params: { projectId: 'p1' },
     })
-    expect(capabilityDetailLocation('p1', 'cap-9', 'lineage')).toMatchObject({
+    expect(capabilityDetailLocation('p1', 'cap-9', 'relations')).toMatchObject({
       name: PORTFOLIO_ROUTE_NAMES.capability,
-      params: { projectId: 'p1', elementId: 'cap-9', tab: 'lineage' },
+      params: { projectId: 'p1', elementId: 'cap-9', tab: 'relations' },
     })
     expect(portfolioSubpageOfRoute(PORTFOLIO_ROUTE_NAMES.capability)).toBe('capabilities')
-    expect(resolveCapabilityDetailTab('invalid')).toBe(CAPABILITY_DETAIL_TABS[0])
+    expect(resolveDetailTabParam('invalid')).toBeNull()
 
     const parsed = parsePortfolioFilters({
       cview: 'matrix',

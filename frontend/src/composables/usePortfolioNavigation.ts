@@ -5,12 +5,11 @@ import { parsePortfolioFilters, serializePortfolioFilters } from '@/utils/portfo
 import {
   applicationDetailLocation,
   capabilityDetailLocation,
+  dataObjectDetailLocation,
   portfolioSubpageLocation,
   technologyDetailLocation,
-  type ApplicationDetailTab,
-  type CapabilityDetailTab,
+  type ElementDetailTabId,
   type PortfolioSubpage,
-  type TechnologyDetailTab,
 } from '@/utils/portfolioRoutes'
 
 /**
@@ -25,7 +24,7 @@ export function usePortfolioNavigation() {
   const projectId = computed(() => workspace.project?.id ?? '')
   const filterQuery = computed(() => serializePortfolioFilters(parsePortfolioFilters(route.query)))
 
-  function openApplication(elementId: string, tab: ApplicationDetailTab | null = null) {
+  function openApplication(elementId: string, tab: ElementDetailTabId | null = null) {
     if (!projectId.value) return
     workspace.areaState.portfolio.lastOpenedElementId = elementId
     workspace.selectElement(elementId, null)
@@ -33,21 +32,21 @@ export function usePortfolioNavigation() {
   }
 
   /** Switch between the detail pages of the short list or ‹ › without adding a history entry per step. */
-  function replaceApplication(elementId: string, tab: ApplicationDetailTab | null = null) {
+  function replaceApplication(elementId: string, tab: ElementDetailTabId | null = null) {
     if (!projectId.value) return
     workspace.areaState.portfolio.lastOpenedElementId = elementId
     workspace.selectElement(elementId, null)
     void router.replace(applicationDetailLocation(projectId.value, elementId, tab, filterQuery.value))
   }
 
-  function openTechnology(elementId: string, tab: TechnologyDetailTab | null = null) {
+  function openTechnology(elementId: string, tab: ElementDetailTabId | null = null) {
     if (!projectId.value) return
     workspace.areaState.portfolio.lastOpenedElementId = elementId
     workspace.selectElement(elementId, null)
     void router.push(technologyDetailLocation(projectId.value, elementId, tab, filterQuery.value))
   }
 
-  function replaceTechnology(elementId: string, tab: TechnologyDetailTab | null = null) {
+  function replaceTechnology(elementId: string, tab: ElementDetailTabId | null = null) {
     if (!projectId.value) return
     workspace.areaState.portfolio.lastOpenedElementId = elementId
     workspace.selectElement(elementId, null)
@@ -59,23 +58,39 @@ export function usePortfolioNavigation() {
     void router.push(portfolioSubpageLocation(projectId.value, sub, query))
   }
 
-  function openCapability(elementId: string, tab: CapabilityDetailTab | null = null) {
+  function openCapability(elementId: string, tab: ElementDetailTabId | null = null) {
     if (!projectId.value) return
     workspace.areaState.portfolio.lastOpenedElementId = elementId
     workspace.selectElement(elementId, null)
     void router.push(capabilityDetailLocation(projectId.value, elementId, tab, filterQuery.value))
   }
 
-  function replaceCapability(elementId: string, tab: CapabilityDetailTab | null = null) {
+  function replaceCapability(elementId: string, tab: ElementDetailTabId | null = null) {
     if (!projectId.value) return
     workspace.areaState.portfolio.lastOpenedElementId = elementId
     workspace.selectElement(elementId, null)
     void router.replace(capabilityDetailLocation(projectId.value, elementId, tab, filterQuery.value))
   }
 
+  function openDataObject(elementId: string, tab: ElementDetailTabId | null = null) {
+    if (!projectId.value) return
+    workspace.areaState.portfolio.lastOpenedElementId = elementId
+    workspace.selectElement(elementId, null)
+    void router.push(dataObjectDetailLocation(projectId.value, elementId, tab, filterQuery.value))
+  }
+
+  function replaceDataObject(elementId: string, tab: ElementDetailTabId | null = null) {
+    if (!projectId.value) return
+    workspace.areaState.portfolio.lastOpenedElementId = elementId
+    workspace.selectElement(elementId, null)
+    void router.replace(dataObjectDetailLocation(projectId.value, elementId, tab, filterQuery.value))
+  }
+
   return {
     projectId,
     filterQuery,
+    openDataObject,
+    replaceDataObject,
     openApplication,
     replaceApplication,
     openTechnology,

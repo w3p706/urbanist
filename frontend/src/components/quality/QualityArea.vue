@@ -21,6 +21,7 @@ const emit = defineEmits<{
   'open-assess': [payload: { elementId: string; tab?: AssessTab }]
   'open-tech': [elementId: string]
   'open-capability': [elementId: string]
+  'open-data': [elementId: string]
   'show-in-diagram': [payload: { entityKind: 'Element' | 'View'; entityId: string }]
   'show-in-model': []
 }>()
@@ -68,6 +69,7 @@ const tabs: Array<{ key: QualityTab; label: string }> = [
       @open-assess="emit('open-assess', $event)"
       @open-tech="emit('open-tech', $event)"
       @open-capability="emit('open-capability', $event)"
+      @open-data="emit('open-data', $event)"
       @show-in-diagram="emit('show-in-diagram', $event)"
     />
 

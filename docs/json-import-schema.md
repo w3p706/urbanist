@@ -96,6 +96,7 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `technologyStandardStatus` | `string \| null` | Nein | Technologie-Standardstatus (`"Approved"`, `"Trial"`, `"Restricted"`, `"Retired"`, nur fuer `SystemSoftware`, `Node`, `TechnologyService`) |
 | `technologyAnnualCost` | `number (>= 0) \| null` | Nein | Jaehrliche Betriebskosten des Technologieelements in der Workspace-Waehrung (`applicationPortfolio.config.currencyCode`, nur fuer `ArchiMate_SystemSoftware`, `ArchiMate_Node` und `ArchiMate_TechnologyService`). Wird beim Anzeigen gleichmaessig auf die nutzenden, nicht ausgemusterten Applikationen umgelegt (nicht im Export gespeichert, immer neu berechnet) |
 | `lastReviewedAt` | `YYYY-MM-DD` oder `null` | Nein | Datum der letzten bestaetigten Modellpruefung (unabhaengig von normalen Aenderungen und TIME-Bewertungen) |
+| `dataGovernance` | `object` oder `null` | Nein | Datenangaben, nur fuer `ArchiMate_BusinessObject` und `ArchiMate_DataObject` (siehe Abschnitt 11) |
 
 ### 4.4 `relationships[]`
 
@@ -117,6 +118,8 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `stereotype` | `string` (max. 100) oder `null` | Nein | Optionaler UML-Beziehungs-Stereotyp (z. B. `"«call»"`, `"«instantiate»"`) |
 | `isDefaultFlow` | `boolean` oder `null` | Nein | Nur fuer BPMN `SequenceFlow`: Standardfluss (`/`) |
 | `conditionExpression` | `string` (max. 500) oder `null` | Nein | Nur fuer BPMN `SequenceFlow`: Bedingungsausdruck (`◇`) |
+| `crudFlags` | `string` oder `null` | Nein | Nur fuer `Access`: CRUD-Semantik als Teilmenge von `"CRUD"` in dieser Reihenfolge (z. B. `"CRU"`, `"R"`). Ohne Angabe wird sie aus `accessType` abgeleitet (`Read` → `R`, `Write` → `CU`, `ReadWrite` → `CRU`); `D` wird nie abgeleitet |
+| `isSystemOfRecord` | `boolean` | Nein | Nur fuer `Access`: markiert die Applikation als fuehrende Quelle des Datenobjekts (Standard: `false`) |
 
 ### 4.5 `views[]`
 
@@ -293,6 +296,22 @@ Seit Einführung des Capability Portfolios unterstützt `ea-model-v1.schema.json
   - Sechs Reifegrad-Dimensionen (je `1..5` oder `null`): `processMaturity` / `targetProcessMaturity`, `dataQualityMaturity` / `targetDataQualityMaturity`, `skillsPeopleMaturity` / `targetSkillsPeopleMaturity`, `automationMaturity` / `targetAutomationMaturity`, `measurabilityMaturity` / `targetMeasurabilityMaturity`, `technologyMaturityOverride` / `targetTechnologyMaturity` (die abgeleitete Technologie-Gesundheit wird zur Laufzeit aus dem Applikations- und Technologieportfolio berechnet).
   - Zeitstempel & Entscheide: optionales `lastAssessedAt` (`date-time`) sowie `plateauDecisions[]` mit `plateauElementId` (`ArchiMate_Plateau` in `elements[]`), `decision` (`"Start"`, `"Improve"`, `"Keep"`, `"Stop"`) und optionalem `rationale` (max. 1000 Zeichen).
 - Alle `elementId`- und `plateauElementId`-Verweise werden beim Import gegen die gemappten Elemente und Typen validiert und beim Mehrfachimport in derselben Instanz konsistent neu zugeordnet. Ältere Dateien ohne `capabilityPortfolio` bleiben gültig.
+
+---
+
+## 11. Optionaler Block `elements[].dataGovernance` (Abwärtskompatibel in `v1.0`)
+
+Für `ArchiMate_BusinessObject` und `ArchiMate_DataObject` führt ein Element optional ein Objekt `dataGovernance` mit den Datenangaben (alle Felder optional, `null` = offen):
+
+- `granularity`: `"CoreBusinessObject"`, `"BusinessObject"`, `"InformationObject"`.
+- `classification`: `"Public"`, `"Internal"`, `"Confidential"`, `"Secret"`.
+- Personendaten (DSG/DSGVO): `containsPersonalData`, `isSensitive` (besonders schützenswert), `sensitiveCategory` (max. 200 Zeichen), `legalBasis` (`"Contract"`, `"LegalObligation"`, `"Consent"`, `"LegitimateInterest"`, `"VitalInterest"`, `"PublicTask"`).
+- Aufbewahrung & Löschung: `retentionMonths` (`0..1200`), `retentionTrigger`, `deletionMechanism`.
+- `residency`: `"CH"`, `"EU_EEA"`, `"Global"`, `"Other"`.
+- Schutzbedarf: `confidentiality`, `integrity`, `availability` (je `"Normal"`, `"High"`, `"VeryHigh"`).
+- `systemOfRecordElementId`: führendes System, ein `ArchiMate_ApplicationComponent` in `elements[]`. Der Verweis wird beim Import nach dem Anlegen aller Elemente aufgelöst und beim Mehrfachimport konsistent neu zugeordnet.
+
+Owner und Steward werden bewusst nicht exportiert (Personenbezug); sie bleiben im Ziel-Workspace offen. Ältere Dateien ohne `dataGovernance` bleiben gültig, Angaben an anderen Elementtypen werden mit `400` abgelehnt.
 
 ---
 

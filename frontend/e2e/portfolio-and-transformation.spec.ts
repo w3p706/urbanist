@@ -109,8 +109,8 @@ test.describe('Portfolio, Synchronization Points & Transformation', () => {
 
     await expect(page.locator('.active-override-banner')).toBeVisible()
 
-    // Assign a target plateau status in Zielbild & Ausnahmen so Transformation -> Zielbild has data
-    await page.getByRole('tab', { name: /Zielbild & Ausnahmen/ }).click()
+    // Assign a target plateau status in Zielbild so Transformation -> Zielbild has data
+    await page.getByRole('tab', { name: 'Zielbild', exact: true }).click()
     await page.getByLabel('Zielbildstatus im Plateau Zielbild 2027').selectOption('InTarget')
     const saveBtn = page.getByRole('button', { name: 'Speichern', exact: true })
     await saveBtn.click()

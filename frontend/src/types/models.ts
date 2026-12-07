@@ -416,6 +416,9 @@ export interface PublicPortfolio {
   capabilityDomainRole?: CapabilityDomainRole | null
   capabilityDifferentiation?: CapabilityDifferentiation | null
   capabilityStrategicImportance?: number | null
+  dataClassification?: DataClassification | null
+  dataContainsPersonalData?: boolean | null
+  dataGranularity?: DataGranularity | null
 }
 
 export interface ModelElementDto {
@@ -450,6 +453,8 @@ export interface ModelElementDto {
   lastReviewedByDisplayName?: string | null
   ownerUserId?: string | null
   ownerDisplayName?: string | null
+  /** Only present on Business Objects and Data Objects. */
+  dataGovernance?: DataGovernance | null
 }
 
 export interface ModelRelationshipDto {
@@ -470,6 +475,10 @@ export interface ModelRelationshipDto {
   stereotype?: string | null
   isDefaultFlow?: boolean | null
   conditionExpression?: string | null
+  /** Explicit CRUD flags of an Access relationship (canonical subset of "CRUD"); empty = derived from `accessType`. */
+  crudFlags?: string | null
+  /** Marks an Access relationship as the leading source (system of record) of the data object. */
+  isSystemOfRecord?: boolean
 }
 
 export interface ViewNodeDto {
@@ -1971,6 +1980,7 @@ export type PortfolioHistoryChangeType =
   | 'SuccessionDeleted'
   | 'CapabilityAssessmentUpdated'
   | 'CapabilityPlateauDecisionUpdated'
+  | 'DataGovernanceUpdated'
 
 export type TechnologyStandardStatus = 'Approved' | 'Trial' | 'Restricted' | 'Retired'
 
@@ -2027,6 +2037,11 @@ export const PORTFOLIO_MISSING_FIELD_LABELS: Record<string, string> = {
   ModelReview: 'Review',
   VendorSupportEndDate: 'Supportende',
   TechnologyStandardStatus: 'Standardstatus',
+  Classification: 'Klassifikation',
+  ContainsPersonalData: 'Personendaten',
+  LegalBasis: 'Rechtsgrundlage',
+  RetentionMonths: 'Aufbewahrungsfrist',
+  SystemOfRecord: 'Führendes System',
 }
 
 export const PORTFOLIO_SCALE_OPTIONS: Array<{ value: number; label: string }> = [
@@ -2131,6 +2146,7 @@ export const PORTFOLIO_HISTORY_TYPE_LABELS: Record<PortfolioHistoryChangeType, s
   SuccessionDeleted: 'Nachfolge entfernt',
   CapabilityAssessmentUpdated: 'Capability-Bewertung',
   CapabilityPlateauDecisionUpdated: 'Steuerungsentscheid (Capability)',
+  DataGovernanceUpdated: 'Datenangaben',
 }
 
 export const PORTFOLIO_RECOMMENDATION_GUIDANCE: Record<
@@ -2786,6 +2802,250 @@ export interface PatchTechnologyGovernanceRequest {
   justification?: string | null
 }
 
+// =========================================================================
+// Data architecture (Portfolio › Daten)
+// =========================================================================
+
+export type DataGranularity = 'CoreBusinessObject' | 'BusinessObject' | 'InformationObject'
+export type DataClassification = 'Public' | 'Internal' | 'Confidential' | 'Secret'
+export type DataLegalBasis =
+  | 'Contract'
+  | 'LegalObligation'
+  | 'Consent'
+  | 'LegitimateInterest'
+  | 'VitalInterest'
+  | 'PublicTask'
+export type DataResidency = 'CH' | 'EU_EEA' | 'Global' | 'Other'
+export type ProtectionLevel = 'Normal' | 'High' | 'VeryHigh'
+export type DataAxis = 'applications' | 'processes'
+export type DataLevel = 'BO' | 'DO'
+export type DataConflictCode = 'MasterConflict' | 'SystemOfRecordRetiring' | 'SystemOfRecordMismatch'
+
+export const ALL_DATA_GRANULARITIES: DataGranularity[] = ['CoreBusinessObject', 'BusinessObject', 'InformationObject']
+export const DATA_GRANULARITY_LABELS: Record<DataGranularity, string> = {
+  CoreBusinessObject: 'Kern-Geschäftsobjekt',
+  BusinessObject: 'Geschäftsobjekt',
+  InformationObject: 'Informationsobjekt',
+}
+
+export const ALL_DATA_CLASSIFICATIONS: DataClassification[] = ['Public', 'Internal', 'Confidential', 'Secret']
+export const DATA_CLASSIFICATION_LABELS: Record<DataClassification, string> = {
+  Public: 'Öffentlich',
+  Internal: 'Intern',
+  Confidential: 'Vertraulich',
+  Secret: 'Geheim',
+}
+
+export const ALL_DATA_LEGAL_BASES: DataLegalBasis[] = [
+  'Contract',
+  'LegalObligation',
+  'Consent',
+  'LegitimateInterest',
+  'VitalInterest',
+  'PublicTask',
+]
+export const DATA_LEGAL_BASIS_LABELS: Record<DataLegalBasis, string> = {
+  Contract: 'Vertragserfüllung',
+  LegalObligation: 'Gesetzliche Pflicht',
+  Consent: 'Einwilligung',
+  LegitimateInterest: 'Berechtigtes Interesse',
+  VitalInterest: 'Lebenswichtiges Interesse',
+  PublicTask: 'Öffentliche Aufgabe',
+}
+
+export const ALL_DATA_RESIDENCIES: DataResidency[] = ['CH', 'EU_EEA', 'Global', 'Other']
+export const DATA_RESIDENCY_LABELS: Record<DataResidency, string> = {
+  CH: 'Schweiz',
+  EU_EEA: 'EU / EWR',
+  Global: 'Global',
+  Other: 'Andere',
+}
+
+export const ALL_PROTECTION_LEVELS: ProtectionLevel[] = ['Normal', 'High', 'VeryHigh']
+export const PROTECTION_LEVEL_LABELS: Record<ProtectionLevel, string> = {
+  Normal: 'Normal',
+  High: 'Hoch',
+  VeryHigh: 'Sehr hoch',
+}
+
+export const DATA_CONFLICT_LABELS: Record<DataConflictCode, string> = {
+  MasterConflict: 'Mehrere Schreiber ohne führendes System',
+  SystemOfRecordRetiring: 'Führendes System wird abgelöst',
+  SystemOfRecordMismatch: 'Widersprüchliche führende Quelle',
+}
+
+export const DATA_ELEMENT_TYPES: ElementType[] = ['ArchiMate_BusinessObject', 'ArchiMate_DataObject']
+
+export function isDataElementType(elementType: string | null | undefined): boolean {
+  return elementType === 'ArchiMate_BusinessObject' || elementType === 'ArchiMate_DataObject'
+}
+
+export function dataLevelOf(elementType: string | null | undefined): DataLevel | null {
+  if (elementType === 'ArchiMate_BusinessObject') return 'BO'
+  if (elementType === 'ArchiMate_DataObject') return 'DO'
+  return null
+}
+
+/** Data-governance attributes of a Business Object / Data Object. */
+export interface DataGovernance {
+  granularity?: DataGranularity | null
+  classification?: DataClassification | null
+  containsPersonalData?: boolean | null
+  isSensitive?: boolean | null
+  sensitiveCategory?: string | null
+  legalBasis?: DataLegalBasis | null
+  retentionMonths?: number | null
+  retentionTrigger?: string | null
+  deletionMechanism?: string | null
+  residency?: DataResidency | null
+  confidentiality?: ProtectionLevel | null
+  integrity?: ProtectionLevel | null
+  availability?: ProtectionLevel | null
+  stewardUserId?: string | null
+  systemOfRecordElementId?: string | null
+}
+
+export interface DataAccessorRefDto {
+  elementId: string
+  title: string
+  elementType: ElementType
+  packagePath: string
+  flags: string
+  isDerived: boolean
+  isSystemOfRecord: boolean
+}
+
+export interface DataArtifactRefDto {
+  elementId: string
+  title: string
+  packagePath: string
+  nodes: LinkedModelElementRefDto[]
+}
+
+export interface DataObjectPortfolioItemDto {
+  elementId: string
+  packageId: string
+  packagePath: string
+  elementType: ElementType
+  title: string
+  alias: string
+  description: string
+  isCatalogReference: boolean
+  granularity?: DataGranularity | null
+  classification?: DataClassification | null
+  containsPersonalData?: boolean | null
+  isSensitive?: boolean | null
+  sensitiveCategory?: string | null
+  legalBasis?: DataLegalBasis | null
+  retentionMonths?: number | null
+  retentionTrigger?: string | null
+  deletionMechanism?: string | null
+  residency?: DataResidency | null
+  confidentiality?: ProtectionLevel | null
+  integrity?: ProtectionLevel | null
+  availability?: ProtectionLevel | null
+  /** Highest of confidentiality / integrity / availability. */
+  protectionLevel?: ProtectionLevel | null
+  ownerUserId?: string | null
+  ownerDisplayName?: string | null
+  stewardUserId?: string | null
+  stewardDisplayName?: string | null
+  systemOfRecordElementId?: string | null
+  systemOfRecordTitle?: string | null
+  systemOfRecordIsExplicit: boolean
+  writerCount: number
+  readerCount: number
+  qualityScore: number
+  qualityLevel: QualityLevel
+  qualityIssues: QualityIssueDto[]
+  missingFields: string[]
+  conflictCodes: DataConflictCode[]
+  lastReviewedAt?: string | null
+  updatedAt: string
+  canEdit: boolean
+  canAssignSteward: boolean
+  realizingDataObjects: LinkedModelElementRefDto[]
+  realizedBusinessObjects: LinkedModelElementRefDto[]
+  artifacts: DataArtifactRefDto[]
+  applications: DataAccessorRefDto[]
+  processes: DataAccessorRefDto[]
+}
+
+export interface DataMatrixColumnDto {
+  elementId: string
+  title: string
+  elementType: ElementType
+  packagePath: string
+  isCatalogReference: boolean
+  isRetiring: boolean
+  effectiveRecommendation?: string | null
+  endOfLifeDate?: string | null
+}
+
+export interface CrudCellDto {
+  rowId: string
+  columnId: string
+  effectiveFlags: string
+  isDerived: boolean
+  isExplicit: boolean
+  relationshipIds: string[]
+  isSystemOfRecord: boolean
+}
+
+export interface DataConflictDto {
+  code: DataConflictCode
+  elementId: string
+  elementTitle: string
+  applicationElementId?: string | null
+  applicationTitle?: string | null
+  message: string
+}
+
+export interface DataPortfolioSummaryDto {
+  totalCount: number
+  businessObjectCount: number
+  dataObjectCount: number
+  personalDataCount: number
+  unclassifiedCount: number
+  conflictCount: number
+  missingDataCount: number
+  withoutSystemOfRecordCount: number
+}
+
+export interface DataPortfolioDto {
+  axis: DataAxis
+  items: DataObjectPortfolioItemDto[]
+  columns: DataMatrixColumnDto[]
+  cells: CrudCellDto[]
+  conflicts: DataConflictDto[]
+  summary: DataPortfolioSummaryDto
+}
+
+export interface PortfolioDataUpdatedEventDto {
+  projectId: string
+  elementId: string
+  item?: DataObjectPortfolioItemDto | null
+}
+
+export interface PatchDataGovernanceRequest {
+  granularity?: DataGranularity | null
+  classification?: DataClassification | null
+  containsPersonalData?: boolean | null
+  isSensitive?: boolean | null
+  sensitiveCategory?: string | null
+  legalBasis?: DataLegalBasis | null
+  retentionMonths?: number | null
+  retentionTrigger?: string | null
+  deletionMechanism?: string | null
+  residency?: DataResidency | null
+  confidentiality?: ProtectionLevel | null
+  integrity?: ProtectionLevel | null
+  availability?: ProtectionLevel | null
+  stewardUserId?: string | null
+  systemOfRecordElementId?: string | null
+  justification?: string | null
+}
+
 export interface PatchElementReviewRequest {
   lastReviewedAt?: string | null
   justification?: string | null
@@ -3089,6 +3349,7 @@ export type QualityQuickFixKind =
   | 'ApplicationStewardship'
   | 'TechnologyGovernance'
   | 'CapabilityPortfolio'
+  | 'DataGovernance'
   | 'EditViewStatus'
   | 'OpenModel'
 
@@ -3133,6 +3394,8 @@ export interface OwnedEntityItemDto {
   effectiveOwnerTeamId?: string | null
   projectName?: string | null
   teamName?: string | null
+  dataClassification?: DataClassification | null
+  dataContainsPersonalData?: boolean | null
 }
 
 export interface OwnershipKpiDto {

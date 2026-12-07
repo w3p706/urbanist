@@ -1,22 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter, type RouteLocationNormalized } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
-  Activity,
   CalendarRange,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Cpu,
-  ExternalLink,
   GitBranch,
   Layers,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pencil,
   Plus,
   RefreshCw,
@@ -27,9 +19,7 @@ import {
 } from 'lucide-vue-next'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
-import { usePortfolioFilters } from '@/composables/usePortfolioFilters'
 import { usePortfolioNavigation } from '@/composables/usePortfolioNavigation'
-import { usePortfolioPreferences } from '@/composables/usePortfolioPreferences'
 import {
   CAPABILITY_DECISION_LABELS,
   CAPABILITY_DIFFERENTIATION_LABELS,
@@ -63,49 +53,29 @@ import {
   formatPortfolioScore,
   getRecommendationStyle,
 } from '@/utils/portfolioCalculator'
-import { adjacentElementId } from '@/utils/portfolioFilters'
-import { isEditableTarget } from '@/utils/workspaceAreas'
-import {
-  APPLICATION_DETAIL_TABS,
-  APPLICATION_DETAIL_TAB_LABELS,
-  applicationDetailLocation,
-  portfolioSubpageLocation,
-  type ApplicationDetailTab,
-} from '@/utils/portfolioRoutes'
+import type { ApplicationPanelTab } from '@/utils/elementDetailTabs'
 
 /**
- * Detail page of an application in the area "Portfolio" (REQ-IA-08 PF-40 … PF-46). It replaces the side panel that used
- * to sit between the list and the context panel: the whole work area belongs to the detail, a short list on the left
- * keeps the comparison with the other applications, and the context panel stays for identity, ownership, comments,
- * impact and the AI chat. Every field has exactly one place to be edited (PF-43), one "Speichern" saves the active tab
- * (PF-44).
+ * Portfolio panel of an application inside the element detail view (REQ-IA-08 PF-40 … PF-46): assessment ("Bewertung"),
+ * costs and lifecycle ("Betrieb & Lebenszyklus"), target picture and exceptions ("Zielbild"), model links and
+ * capability context ("Zusammenhänge") and the history. Every field has exactly one place to be edited (PF-43). The
+ * detail view owns the tab bar and the one save bar (PF-44); this panel exposes its draft state for it.
  */
 const props = defineProps<{
   elementId: string
-  tab: ApplicationDetailTab
-  /**
-   * Shown inside the element editor popup: no short list, header or tab bar (the popup has its own), tabs change via
-   * `update:tab` instead of the route, and leaving with unsaved input is handled by the popup.
-   */
-  embedded?: boolean
+  tab: ApplicationPanelTab
 }>()
 
 const emit = defineEmits<{
-  'open-impact': [elementId: string]
-  'show-in-model': [elementId: string]
-  'update:tab': [tab: ApplicationDetailTab]
-  /** Embedded only: a section of the element properties is requested (e.g. the owner). */
+  /** A section of the element properties is requested (e.g. the owner). */
   'open-section': [section: string]
 }>()
 
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
-const router = useRouter()
-const filters = usePortfolioFilters()
 const nav = usePortfolioNavigation()
-const prefs = usePortfolioPreferences()
 
-const activeTab = computed<ApplicationDetailTab>(() => props.tab)
+const activeTab = computed<ApplicationPanelTab>(() => props.tab)
 
 const config = computed<PortfolioConfigDto | null>(() => workspace.portfolioConfig)
 const item = computed<ApplicationPortfolioItemDto | null>(() =>
@@ -837,17 +807,14 @@ async function deleteException(ex: ApplicationExceptionDto) {
 
 // ─── One "Speichern" per tab (PF-44) ────────────────────────────────────────────────────────────
 
-const dirtyTabs = computed<Record<ApplicationDetailTab, boolean>>(() => ({
+const dirtyTabs = computed<Record<ApplicationPanelTab, boolean>>(() => ({
   scores: scoresDirty.value || manualDirty.value,
   data: metadataDirty.value,
   target: targetStatusDirty.value || succDirty.value || exDirty.value,
   history: false,
+  relations: false,
 }))
 const hasUnsaved = computed(() => Object.values(dirtyTabs.value).some(Boolean))
-const saving = computed(
-  () => savingScores.value || savingManual.value || savingMeta.value || savingTargetStatus.value || savingException.value || savingSuccession.value,
-)
-
 async function saveScoresTab(): Promise<boolean> {
   const elTitle = item.value?.title ?? 'Applikation'
   let ok = true
@@ -896,7 +863,7 @@ async function saveTargetTab(): Promise<boolean> {
   return ok
 }
 
-async function saveTab(tab: ApplicationDetailTab): Promise<boolean> {
+async function saveTab(tab: ApplicationPanelTab): Promise<boolean> {
   let ok = true
   if (tab === 'scores') ok = await saveScoresTab()
   else if (tab === 'data') ok = metadataDirty.value ? await saveMetadata() : true
@@ -908,13 +875,15 @@ async function saveTab(tab: ApplicationDetailTab): Promise<boolean> {
   return ok
 }
 
+const SAVEABLE_TABS: readonly ApplicationPanelTab[] = ['scores', 'data', 'target']
+
 async function saveAllDirty(): Promise<boolean> {
   const elTitle = item.value?.title ?? 'Applikation'
   let ok = true
   await workspace.runUndoGroup(
     `Änderungen an „${elTitle}“ gespeichert`,
     async () => {
-      for (const tab of APPLICATION_DETAIL_TABS) {
+      for (const tab of SAVEABLE_TABS) {
         if (dirtyTabs.value[tab] && !(await saveTab(tab))) {
           ok = false
           break
@@ -926,117 +895,8 @@ async function saveAllDirty(): Promise<boolean> {
   return ok
 }
 
-// ─── Unsaved changes: ask before leaving the tab, the application or the page (PF-44) ──────────
-
-const leaveRequest = ref<RouteLocationNormalized | null>(null)
-let bypassGuard = false
-
-const removeGuard = router.beforeEach((to, from) => {
-  if (props.embedded || bypassGuard || !hasUnsaved.value) return true
-  const sameView =
-    to.name === from.name &&
-    to.params.elementId === from.params.elementId &&
-    (to.params.tab || 'scores') === (from.params.tab || 'scores')
-  if (sameView) return true // only the filters in the URL changed
-  leaveRequest.value = to
-  return false
-})
-
-async function proceedToRequested() {
-  const target = leaveRequest.value
-  leaveRequest.value = null
-  if (!target) return
-  bypassGuard = true
-  try {
-    await router.push(target.fullPath)
-  } finally {
-    bypassGuard = false
-  }
-}
-
-async function leaveSave() {
-  if (await saveAllDirty()) await proceedToRequested()
-}
-
-async function leaveDiscard() {
-  syncAllDraftsFromItem(item.value)
-  await proceedToRequested()
-}
-
-onBeforeUnmount(() => {
-  removeGuard()
-  window.removeEventListener('keydown', onWindowKeydown)
-})
-
-// ─── Navigation: short list, ‹ ›, tabs, back to the list (PF-41, PF-46) ─────────────────────────
-
-const orderedIds = computed(() => filters.sortedApplications.value.map((a) => a.elementId))
-const previousId = computed(() => adjacentElementId(orderedIds.value, props.elementId, 'prev'))
-const nextId = computed(() => adjacentElementId(orderedIds.value, props.elementId, 'next'))
-const positionLabel = computed(() => {
-  const index = orderedIds.value.indexOf(props.elementId)
-  return index < 0 ? '' : `${index + 1} / ${orderedIds.value.length}`
-})
-
-function goToApplication(elementId: string | null) {
-  if (elementId) nav.replaceApplication(elementId, props.tab)
-}
-
-function goToTab(tab: ApplicationDetailTab) {
-  if (tab === props.tab) return
-  if (props.embedded) {
-    emit('update:tab', tab)
-    return
-  }
-  if (!nav.projectId.value) return
-  void router.push(applicationDetailLocation(nav.projectId.value, props.elementId, tab, nav.filterQuery.value))
-}
-
-function backToList() {
-  if (!nav.projectId.value) return
-  void router.push(portfolioSubpageLocation(nav.projectId.value, 'applications', nav.filterQuery.value))
-}
-
-function onWindowKeydown(event: KeyboardEvent) {
-  if (props.embedded) return
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-  if (isEditableTarget(event.target)) return
-  event.preventDefault()
-  goToApplication(event.key === 'ArrowLeft' ? previousId.value : nextId.value)
-}
-window.addEventListener('keydown', onWindowKeydown)
-
-// Short list: collapsible, closes by itself below 1100 px of work area (PF-41, PF-52)
-const rootEl = ref<HTMLElement | null>(null)
-const pageWidth = ref(0)
-let resizeObserver: ResizeObserver | null = null
-onMounted(() => {
-  if (!rootEl.value) return
-  pageWidth.value = rootEl.value.clientWidth
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width
-      if (typeof width === 'number') pageWidth.value = Math.round(width)
-    })
-    resizeObserver.observe(rootEl.value)
-  }
-})
-onBeforeUnmount(() => resizeObserver?.disconnect())
-
-const autoCollapsed = computed(() => pageWidth.value > 0 && pageWidth.value < 1100)
-const listOpen = computed(() => !props.embedded && !prefs.detailListCollapsed && !autoCollapsed.value)
-
-const listSearch = ref('')
-const listItems = computed(() => {
-  const q = listSearch.value.trim().toLowerCase()
-  const all = filters.sortedApplications.value
-  return q ? all.filter((a) => `${a.title} ${a.alias}`.toLowerCase().includes(q)) : all
-})
-
 function openOwnership() {
-  if (props.embedded) emit('open-section', 'ownership')
-  else workspace.requestInspectorSection('ownership')
+  emit('open-section', 'ownership')
 }
 
 const missingLabels = computed(() =>
@@ -1094,6 +954,8 @@ defineExpose({
   saveAllDirty,
   discardAll: () => syncAllDraftsFromItem(item.value),
   openExceptionsCount,
+  noteDraft,
+  saveBlocked: computed(() => Boolean(plannedDatesOrderError.value)),
 })
 
 const assignableRecommendations: PortfolioAssignableRecommendation[] = [
@@ -1105,91 +967,8 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
 </script>
 
 <template>
-  <div ref="rootEl" class="detail-page" :class="{ 'list-open': listOpen, 'is-embedded': embedded }">
-    <!-- Short list of the filtered applications (PF-41) -->
-    <aside v-if="listOpen" class="detail-list" aria-label="Applikationen der aktuellen Filterung">
-      <div class="detail-list-head">
-        <button type="button" class="back-link" @click="backToList"><ArrowLeft :size="13" /> Liste</button>
-        <button
-          type="button"
-          class="icon-btn"
-          title="Kurzliste einklappen"
-          aria-label="Kurzliste einklappen"
-          @click="prefs.detailListCollapsed = true"
-        >
-          <PanelLeftClose :size="15" />
-        </button>
-      </div>
-      <input v-model="listSearch" type="search" class="form-input list-search" placeholder="Suchen …" aria-label="Kurzliste durchsuchen" />
-      <ul class="detail-list-items" role="listbox" aria-label="Applikationen">
-        <li v-for="a in listItems" :key="a.elementId" role="option" :aria-selected="a.elementId === elementId">
-          <button
-            type="button"
-            class="detail-list-item"
-            :class="{ active: a.elementId === elementId }"
-            :title="a.title"
-            @click="goToApplication(a.elementId)"
-          >
-            {{ a.title }}
-          </button>
-        </li>
-        <li v-if="listItems.length === 0" class="detail-list-empty">Keine Treffer.</li>
-      </ul>
-    </aside>
-
+  <div class="detail-page">
     <section class="detail-main" aria-label="Applikationsdetails">
-      <header v-if="!embedded" class="detail-head">
-        <div class="detail-head-left">
-          <button
-            v-if="!listOpen"
-            type="button"
-            class="icon-btn"
-            :title="autoCollapsed ? 'Kurzliste bei schmaler Arbeitsfläche eingeklappt' : 'Kurzliste ausklappen'"
-            :aria-label="autoCollapsed ? 'Kurzliste bei schmaler Arbeitsfläche eingeklappt' : 'Kurzliste ausklappen'"
-            :disabled="autoCollapsed"
-            @click="prefs.detailListCollapsed = false"
-          >
-            <PanelLeftOpen :size="15" />
-          </button>
-          <nav class="crumbs" aria-label="Pfad">
-            <button type="button" class="back-link" @click="backToList"><ArrowLeft :size="13" /> Applikationen</button>
-            <span class="crumb-sep" aria-hidden="true">›</span>
-            <h2 class="crumb-title" :title="item?.title">{{ item?.title || 'Applikation' }}</h2>
-            <span v-if="item?.alias" class="alias-tag">{{ item.alias }}</span>
-            <span v-if="!canEdit && item" class="readonly-tag">Schreibgeschützt</span>
-          </nav>
-        </div>
-        <div class="detail-head-right">
-          <span v-if="positionLabel" class="position">{{ positionLabel }}</span>
-          <button
-            type="button"
-            class="icon-btn"
-            title="Vorherige Applikation (Alt + ←)"
-            aria-label="Vorherige Applikation"
-            :disabled="!previousId"
-            @click="goToApplication(previousId)"
-          >
-            <ChevronLeft :size="16" />
-          </button>
-          <button
-            type="button"
-            class="icon-btn"
-            title="Nächste Applikation (Alt + →)"
-            aria-label="Nächste Applikation"
-            :disabled="!nextId"
-            @click="goToApplication(nextId)"
-          >
-            <ChevronRight :size="16" />
-          </button>
-          <button type="button" class="icon-btn" title="Auswirkung anzeigen" aria-label="Auswirkung anzeigen" @click="emit('open-impact', elementId)">
-            <Activity :size="15" />
-          </button>
-          <button type="button" class="icon-btn" title="Im Modell öffnen" aria-label="Im Modell öffnen" @click="emit('show-in-model', elementId)">
-            <ExternalLink :size="15" />
-          </button>
-        </div>
-      </header>
-
       <dl v-if="item && config" class="metrics">
         <div class="metric">
           <dt>Handlungsempfehlung</dt>
@@ -1211,7 +990,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
         <div class="metric">
           <dt>Owner</dt>
           <dd>
-            <button type="button" class="link-btn" title="Im Kontextpanel öffnen: Eigenschaften › Verantwortung" @click="openOwnership">
+            <button type="button" class="link-btn" title="Verantwortung in der Übersicht öffnen" @click="openOwnership">
               {{ item.owner || 'Nicht zugeordnet' }}
             </button>
           </dd>
@@ -1223,23 +1002,6 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
           </dd>
         </div>
       </dl>
-
-      <div v-if="!embedded" class="detail-tabs" role="tablist" aria-label="Bereiche der Detailseite">
-        <button
-          v-for="t in APPLICATION_DETAIL_TABS"
-          :key="t"
-          type="button"
-          role="tab"
-          class="detail-tab"
-          :class="{ active: activeTab === t }"
-          :aria-selected="activeTab === t"
-          @click="goToTab(t)"
-        >
-          {{ APPLICATION_DETAIL_TAB_LABELS[t] }}
-          <span v-if="dirtyTabs[t]" class="dirty-dot" role="img" aria-label="Ungespeicherte Änderungen" title="Ungespeicherte Änderungen" />
-          <span v-if="t === 'target' && openExceptionsCount > 0" class="tab-count">{{ openExceptionsCount }}</span>
-        </button>
-      </div>
 
       <div v-if="hasExternalUpdateNotice" class="external-update-banner">
         <div class="external-update-text">
@@ -1253,7 +1015,6 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
 
       <div v-if="!item || !config" class="detail-missing">
         Diese Applikation wurde nicht gefunden oder ist im Workspace nicht mehr vorhanden.
-        <button v-if="!embedded" type="button" class="btn btn-secondary btn-sm" @click="backToList">Zur Liste</button>
       </div>
 
       <div v-else class="detail-content">
@@ -1383,28 +1144,6 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
             </section>
           </div>
 
-          <section v-if="linkedCapabilityContexts.length > 0" class="sub-card cap-context-card">
-            <h4 class="sub-card-title"><Layers :size="14" /> Capability-Kontext (Unterstützte Fähigkeiten)</h4>
-            <div class="chip-wrap">
-              <button
-                v-for="cap in linkedCapabilityContexts"
-                :key="cap.elementId"
-                type="button"
-                class="tech-jump-chip"
-                @click="nav.openCapability(cap.elementId)"
-              >
-                <span v-if="cap.level">L{{ cap.level }}</span>
-                <span>{{ cap.title }}</span>
-                <span v-if="cap.strategicImportance" class="chip-sub">W{{ cap.strategicImportance }}</span>
-                <span v-if="cap.differentiation" class="chip-sub">{{ CAPABILITY_DIFFERENTIATION_LABELS[cap.differentiation] }}</span>
-                <span v-if="cap.activeDecision" class="chip-sub">{{ CAPABILITY_DECISION_LABELS[cap.activeDecision] }}</span>
-              </button>
-            </div>
-            <p v-if="investCommodityWarning" class="warn-inline" style="margin-top: 8px">
-              <AlertTriangle :size="13" />
-              Hinweis: Diese Applikation ist mit «Investieren» bewertet, unterstützt aber ausschliesslich Commodity- oder auslaufende (Stop) Capabilities.
-            </p>
-          </section>
 
           <div class="rec-panel">
             <div class="auto-rec-card">
@@ -1522,7 +1261,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
 
         <!-- Tab: Daten & Lebenszyklus -->
         <template v-else-if="activeTab === 'data'">
-          <form class="meta-form" @submit.prevent="saveTab('data')">
+          <form class="meta-form" @submit.prevent>
             <div class="meta-grid">
               <div class="form-group">
                 <label class="form-label" for="meta-cost">
@@ -1786,78 +1525,6 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
             </table>
           </section>
 
-          <!-- Verknüpfte Elemente (Capabilities, Technologien, Flows, Interfaces) -->
-          <section class="sub-card">
-            <h4 class="sub-card-title"><Layers :size="14" /> Modellverknüpfungen</h4>
-            <div class="relations-grid">
-              <div class="rel-box">
-                <div class="rel-label">Capabilities (direkte Realization)</div>
-                <div v-if="(item.capabilities?.length ?? 0) === 0" class="warn-inline">
-                  Keine Capability zugeordnet
-                </div>
-                <div v-else class="chip-wrap">
-                  <span v-for="c in item.capabilities" :key="c.elementId" class="info-chip">
-                    {{ c.title }}
-                  </span>
-                </div>
-              </div>
-
-              <div class="rel-box">
-                <div class="rel-label">Technologien (Serving / Technology Service)</div>
-                <div v-if="(item.technologies?.length ?? 0) === 0" class="muted-note">
-                  Keine Technologie verknüpft
-                </div>
-                <div v-else class="chip-wrap">
-                  <button
-                    v-for="t in item.technologies"
-                    :key="t.elementId"
-                    type="button"
-                    class="tech-jump-chip"
-                    :title="
-                      t.linkKind === 'ViaTechnologyService' && t.viaTechnologyServiceTitle
-                        ? `Über Technology Service: ${t.viaTechnologyServiceTitle}`
-                        : 'Direkte Serving-Beziehung'
-                    "
-                    @click="nav.openTechnology(t.elementId)"
-                  >
-                    <Cpu :size="11" />
-                    <span>{{ t.title }}</span>
-                    <span v-if="t.technologyStandardStatus" class="chip-sub">
-                      · {{ TECHNOLOGY_STANDARD_STATUS_LABELS[t.technologyStandardStatus] }}
-                    </span>
-                    <span v-if="t.vendorSupportEndDate" class="chip-sub">
-                      · EoS {{ t.vendorSupportEndDate }}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="rel-box">
-                <div class="rel-label">Application Interfaces ({{ item.applicationInterfaces?.length ?? 0 }})</div>
-                <div v-if="(item.applicationInterfaces?.length ?? 0) === 0" class="muted-note">
-                  Keine Application Interfaces verknüpft
-                </div>
-                <div v-else class="chip-wrap">
-                  <span v-for="iface in item.applicationInterfaces" :key="iface.elementId" class="info-chip">
-                    {{ iface.title }}
-                  </span>
-                </div>
-              </div>
-
-              <div class="rel-box">
-                <div class="rel-label">Flow-Beziehungen ({{ item.flows?.length ?? 0 }})</div>
-                <div v-if="(item.flows?.length ?? 0) === 0" class="muted-note">
-                  Keine Flow-Beziehungen vorhanden
-                </div>
-                <div v-else class="chip-wrap">
-                  <span v-for="fl in item.flows" :key="fl.relationshipId" class="info-chip">
-                    {{ fl.direction === 'Outgoing' ? '→' : '←' }} {{ fl.otherElementTitle }}
-                    <template v-if="fl.name">({{ fl.name }})</template>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
         </template>
 
         <!-- Tab: Zielbild & Ausnahmen -->
@@ -2188,6 +1855,105 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
           </div>
         </template>
 
+        <!-- Tab: Zusammenhänge (Capability-Kontext, Modellverknüpfungen) -->
+        <template v-else-if="activeTab === 'relations'">
+          <section v-if="linkedCapabilityContexts.length > 0" class="sub-card cap-context-card">
+            <h4 class="sub-card-title"><Layers :size="14" /> Capability-Kontext (Unterstützte Fähigkeiten)</h4>
+            <div class="chip-wrap">
+              <button
+                v-for="cap in linkedCapabilityContexts"
+                :key="cap.elementId"
+                type="button"
+                class="tech-jump-chip"
+                @click="nav.openCapability(cap.elementId)"
+              >
+                <span v-if="cap.level">L{{ cap.level }}</span>
+                <span>{{ cap.title }}</span>
+                <span v-if="cap.strategicImportance" class="chip-sub">W{{ cap.strategicImportance }}</span>
+                <span v-if="cap.differentiation" class="chip-sub">{{ CAPABILITY_DIFFERENTIATION_LABELS[cap.differentiation] }}</span>
+                <span v-if="cap.activeDecision" class="chip-sub">{{ CAPABILITY_DECISION_LABELS[cap.activeDecision] }}</span>
+              </button>
+            </div>
+            <p v-if="investCommodityWarning" class="warn-inline" style="margin-top: 8px">
+              <AlertTriangle :size="13" />
+              Hinweis: Diese Applikation ist mit «Investieren» bewertet, unterstützt aber ausschliesslich Commodity- oder auslaufende (Stop) Capabilities.
+            </p>
+          </section>
+
+          <!-- Verknüpfte Elemente (Capabilities, Technologien, Flows, Interfaces) -->
+          <section class="sub-card">
+            <h4 class="sub-card-title"><Layers :size="14" /> Modellverknüpfungen</h4>
+            <div class="relations-grid">
+              <div class="rel-box">
+                <div class="rel-label">Capabilities (direkte Realization)</div>
+                <div v-if="(item.capabilities?.length ?? 0) === 0" class="warn-inline">
+                  Keine Capability zugeordnet
+                </div>
+                <div v-else class="chip-wrap">
+                  <span v-for="c in item.capabilities" :key="c.elementId" class="info-chip">
+                    {{ c.title }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="rel-box">
+                <div class="rel-label">Technologien (Serving / Technology Service)</div>
+                <div v-if="(item.technologies?.length ?? 0) === 0" class="muted-note">
+                  Keine Technologie verknüpft
+                </div>
+                <div v-else class="chip-wrap">
+                  <button
+                    v-for="t in item.technologies"
+                    :key="t.elementId"
+                    type="button"
+                    class="tech-jump-chip"
+                    :title="
+                      t.linkKind === 'ViaTechnologyService' && t.viaTechnologyServiceTitle
+                        ? `Über Technology Service: ${t.viaTechnologyServiceTitle}`
+                        : 'Direkte Serving-Beziehung'
+                    "
+                    @click="nav.openTechnology(t.elementId)"
+                  >
+                    <Cpu :size="11" />
+                    <span>{{ t.title }}</span>
+                    <span v-if="t.technologyStandardStatus" class="chip-sub">
+                      · {{ TECHNOLOGY_STANDARD_STATUS_LABELS[t.technologyStandardStatus] }}
+                    </span>
+                    <span v-if="t.vendorSupportEndDate" class="chip-sub">
+                      · EoS {{ t.vendorSupportEndDate }}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="rel-box">
+                <div class="rel-label">Application Interfaces ({{ item.applicationInterfaces?.length ?? 0 }})</div>
+                <div v-if="(item.applicationInterfaces?.length ?? 0) === 0" class="muted-note">
+                  Keine Application Interfaces verknüpft
+                </div>
+                <div v-else class="chip-wrap">
+                  <span v-for="iface in item.applicationInterfaces" :key="iface.elementId" class="info-chip">
+                    {{ iface.title }}
+                  </span>
+                </div>
+              </div>
+
+              <div class="rel-box">
+                <div class="rel-label">Flow-Beziehungen ({{ item.flows?.length ?? 0 }})</div>
+                <div v-if="(item.flows?.length ?? 0) === 0" class="muted-note">
+                  Keine Flow-Beziehungen vorhanden
+                </div>
+                <div v-else class="chip-wrap">
+                  <span v-for="fl in item.flows" :key="fl.relationshipId" class="info-chip">
+                    {{ fl.direction === 'Outgoing' ? '→' : '←' }} {{ fl.otherElementTitle }}
+                    <template v-if="fl.name">({{ fl.name }})</template>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </template>
+
         <!-- Tab: Historie -->
         <template v-else-if="activeTab === 'history'">
           <div v-if="loadingHistory" class="history-loading">Änderungshistorie wird geladen …</div>
@@ -2230,39 +1996,8 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
         </template>
       </div>
 
-      <!-- One Speichern for the active tab (PF-44, R-01: without the right there is no footer) -->
-      <footer v-if="item && config && canEdit && activeTab !== 'history'" class="detail-foot">
-        <input
-          v-model="noteDraft"
-          type="text"
-          maxlength="2000"
-          class="form-input"
-          placeholder="Änderungsnotiz für die Historie (optional) …"
-          aria-label="Änderungsnotiz"
-        />
-        <button
-          type="button"
-          class="btn btn-primary"
-          :disabled="saving || !dirtyTabs[activeTab] || (activeTab === 'data' && !!plannedDatesOrderError)"
-          @click="saveTab(activeTab)"
-        >
-          <Save :size="14" /> {{ saving ? 'Speichert …' : 'Speichern' }}
-        </button>
-      </footer>
     </section>
 
-    <!-- Unsaved changes (PF-44) -->
-    <div v-if="leaveRequest" class="leave-backdrop">
-      <div class="leave-dialog" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text">
-        <h2 id="leave-title">Änderungen speichern?</h2>
-        <p id="leave-text">Auf dieser Seite gibt es ungespeicherte Änderungen.</p>
-        <div class="leave-actions">
-          <button type="button" class="btn btn-ghost btn-sm" @click="leaveRequest = null">Abbrechen</button>
-          <button type="button" class="btn btn-secondary btn-sm" @click="leaveDiscard">Verwerfen</button>
-          <button type="button" class="btn btn-primary btn-sm" :disabled="saving" @click="leaveSave">Speichern</button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -2272,80 +2007,12 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   min-width: 0;
   min-height: 0;
   display: flex;
-  background: var(--bg-app);
+  background: transparent;
   position: relative;
 }
 
-.detail-page.is-embedded {
-  background: transparent;
-}
-
-.detail-page.is-embedded .metrics {
+.detail-page .metrics {
   padding-top: 12px;
-}
-
-.detail-list {
-  flex: 0 0 240px;
-  width: 240px;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-right: 1px solid var(--border);
-  background: var(--bg-surface);
-}
-
-.detail-list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.list-search {
-  width: 100%;
-}
-
-.detail-list-items {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-y: auto;
-}
-
-.detail-list-item {
-  display: block;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-left: 3px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.detail-list-item:hover {
-  background: var(--bg-hover);
-}
-
-.detail-list-item.active {
-  border-left-color: var(--accent);
-  background: var(--accent-soft);
-  font-weight: 700;
-}
-
-.detail-list-empty {
-  padding: 8px;
-  font-size: 12px;
-  color: var(--text-muted);
 }
 
 .detail-main {
@@ -2356,92 +2023,6 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   flex-direction: column;
   container-type: inline-size;
   container-name: detail;
-}
-
-.detail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px 6px;
-  flex-shrink: 0;
-}
-
-.detail-head-left,
-.detail-head-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.crumbs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.back-link:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.crumb-sep {
-  color: var(--text-muted);
-}
-
-.crumb-title {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.alias-tag {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-subtle);
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.position {
-  margin-right: 4px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.readonly-tag {
-  background: var(--warning-soft);
-  color: #92400e;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-weight: 600;
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 .metrics {
@@ -2488,45 +2069,6 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   text-decoration: underline;
 }
 
-.detail-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 0 12px;
-  background: var(--bg-subtle);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.detail-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.detail-tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
-.dirty-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #d97706;
-}
-
 .detail-content {
   flex: 1;
   min-height: 0;
@@ -2541,20 +2083,6 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   align-items: flex-start;
   gap: 10px;
   color: var(--text-secondary);
-}
-
-.detail-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-surface);
-  flex-shrink: 0;
-}
-
-.detail-foot .form-input {
-  flex: 1;
 }
 
 .ex-list-head {
@@ -2641,45 +2169,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   width: 2px;
   height: 18px;
   background: #dc2626;
-}
-
-.leave-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.3);
-}
-
-.leave-dialog {
-  width: min(380px, calc(100% - 32px));
-  padding: 18px 20px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-
-.leave-dialog h2 {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-
-.leave-dialog p {
-  margin: 0 0 14px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.leave-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* PF-41: both groups of suitability next to each other from 1100 px of content width, otherwise stacked */
+}/* PF-41: both groups of suitability next to each other from 1100 px of content width, otherwise stacked */
 .dimensions-grid {
   grid-template-columns: 1fr;
 }

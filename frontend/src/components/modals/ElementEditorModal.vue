@@ -1,26 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Loader2, X } from 'lucide-vue-next'
+import { X } from 'lucide-vue-next'
 import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
-import ElementPropertiesForm from '@/components/inspector/ElementPropertiesForm.vue'
-import ApplicationDetailPage from '@/components/portfolio/ApplicationDetailPage.vue'
-import CapabilityDetailPage from '@/components/portfolio/CapabilityDetailPage.vue'
+import ElementDetailView from '@/components/element/ElementDetailView.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import { ELEMENT_TYPE_META } from '@/types/models'
-import type { InspectorSectionId } from '@/utils/inspectorSectionState'
-import { resolveElementEditorTabs, resolveInitialEditorTab, type ElementEditorTab } from '@/utils/elementEditorTabs'
-import type { ApplicationDetailTab, CapabilityDetailTab } from '@/utils/portfolioRoutes'
 
 /**
- * Context-sensitive editor popup of a model element, opened from the radial menu on the canvas. It shows the general
- * properties of every element and, for applications in the portfolio, the tabs of the application detail page, so
- * almost everything stored about the object can be edited in one place. Unsaved input of all tabs is kept while
- * switching tabs; closing asks first.
+ * Context-sensitive editor popup of a model element, opened from the radial menu on the canvas. The body is the shared
+ * element detail view (Steckbrief): description, costs and lifecycle first, the assessment further back, with one save
+ * bar for all tabs. Unsaved input of all tabs is kept while switching tabs; closing asks first.
  */
 const props = defineProps<{
   elementId: string
+  /** Requested tab; the ids of the former dialog (`properties`, `application:data` …) are mapped. */
   initialTab?: string | null
 }>()
 
@@ -38,96 +33,14 @@ const route = useRoute()
 const element = computed(() => workspace.elementById.get(props.elementId) ?? null)
 const meta = computed(() => (element.value ? ELEMENT_TYPE_META[element.value.elementType] : null))
 const canEdit = computed(() => workspace.canEditElement(props.elementId))
-const isApplication = computed(() => element.value?.elementType === 'ArchiMate_ApplicationComponent')
-const isCapability = computed(() => element.value?.elementType === 'ArchiMate_Capability')
-const portfolioReady = computed(
-  () => (!isApplication.value && !isCapability.value) || Boolean(workspace.portfolioConfig),
-)
 
-const tabs = computed<ElementEditorTab[]>(() =>
-  element.value
-    ? resolveElementEditorTabs({
-        elementType: element.value.elementType,
-        hasApplicationPortfolioItem: Boolean(workspace.getPortfolioItemForElement(props.elementId)),
-        hasCapabilityPortfolioItem: Boolean(workspace.getCapabilityItemForElement(props.elementId)),
-      })
-    : [],
-)
-
-const activeTabId = ref(resolveInitialEditorTab(tabs.value, props.initialTab))
-const activeTab = computed(() => tabs.value.find((t) => t.id === activeTabId.value) ?? tabs.value[0] ?? null)
-const visitedPanels = ref(new Set<string>([activeTab.value?.panel ?? 'properties']))
-
-// Tabs can appear once the portfolio has loaded: honour the requested tab then
-watch(tabs, (list) => {
-  if (!list.some((t) => t.id === activeTabId.value)) {
-    activeTabId.value = resolveInitialEditorTab(list, props.initialTab)
-  } else if (props.initialTab && activeTabId.value !== props.initialTab && list.some((t) => t.id === props.initialTab)) {
-    if (!formDirty.value) activeTabId.value = props.initialTab
-  }
-})
-
-watch(activeTab, (tab) => {
-  if (tab) visitedPanels.value.add(tab.panel)
-})
-
-const applicationTab = computed<ApplicationDetailTab>(() => {
-  if (activeTab.value?.panel === 'application' && activeTab.value.panelTab) {
-    return activeTab.value.panelTab as ApplicationDetailTab
-  }
-  const last = [...tabs.value].find((t) => t.panel === 'application')
-  return lastApplicationTab.value ?? (last?.panelTab as ApplicationDetailTab | undefined) ?? 'scores'
-})
-const lastApplicationTab = ref<ApplicationDetailTab | null>(null)
-watch(activeTab, (tab) => {
-  if (tab?.panel === 'application' && tab.panelTab) lastApplicationTab.value = tab.panelTab as ApplicationDetailTab
-})
-
-const hiddenSections = computed<InspectorSectionId[]>(() =>
-  tabs.value.some((t) => t.panel === 'application') ? ['layout', 'data'] : ['layout'],
-)
-
-const formRef = ref<InstanceType<typeof ElementPropertiesForm> | null>(null)
-const appRef = ref<InstanceType<typeof ApplicationDetailPage> | null>(null)
-const capRef = ref<InstanceType<typeof CapabilityDetailPage> | null>(null)
-const formDirty = ref(false)
-const appDirty = computed(() => Boolean(appRef.value?.hasUnsaved))
-const capDirty = computed(() => Boolean(capRef.value?.hasUnsaved))
-const dirty = computed(() => formDirty.value || appDirty.value || capDirty.value)
-
-const capabilityTab = computed<CapabilityDetailTab>(() =>
-  activeTab.value?.panel === 'capability' && activeTab.value.panelTab
-    ? (activeTab.value.panelTab as CapabilityDetailTab)
-    : 'assessment',
-)
-function onCapabilityTabChange(tab: CapabilityDetailTab) {
-  selectTab(`capability:${tab}`)
-}
+const activeTab = ref<string | null>(props.initialTab ?? null)
+const viewRef = ref<InstanceType<typeof ElementDetailView> | null>(null)
+const dirty = ref(false)
 
 watch(dirty, (value) => {
   workspace.elementEditorDirty = value
 })
-
-function isTabDirty(tab: ElementEditorTab): boolean {
-  if (tab.panel === 'properties') return formDirty.value
-  if (tab.panel === 'application' && tab.panelTab) return Boolean(appRef.value?.dirtyTabs[tab.panelTab as ApplicationDetailTab])
-  if (tab.panel === 'capability' && tab.panelTab) return Boolean(capRef.value?.dirtyTabs[tab.panelTab as CapabilityDetailTab])
-  return false
-}
-
-function selectTab(id: string) {
-  activeTabId.value = id
-}
-
-function onApplicationTabChange(tab: ApplicationDetailTab) {
-  activeTabId.value = `application:${tab}`
-}
-
-async function openPropertiesSection(section: string) {
-  activeTabId.value = 'properties'
-  await nextTick()
-  await formRef.value?.jumpToSection(section)
-}
 
 // ─── Closing: ask when there is unsaved input ─────────────────────────────────────────────
 const confirmClose = ref(false)
@@ -142,40 +55,16 @@ function requestClose() {
 }
 
 function discardAndClose() {
-  formRef.value?.discard()
-  appRef.value?.discardAll()
-  capRef.value?.discardAll()
+  viewRef.value?.discardAll()
   confirmClose.value = false
   emit('close')
 }
 
 async function saveAndClose() {
-  const prevUndoId = workspace.lastUndoEntryId
+  if (!viewRef.value) return
   savingAll.value = true
   try {
-    let ok = true
-    const elTitle = element.value?.title ?? 'Element'
-    await workspace.runUndoGroup(
-      `Änderungen an „${elTitle}“ gespeichert`,
-      async () => {
-        if (formDirty.value && formRef.value && !(await formRef.value.save())) {
-          ok = false
-          return
-        }
-        if (appDirty.value && appRef.value && !(await appRef.value.saveAllDirty())) {
-          ok = false
-        }
-        if (capDirty.value && capRef.value && !(await capRef.value.saveAllDirty())) {
-          ok = false
-        }
-      },
-      { elementId: props.elementId },
-    )
-    if (!ok) return
-    const action = workspace.consumeUndoToastAction(prevUndoId)
-    if (action) {
-      toast.success(`Änderungen an „${elTitle}“ gespeichert.`, action)
-    }
+    if (!(await viewRef.value.saveAll())) return
     confirmClose.value = false
     emit('close')
   } finally {
@@ -188,10 +77,6 @@ function onKeydown(event: KeyboardEvent) {
   event.preventDefault()
   if (confirmClose.value) confirmClose.value = false
   else requestClose()
-}
-
-function onCreateRelationship(payload: { sourceElementId: string }) {
-  emit('create-relationship', payload)
 }
 
 // The element was deleted (here or by someone else): nothing left to edit
@@ -214,9 +99,6 @@ watch(
 const cardRef = ref<HTMLElement | null>(null)
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
-  if ((isApplication.value || isCapability.value) && !workspace.portfolioConfig && !workspace.portfolioLoading) {
-    void workspace.ensurePortfolioLoaded().catch(() => {})
-  }
   void nextTick(() => cardRef.value?.focus())
 })
 
@@ -262,83 +144,17 @@ onBeforeUnmount(() => {
         </button>
       </header>
 
-      <div v-if="tabs.length > 1" class="editor-tabs" role="tablist" aria-label="Bereiche">
-        <button
-          v-for="tab in tabs"
-          :key="tab.id"
-          type="button"
-          role="tab"
-          class="editor-tab"
-          :class="{ active: activeTab?.id === tab.id, 'is-portfolio': tab.panel !== 'properties' }"
-          :aria-selected="activeTab?.id === tab.id"
-          @click="selectTab(tab.id)"
-        >
-          {{ tab.label }}
-          <span
-            v-if="isTabDirty(tab)"
-            class="dirty-dot"
-            role="img"
-            aria-label="Ungespeicherte Änderungen"
-            title="Ungespeicherte Änderungen"
-          />
-        </button>
-      </div>
-
-      <div class="editor-body">
-        <div v-show="activeTab?.panel === 'properties'" class="inspector-scroll editor-panel editor-properties">
-          <ElementPropertiesForm
-            v-if="element && visitedPanels.has('properties')"
-            ref="formRef"
-            :element-id="elementId"
-            :hidden-sections="hiddenSections"
-            @dirty-change="formDirty = $event"
-            @open-impact="emit('open-impact', $event)"
-            @create-relationship="onCreateRelationship"
-            @open-publication="emit('open-publication')"
-            @open-portfolio-matrix="selectTab(isCapability ? 'capability:assessment' : 'application:scores')"
-          />
-        </div>
-
-        <div
-          v-if="visitedPanels.has('application') && isApplication"
-          v-show="activeTab?.panel === 'application'"
-          class="editor-panel editor-application"
-        >
-          <div v-if="!portfolioReady" class="editor-loading">
-            <Loader2 :size="16" class="spin" /> Portfolio wird geladen …
-          </div>
-          <ApplicationDetailPage
-            v-else
-            ref="appRef"
-            embedded
-            :element-id="elementId"
-            :tab="applicationTab"
-            @update:tab="onApplicationTabChange"
-            @open-section="openPropertiesSection"
-            @open-impact="emit('open-impact', $event)"
-          />
-        </div>
-
-        <div
-          v-if="visitedPanels.has('capability') && isCapability"
-          v-show="activeTab?.panel === 'capability'"
-          class="editor-panel editor-application"
-        >
-          <div v-if="!portfolioReady" class="editor-loading">
-            <Loader2 :size="16" class="spin" /> Portfolio wird geladen …
-          </div>
-          <CapabilityDetailPage
-            v-else
-            ref="capRef"
-            embedded
-            :element-id="elementId"
-            :tab="capabilityTab"
-            @update:tab="onCapabilityTabChange"
-            @open-section="openPropertiesSection"
-            @open-impact="emit('open-impact', $event)"
-          />
-        </div>
-      </div>
+      <ElementDetailView
+        v-if="element"
+        ref="viewRef"
+        v-model:tab="activeTab"
+        layout="dialog"
+        :element-id="elementId"
+        @dirty-change="dirty = $event"
+        @open-impact="emit('open-impact', $event)"
+        @create-relationship="emit('create-relationship', $event)"
+        @open-publication="emit('open-publication')"
+      />
 
       <div v-if="confirmClose" class="editor-confirm-backdrop">
         <div class="editor-confirm" role="alertdialog" aria-labelledby="editor-confirm-title">
@@ -433,109 +249,6 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
-}
-
-.editor-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  flex-shrink: 0;
-}
-
-.editor-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 12px 9px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: none;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.editor-tab:hover {
-  color: var(--text-primary);
-}
-
-.editor-tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
-.editor-tab.is-portfolio:first-of-type,
-.editor-tab:not(.is-portfolio) + .editor-tab.is-portfolio {
-  margin-left: 10px;
-  position: relative;
-}
-
-.editor-tab:not(.is-portfolio) + .editor-tab.is-portfolio::before {
-  content: '';
-  position: absolute;
-  left: -7px;
-  top: 10px;
-  bottom: 10px;
-  width: 1px;
-  background: var(--border);
-}
-
-.dirty-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--warning);
-}
-
-.editor-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-app);
-}
-
-.editor-panel {
-  flex: 1;
-  min-height: 0;
-}
-
-.editor-properties {
-  overflow-y: auto;
-  background: var(--bg-surface);
-}
-
-.editor-properties > :deep(.element-properties-form) {
-  max-width: 760px;
-  margin: 0 auto;
-}
-
-.editor-application {
-  display: flex;
-  flex-direction: column;
-}
-
-.editor-loading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 24px;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .editor-confirm-backdrop {

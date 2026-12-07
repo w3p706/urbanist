@@ -1063,6 +1063,7 @@ public static class PortfolioHistoryChangeTypes
     public const string SuccessionDeleted = "SuccessionDeleted";
     public const string CapabilityAssessmentUpdated = "CapabilityAssessmentUpdated";
     public const string CapabilityPlateauDecisionUpdated = "CapabilityPlateauDecisionUpdated";
+    public const string DataGovernanceUpdated = "DataGovernanceUpdated";
 
     public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -1084,7 +1085,8 @@ public static class PortfolioHistoryChangeTypes
         SuccessionUpdated,
         SuccessionDeleted,
         CapabilityAssessmentUpdated,
-        CapabilityPlateauDecisionUpdated
+        CapabilityPlateauDecisionUpdated,
+        DataGovernanceUpdated
     };
 
     public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
@@ -1172,6 +1174,160 @@ public static class CapabilityPlateauDecisions
     };
 
     public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+/// <summary>Element types that carry data-governance attributes (Business Object, Data Object).</summary>
+public static class DataGovernanceElementTypes
+{
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ElementTypes.ArchiMateBusinessObject,
+        ElementTypes.ArchiMateDataObject
+    };
+
+    public static bool IsSupported(string? elementType) => elementType is not null && Allowed.Contains(elementType);
+}
+
+public static class DataGranularities
+{
+    public const string CoreBusinessObject = "CoreBusinessObject";
+    public const string BusinessObject = "BusinessObject";
+    public const string InformationObject = "InformationObject";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        CoreBusinessObject,
+        BusinessObject,
+        InformationObject
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class DataClassifications
+{
+    public const string Public = "Public";
+    public const string Internal = "Internal";
+    public const string Confidential = "Confidential";
+    public const string Secret = "Secret";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Public,
+        Internal,
+        Confidential,
+        Secret
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class DataLegalBases
+{
+    public const string Contract = "Contract";
+    public const string LegalObligation = "LegalObligation";
+    public const string Consent = "Consent";
+    public const string LegitimateInterest = "LegitimateInterest";
+    public const string VitalInterest = "VitalInterest";
+    public const string PublicTask = "PublicTask";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Contract,
+        LegalObligation,
+        Consent,
+        LegitimateInterest,
+        VitalInterest,
+        PublicTask
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class DataResidencies
+{
+    public const string CH = "CH";
+    public const string EuEea = "EU_EEA";
+    public const string Global = "Global";
+    public const string Other = "Other";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        CH,
+        EuEea,
+        Global,
+        Other
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+}
+
+public static class ProtectionLevels
+{
+    public const string Normal = "Normal";
+    public const string High = "High";
+    public const string VeryHigh = "VeryHigh";
+
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Normal,
+        High,
+        VeryHigh
+    };
+
+    public static bool IsValid(string? value) => value is not null && Allowed.Contains(value);
+
+    /// <summary>Numeric rank (0..2) used for "max CIA" aggregation; unknown/empty → -1.</summary>
+    public static int Rank(string? value) => value switch
+    {
+        Normal => 0,
+        High => 1,
+        VeryHigh => 2,
+        _ => -1
+    };
+}
+
+/// <summary>
+/// Canonical CRUD flag handling for Access relationships. Flags are stored in the fixed order "CRUD"
+/// (any subset, e.g. "CR", "RU"). When no explicit flags are stored, <see cref="Derive"/> falls back
+/// to the ArchiMate access type. Delete ("D") is never derived.
+/// </summary>
+public static class CrudFlags
+{
+    public const string Order = "CRUD";
+
+    /// <summary>Returns the canonical (ordered, de-duplicated) flag string, or null when invalid.</summary>
+    public static string? Normalize(string? value)
+    {
+        if (value is null) return null;
+        var set = new HashSet<char>();
+        foreach (var raw in value.Trim())
+        {
+            var c = char.ToUpperInvariant(raw);
+            if (Order.IndexOf(c) < 0) return null;
+            set.Add(c);
+        }
+
+        return new string(Order.Where(set.Contains).ToArray());
+    }
+
+    public static bool IsValid(string? value) => Normalize(value) is not null;
+
+    public static string Derive(string? accessType) => accessType switch
+    {
+        AccessTypes.Read => "R",
+        AccessTypes.Write => "CU",
+        AccessTypes.ReadWrite => "CRU",
+        _ => string.Empty
+    };
+
+    public static string Effective(string? explicitFlags, string? accessType)
+    {
+        var normalized = Normalize(explicitFlags);
+        return string.IsNullOrEmpty(normalized) ? Derive(accessType) : normalized;
+    }
+
+    public static bool IsWriter(string flags) => flags.Contains('C') || flags.Contains('U');
 }
 
 public static class TechnologyElementTypes

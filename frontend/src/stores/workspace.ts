@@ -14,6 +14,7 @@ import {
   buildPortfolioMetadataInversePatch,
   buildProjectInversePatch,
   buildRelationshipInversePatch,
+  buildDataGovernanceInversePatch,
   buildTechnologyGovernanceInversePatch,
   buildViewInversePatch,
   captureViewLayoutSnapshot,
@@ -92,6 +93,10 @@ import {
   type PatchCapabilityPortfolioRequest,
   type PatchElementReviewRequest,
   type PatchPortfolioMetadataRequest,
+  type DataAxis,
+  type DataObjectPortfolioItemDto,
+  type DataPortfolioDto,
+  type PatchDataGovernanceRequest,
   type PatchTechnologyGovernanceRequest,
   type PlateauOptionDto,
   type PortfolioAssessmentUpdatedEventDto,
@@ -103,6 +108,7 @@ import {
   type PortfolioHistoryEntryDto,
   type PortfolioOverviewDto,
   type PortfolioSummaryCountsDto,
+  type PortfolioDataUpdatedEventDto,
   type PortfolioTechnologyUpdatedEventDto,
   type PresenceUserDto,
   type SynchronizationPointDto,
@@ -129,6 +135,7 @@ import {
   type ViewNodeDto,
   type ViewStatus,
   type ViewType,
+  isDataElementType,
 } from '@/types/models'
 
 export interface StagedAiDraftState {
@@ -169,9 +176,9 @@ export interface AreaState {
     /** Last filter state of the lists as URL query (REQ-IA-08 PF-20): restores search and filters when the area is reopened. */
     filterQuery: Record<string, string>
     /** Last visited sub page: the rail link reopens it (BN-13). */
-    lastSubpage: 'overview' | 'capabilities' | 'applications' | 'technologies'
+    lastSubpage: 'overview' | 'capabilities' | 'applications' | 'technologies' | 'data'
     /** Scroll position of the lists, restored by "← Liste" (PF-46). */
-    listScroll: { applications: number; technologies: number; capabilities: number; overview: number }
+    listScroll: { applications: number; technologies: number; capabilities: number; overview: number; data: number }
     /** Last opened element per list, marked after coming back from the detail page (PF-46). */
     lastOpenedElementId: string | null
   }
@@ -211,7 +218,7 @@ export function createAreaState(): AreaState {
     portfolio: {
       filterQuery: {},
       lastSubpage: 'overview',
-      listScroll: { applications: 0, technologies: 0, capabilities: 0, overview: 0 },
+      listScroll: { applications: 0, technologies: 0, capabilities: 0, overview: 0, data: 0 },
       lastOpenedElementId: null,
     },
     transformation: { tab: 'roadmap', query: {} },
@@ -264,6 +271,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const portfolioCapabilityCoverage = ref<CapabilityCoverageItemDto[]>([])
   const portfolioCapabilitiesByElementId = ref<Record<string, CapabilityPortfolioItemDto>>({})
   const portfolioLoading = ref(false)
+  // Data view (Portfolio › Daten): lazily loaded per axis, refetched debounced on model changes
+  const dataPortfolio = ref<DataPortfolioDto | null>(null)
+  const dataPortfolioAxis = ref<DataAxis>('applications')
+  const dataPortfolioLoading = ref(false)
+  const dataPortfolioLoadedProjectId = ref<string | null>(null)
+  let dataPortfolioSeq = 0
+  let dataPortfolioRefreshTimer: ReturnType<typeof setTimeout> | null = null
   const portfolioLoadedProjectId = ref<string | null>(null)
   const portfolioCanConfigure = computed(() => canManageProject.value)
 
@@ -963,6 +977,124 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         lastReviewedByDisplayName: evt.item.lastReviewedByDisplayName ?? null,
       }
     }
+  }
+
+  function getDataItemForElement(elementId: string | null | undefined): DataObjectPortfolioItemDto | null {
+    if (!elementId || !dataPortfolio.value) return null
+    return dataPortfolio.value.items.find((i) => i.elementId === elementId) ?? null
+  }
+
+  async function ensureDataPortfolioLoaded(
+    axis: DataAxis = dataPortfolioAxis.value,
+    force = false,
+  ): Promise<DataPortfolioDto | null> {
+    if (!project.value) return null
+    const pid = project.value.id
+    if (
+      !force &&
+      dataPortfolio.value &&
+      dataPortfolioLoadedProjectId.value === pid &&
+      dataPortfolioAxis.value === axis
+    ) {
+      return dataPortfolio.value
+    }
+    const seq = ++dataPortfolioSeq
+    dataPortfolioLoading.value = true
+    try {
+      const dto = await api.getDataPortfolio(pid, axis)
+      if (seq === dataPortfolioSeq && project.value?.id === pid) {
+        dataPortfolio.value = dto
+        dataPortfolioAxis.value = axis
+        dataPortfolioLoadedProjectId.value = pid
+      }
+      return dto
+    } finally {
+      if (seq === dataPortfolioSeq) dataPortfolioLoading.value = false
+    }
+  }
+
+  function scheduleDataPortfolioRefresh() {
+    if (!project.value || dataPortfolioLoadedProjectId.value !== project.value.id) return
+    if (dataPortfolioRefreshTimer) clearTimeout(dataPortfolioRefreshTimer)
+    dataPortfolioRefreshTimer = setTimeout(() => {
+      dataPortfolioRefreshTimer = null
+      if (project.value && dataPortfolioLoadedProjectId.value === project.value.id) {
+        void ensureDataPortfolioLoaded(dataPortfolioAxis.value, true).catch(() => {})
+      }
+    }, 400)
+  }
+
+  function applyDataItem(item: DataObjectPortfolioItemDto) {
+    const current = dataPortfolio.value
+    if (!current) return
+    const idx = current.items.findIndex((i) => i.elementId === item.elementId)
+    const items = [...current.items]
+    // Spread-first so new DTO fields are never silently dropped
+    if (idx >= 0) items[idx] = { ...items[idx], ...item }
+    else items.push(item)
+    dataPortfolio.value = { ...current, items }
+  }
+
+  function applyPortfolioDataUpdated(evt: PortfolioDataUpdatedEventDto) {
+    if (project.value?.id !== evt.projectId) return
+    if (evt.item) applyDataItem(evt.item)
+    // Matrix cells, conflicts and the summary depend on other rows → refetch (debounced).
+    scheduleDataPortfolioRefresh()
+  }
+
+  async function patchDataGovernance(
+    elementId: string,
+    payload: PatchDataGovernanceRequest,
+  ): Promise<DataObjectPortfolioItemDto> {
+    const pid = requireProjectId()
+    const prevItem = getDataItemForElement(elementId)
+    const prevEl = elementById.value.get(elementId)
+    const elTitle = prevEl?.title ?? prevItem?.title ?? 'Datenobjekt'
+    const inverse = buildDataGovernanceInversePatch(prevItem, prevEl, payload)
+
+    const updated = await api.patchDataGovernance(pid, elementId, payload)
+    applyDataItem(updated)
+    const idx = elements.value.findIndex((e) => e.id === elementId)
+    if (idx >= 0) {
+      const el = elements.value[idx]
+      elements.value[idx] = {
+        ...el,
+        dataGovernance: {
+          ...(el.dataGovernance ?? {}),
+          granularity: updated.granularity ?? null,
+          classification: updated.classification ?? null,
+          containsPersonalData: updated.containsPersonalData ?? null,
+          isSensitive: updated.isSensitive ?? null,
+          sensitiveCategory: updated.sensitiveCategory ?? null,
+          legalBasis: updated.legalBasis ?? null,
+          retentionMonths: updated.retentionMonths ?? null,
+          retentionTrigger: updated.retentionTrigger ?? null,
+          deletionMechanism: updated.deletionMechanism ?? null,
+          residency: updated.residency ?? null,
+          confidentiality: updated.confidentiality ?? null,
+          integrity: updated.integrity ?? null,
+          availability: updated.availability ?? null,
+          stewardUserId: updated.stewardUserId ?? null,
+          systemOfRecordElementId: updated.systemOfRecordElementId ?? null,
+        },
+      }
+    }
+    scheduleDataPortfolioRefresh()
+
+    if (inverse) {
+      undo.record({
+        projectId: pid,
+        label: `Datenangaben von „${elTitle}“ geändert`,
+        context: { area: 'portfolio', elementId },
+        undo: async () => {
+          await patchDataGovernance(elementId, inverse)
+        },
+        redo: async () => {
+          await patchDataGovernance(elementId, payload)
+        },
+      })
+    }
+    return updated
   }
 
   async function ensurePortfolioLoaded(force = false): Promise<PortfolioOverviewDto | null> {
@@ -2783,10 +2915,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     elements.value.sort(
       (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.title.localeCompare(b.title),
     )
+    if (isDataElementType(normalized.elementType) || prev?.elementType !== normalized.elementType || normalized.elementType === 'ArchiMate_ApplicationComponent') {
+      scheduleDataPortfolioRefresh()
+    }
   }
 
   function removeElementLocal(elementId: string) {
     ownershipRevision.value++
+    scheduleDataPortfolioRefresh()
     elements.value = elements.value.filter((e) => e.id !== elementId)
     cleanupSynchronizationPointsForElements(new Set([elementId]))
     const removedRelIds = new Set(
@@ -2824,6 +2960,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let portfolioRefreshTimer: ReturnType<typeof setTimeout> | null = null
 
   function schedulePortfolioRefresh() {
+    scheduleDataPortfolioRefresh()
     if (!project.value || portfolioLoadedProjectId.value !== project.value.id) return
     if (portfolioRefreshTimer) clearTimeout(portfolioRefreshTimer)
     portfolioRefreshTimer = setTimeout(() => {
@@ -3638,6 +3775,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       onPortfolioTechnologyUpdated: (evt) => applyPortfolioTechnologyUpdated(evt),
       onPortfolioElementReviewUpdated: (evt) => applyPortfolioElementReviewUpdated(evt),
       onPortfolioCapabilityUpdated: (evt) => applyPortfolioCapabilityUpdated(evt),
+      onPortfolioDataUpdated: (evt) => applyPortfolioDataUpdated(evt),
       onSynchronizationPointUpdated: (dto) => {
         upsertSynchronizationPoint(dto)
         useInboxStore().invalidateTasks()
@@ -3840,6 +3978,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
     portfolioLoadedProjectId.value = null
     portfolioLoading.value = false
+    dataPortfolio.value = null
+    dataPortfolioAxis.value = 'applications'
+    dataPortfolioLoadedProjectId.value = null
+    dataPortfolioLoading.value = false
+    dataPortfolioSeq++
+    if (dataPortfolioRefreshTimer) {
+      clearTimeout(dataPortfolioRefreshTimer)
+      dataPortfolioRefreshTimer = null
+    }
     impactAnalysis.value = null
     impactLoading.value = false
     impactFocusTargetId.value = null
@@ -4046,6 +4193,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     stereotype?: string | null
     isDefaultFlow?: boolean | null
     conditionExpression?: string | null
+    crudFlags?: string | null
+    isSystemOfRecord?: boolean | null
   }) {
     const res = await api.createRelationship(requireProjectId(), payload)
     upsertRelationship(res.relationship)
@@ -4071,6 +4220,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       stereotype?: string | null
       isDefaultFlow?: boolean | null
       conditionExpression?: string | null
+      crudFlags?: string | null
+      isSystemOfRecord?: boolean | null
     },
   ): Promise<ModelRelationshipDto> {
     const pid = requireProjectId()
@@ -6250,6 +6401,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     getPortfolioItemForElement,
     getTechnologyItemForElement,
     getCapabilityItemForElement,
+    dataPortfolio,
+    dataPortfolioAxis,
+    dataPortfolioLoading,
+    getDataItemForElement,
+    ensureDataPortfolioLoaded,
+    patchDataGovernance,
+    applyPortfolioDataUpdated,
     ensurePortfolioLoaded,
     updatePortfolioConfig,
     updatePortfolioActivePlateau,

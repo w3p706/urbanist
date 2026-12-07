@@ -7,16 +7,15 @@ import PortfolioOverview from '@/components/portfolio/PortfolioOverview.vue'
 import PortfolioApplicationList from '@/components/portfolio/PortfolioApplicationList.vue'
 import PortfolioTechnologyList from '@/components/portfolio/PortfolioTechnologyList.vue'
 import PortfolioCapabilitiesSubpage from '@/components/portfolio/PortfolioCapabilitiesSubpage.vue'
-import ApplicationDetailPage from '@/components/portfolio/ApplicationDetailPage.vue'
-import TechnologyDetailPage from '@/components/portfolio/TechnologyDetailPage.vue'
-import CapabilityDetailPage from '@/components/portfolio/CapabilityDetailPage.vue'
+import PortfolioDataSubpage from '@/components/portfolio/PortfolioDataSubpage.vue'
+import PortfolioElementDetail from '@/components/portfolio/PortfolioElementDetail.vue'
 import PortfolioConfigModal from '@/components/portfolio/PortfolioConfigModal.vue'
 import PortfolioHistoryModal from '@/components/portfolio/PortfolioHistoryModal.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import { usePortfolioFilters } from '@/composables/usePortfolioFilters'
 import { usePortfolioNavigation } from '@/composables/usePortfolioNavigation'
-import { capabilityExportSource, matrixExportSource } from '@/composables/portfolioExportBridge'
+import { capabilityExportSource, dataExportSource, matrixExportSource } from '@/composables/portfolioExportBridge'
 import { exportCapabilitiesAsCsv } from '@/utils/capabilityPortfolio'
 import {
   exportPortfolioAsCsv,
@@ -31,9 +30,6 @@ import {
   isPortfolioDetailRoute,
   portfolioSubpageLocation,
   portfolioSubpageOfRoute,
-  resolveApplicationDetailTab,
-  resolveCapabilityDetailTab,
-  resolveTechnologyDetailTab,
   type PortfolioSubpage,
 } from '@/utils/portfolioRoutes'
 
@@ -84,9 +80,19 @@ function tabLocation(sub: PortfolioSubpage) {
   return portfolioSubpageLocation(nav.projectId.value, sub, nav.filterQuery.value)
 }
 
-const applicationTab = computed(() => resolveApplicationDetailTab(route.params.tab))
-const technologyTab = computed(() => resolveTechnologyDetailTab(route.params.tab))
-const capabilityTab = computed(() => resolveCapabilityDetailTab(route.params.tab))
+const detailKind = computed(() => {
+  switch (route.name) {
+    case PORTFOLIO_ROUTE_NAMES.application:
+      return 'application' as const
+    case PORTFOLIO_ROUTE_NAMES.technology:
+      return 'technology' as const
+    case PORTFOLIO_ROUTE_NAMES.capability:
+      return 'capability' as const
+    default:
+      return 'data' as const
+  }
+})
+const detailTab = computed(() => (typeof route.params.tab === 'string' ? route.params.tab : null))
 
 // ─── Export (PF-03) ─────────────────────────────────────────────────────────────────────────────
 
@@ -98,7 +104,27 @@ const capabilityVisualLabel = computed(() =>
   capabilityExportSource.value?.kind === 'matrix' ? 'Bebauungsplan' : 'Landkarte',
 )
 
+const canExportDataImage = computed(() => subpage.value === 'data' && Boolean(dataExportSource.value?.exportImage))
+const dataVisualLabel = computed(() => dataExportSource.value?.label ?? 'Ansicht')
+
 async function exportMatrix(kind: 'png' | 'pdf') {
+  if (subpage.value === 'data') {
+    const src = dataExportSource.value
+    if (!src?.exportImage || exporting.value) {
+      toast.error('Bitte zuerst die Landkarte oder die CRUD-Matrix anzeigen.')
+      return
+    }
+    exporting.value = true
+    try {
+      const file = await src.exportImage(kind)
+      toast.success(`${kind.toUpperCase()} exportiert: ${file}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : `${kind.toUpperCase()}-Export fehlgeschlagen.`)
+    } finally {
+      exporting.value = false
+    }
+    return
+  }
   if (subpage.value === 'capabilities') {
     const capSrc = capabilityExportSource.value
     if (!capSrc || exporting.value) {
@@ -149,6 +175,15 @@ async function exportMatrix(kind: 'png' | 'pdf') {
 function exportCsv() {
   const cfg = workspace.portfolioConfig
   const projectName = workspace.project?.name || 'Workspace'
+  if (subpage.value === 'data') {
+    const src = dataExportSource.value
+    if (!src) {
+      toast.error('Das Datenportfolio ist noch nicht geladen.')
+      return
+    }
+    toast.success(`CSV exportiert: ${src.exportCsv()}`)
+    return
+  }
   if (subpage.value === 'capabilities') {
     toast.success(
       `CSV exportiert: ${exportCapabilitiesAsCsv(filters.filteredCapabilities.value, cfg?.currencyCode ?? 'CHF', projectName)}`,
@@ -249,8 +284,16 @@ function onBodyScroll() {
                   {{ capabilityVisualLabel }} als PDF
                 </button>
               </template>
+              <template v-else-if="subpage === 'data'">
+                <button type="button" role="menuitem" class="shell-menu-item" :disabled="!canExportDataImage || exporting" @click="close(); exportMatrix('png')">
+                  {{ dataVisualLabel }} als PNG
+                </button>
+                <button type="button" role="menuitem" class="shell-menu-item" :disabled="!canExportDataImage || exporting" @click="close(); exportMatrix('pdf')">
+                  {{ dataVisualLabel }} als PDF
+                </button>
+              </template>
               <button type="button" role="menuitem" class="shell-menu-item" @click="close(); exportCsv()">
-                Liste als CSV
+                {{ subpage === 'data' ? (dataExportSource?.kind === 'crud' ? 'CRUD-Matrix als CSV' : 'Dateninventar als CSV') : 'Liste als CSV' }}
                 <span class="shell-menu-item-end">aktuelle Filter</span>
               </button>
             </template>
@@ -280,28 +323,12 @@ function onBodyScroll() {
       </header>
 
       <!-- Detail pages use the whole work area (PF-40) -->
-      <ApplicationDetailPage
-        v-if="route.name === PORTFOLIO_ROUTE_NAMES.application"
-        :key="`app-${detailElementId}`"
+      <PortfolioElementDetail
+        v-if="isDetail"
+        :key="`${detailKind}-${detailElementId}`"
+        :kind="detailKind"
         :element-id="detailElementId"
-        :tab="applicationTab"
-        @open-impact="emit('open-impact', $event)"
-        @show-in-model="emit('show-in-model', $event)"
-      />
-      <TechnologyDetailPage
-        v-else-if="route.name === PORTFOLIO_ROUTE_NAMES.technology"
-        :key="`tech-${detailElementId}`"
-        :element-id="detailElementId"
-        :tab="technologyTab"
-        @open-impact="emit('open-impact', $event)"
-        @show-in-model="emit('show-in-model', $event)"
-      />
-
-      <CapabilityDetailPage
-        v-else-if="route.name === PORTFOLIO_ROUTE_NAMES.capability"
-        :key="`cap-${detailElementId}`"
-        :element-id="detailElementId"
-        :tab="capabilityTab"
+        :tab="detailTab"
         @open-impact="emit('open-impact', $event)"
         @show-in-model="emit('show-in-model', $event)"
       />
@@ -315,6 +342,11 @@ function onBodyScroll() {
         />
         <PortfolioCapabilitiesSubpage
           v-else-if="subpage === 'capabilities'"
+          @open-impact="emit('open-impact', $event)"
+          @show-in-model="emit('show-in-model', $event)"
+        />
+        <PortfolioDataSubpage
+          v-else-if="subpage === 'data'"
           @open-impact="emit('open-impact', $event)"
           @show-in-model="emit('show-in-model', $event)"
         />

@@ -193,6 +193,14 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 "get_technology_portfolio",
                 "Lädt alle relevanten Technologieelemente (ArchiMate System Software, Node, Technology Service) inkl. Hersteller-Supportende, Standardstatus (Freigegeben/Erprobung/Eingeschränkt/Ausgemustert), Review, verknüpften Applikationen und fehlenden Angaben."),
             CreateTool(
+                GetDataPortfolioAsync,
+                "get_data_portfolio",
+                "Lädt das Datenportfolio des Workspaces (Business Objects und Data Objects) inkl. Klassifikation, Personendaten (DSG/DSGVO), Rechtsgrundlage, Aufbewahrung, Schutzbedarf (C/I/A), Datenstandort, Owner/Steward, führendem System (System of Record), Schreiber-/Leser-Anzahl, Qualitätsscore, Konflikten und Pflegebedarf. Filter für Personendaten, Klassifikation, Ebene, Konflikte und Pflegebedarf."),
+            CreateTool(
+                GetCrudMatrixAsync,
+                "get_crud_matrix",
+                "Lädt die CRUD-Matrix (Datenobjekte × Applikationen oder Prozesse) mit effektiven C/R/U/D-Rechten (explizit oder aus dem AccessType abgeleitet), führenden Systemen und Konflikten (Master-Konflikt, abgelöstes führendes System, widersprüchliche Quelle)."),
+            CreateTool(
                 GetCapabilityPortfolioAsync,
                 "get_capability_portfolio",
                 "Lädt das Capability Portfolio des Workspaces inkl. L1–L3-Hierarchie, Domänengruppe, Klassifikation, 6-dimensionalen Reifegraden (Ist/Soll inkl. abgeleiteter Technologie-Gesundheit), deduplizierten Applikations-/Kosten-Rollups, Wirkungskette (Ziele, Wertströme, Prozesse, Services, Daten), Plateau-Steuerungsentscheiden und Pflegebedarf."),
@@ -259,7 +267,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             list.Add(CreateTool(
                 UpdateRelationshipFieldsAsync,
                 "update_relationship_fields",
-                "Bearbeitet gezielt Felder einer bestehenden Beziehung (Name, Beschreibung, Beziehungstyp, AccessType, InfluenceModifier, IsDirected, UML-Multiplizitäten/-Rollen/Stereotyp, BPMN DefaultFlow/ConditionExpression). Nicht angegebene Parameter bleiben unverändert."));
+                "Bearbeitet gezielt Felder einer bestehenden Beziehung (Name, Beschreibung, Beziehungstyp, AccessType, InfluenceModifier, IsDirected, CRUD-Flags/führende Quelle bei Access, UML-Multiplizitäten/-Rollen/Stereotyp, BPMN DefaultFlow/ConditionExpression). Nicht angegebene Parameter bleiben unverändert."));
             list.Add(CreateTool(
                 UpdateViewFieldsAsync,
                 "update_view_fields",
@@ -304,6 +312,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 UpdateTechnologyGovernanceAsync,
                 "update_technology_governance",
                 "Pflegt Hersteller-Supportende (YYYY-MM-DD), Standardstatus (Approved, Trial, Restricted, Retired) und jährliche Betriebskosten direkt am semantischen Technologieelement (System Software, Node, Technology Service) inkl. Historisierung & SignalR-Sync. Die Kosten werden gleichmässig auf die nutzenden Applikationen umgelegt (ausgemusterte ausgenommen)."));
+            list.Add(CreateTool(
+                UpdateDataGovernanceAsync,
+                "update_data_governance",
+                "Pflegt die Datenangaben (Compliance und Schutzbedarf) eines Business Objects oder Data Objects: Granularität, Klassifikation (Public/Internal/Confidential/Secret), Personendaten, besonders schützenswerte Daten, Rechtsgrundlage, Aufbewahrungsfrist und Auslöser, Löschmechanismus, Datenstandort, Schutzbedarf (Vertraulichkeit/Integrität/Verfügbarkeit) und führendes System (Application Component) inkl. Historisierung & SignalR-Sync. Mit 'CLEAR' wird ein Feld geleert."));
             list.Add(CreateTool(
                 AssessCapabilityPortfolioAsync,
                 "assess_capability_portfolio",
@@ -1761,6 +1773,24 @@ public sealed partial class AiModelChatTools : IChatToolHost
                     setters.SetProperty(e => e.TechnologyStandardStatus, (string?)null);
                     setters.SetProperty(e => e.TechnologyAnnualCost, (decimal?)null);
                 }
+                if (typeChanged && !DataGovernanceElementTypes.IsSupported(newElementType))
+                {
+                    setters.SetProperty(e => e.DataGranularity, (string?)null);
+                    setters.SetProperty(e => e.DataClassification, (string?)null);
+                    setters.SetProperty(e => e.DataContainsPersonalData, (bool?)null);
+                    setters.SetProperty(e => e.DataIsSensitive, (bool?)null);
+                    setters.SetProperty(e => e.DataSensitiveCategory, (string?)null);
+                    setters.SetProperty(e => e.DataLegalBasis, (string?)null);
+                    setters.SetProperty(e => e.DataRetentionMonths, (int?)null);
+                    setters.SetProperty(e => e.DataRetentionTrigger, (string?)null);
+                    setters.SetProperty(e => e.DataDeletionMechanism, (string?)null);
+                    setters.SetProperty(e => e.DataResidency, (string?)null);
+                    setters.SetProperty(e => e.DataConfidentiality, (string?)null);
+                    setters.SetProperty(e => e.DataIntegrity, (string?)null);
+                    setters.SetProperty(e => e.DataAvailability, (string?)null);
+                    setters.SetProperty(e => e.DataStewardUserId, (Guid?)null);
+                    setters.SetProperty(e => e.DataSystemOfRecordElementId, (Guid?)null);
+                }
             }, ct);
         }
 
@@ -1849,6 +1879,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
         [Description("Optionaler Stereotyp.")] string? stereotype = null,
         [Description("Optionales BPMN DefaultFlow-Flag (SequenceFlow).")] bool? isDefaultFlow = null,
         [Description("Optionale BPMN ConditionExpression (SequenceFlow).")] string? conditionExpression = null,
+        [Description("Optionale explizite CRUD-Flags einer Access-Beziehung (Teilmenge von C, R, U, D, z. B. 'CRU'). Leerer String löscht die Flags (Fallback auf AccessType).")] string? crudFlags = null,
+        [Description("Optional: markiert eine Access-Beziehung als führende Quelle (System of Record) des Datenobjekts.")] bool? isSystemOfRecord = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -1923,6 +1955,31 @@ public sealed partial class AiModelChatTools : IChatToolHost
             ? (string.IsNullOrWhiteSpace(conditionExpression) ? null : conditionExpression.Trim())
             : (typeChanged && newType != RelationshipTypes.SequenceFlow ? null : rel.ConditionExpression);
 
+        string? newCrudFlags;
+        if (crudFlags is not null)
+        {
+            if (string.IsNullOrWhiteSpace(crudFlags))
+            {
+                newCrudFlags = null;
+            }
+            else
+            {
+                newCrudFlags = CrudFlags.Normalize(crudFlags);
+                if (newCrudFlags is null)
+                {
+                    return ToolError("update_relationship_fields", "edit", $"Ungültige crudFlags '{crudFlags}'. Erlaubt: Teilmenge der Buchstaben C, R, U, D.");
+                }
+            }
+        }
+        else
+        {
+            newCrudFlags = typeChanged && newType != RelationshipTypes.Access ? null : rel.CrudFlags;
+        }
+
+        var newIsSystemOfRecord = isSystemOfRecord.HasValue
+            ? isSystemOfRecord.Value
+            : (typeChanged && newType != RelationshipTypes.Access ? false : rel.IsSystemOfRecord);
+
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 rel.SourceElement!.ElementType,
                 rel.TargetElement!.ElementType,
@@ -1938,7 +1995,9 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 newTargetRole,
                 newStereotype,
                 newIsDefaultFlow,
-                newCondition))
+                newCondition,
+                newCrudFlags,
+                newIsSystemOfRecord))
         {
             return ToolError("update_relationship_fields", "edit", validationError ?? "Ungültige Beziehungseigenschaften.");
         }
@@ -1956,6 +2015,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
         rel.Stereotype = newStereotype;
         rel.IsDefaultFlow = newIsDefaultFlow;
         rel.ConditionExpression = newCondition;
+        rel.CrudFlags = newCrudFlags;
+        rel.IsSystemOfRecord = newIsSystemOfRecord;
 
         await _db.SaveChangesAsync(ct);
 

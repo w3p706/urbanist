@@ -488,7 +488,7 @@ public sealed partial class ModelAnalysisService
             EvaluateMotivationAndMigrationClosureRule(ctx, scopedElements),
             EvaluateCompletenessAndNotationRule(ctx, scopedElements, scopedRelationships, activeMemberIds),
             EvaluateSpofAndTechRiskRule(ctx, scopedElements, today),
-            EvaluateRedundancyAndDataSiloRule(ctx, scopedElements),
+            EvaluateRedundancyAndDataSiloRule(ctx, scopedElements, today),
             EvaluatePortfolioAndGovernanceRule(ctx, scopedElements, today)
         };
 
@@ -1051,7 +1051,8 @@ public sealed partial class ModelAnalysisService
 
     private static ConsistencyRuleResultDto EvaluateRedundancyAndDataSiloRule(
         ProjectGraphContext ctx,
-        IReadOnlyList<ModelElement> scopedElements)
+        IReadOnlyList<ModelElement> scopedElements,
+        DateOnly today)
     {
         var findings = new List<ConsistencyFindingDto>();
         var scopedSet = scopedElements.Select(e => e.Id).ToHashSet();
@@ -1101,36 +1102,91 @@ public sealed partial class ModelAnalysisService
                 CanRunImpactAnalysis: true));
         }
 
-        // 2. Multiple ApplicationComponents accessing the same DataObject / BusinessObject (potential master-data redundancy)
-        var appsByDataObj = ctx.Relationships
-            .Where(r => r.RelationshipType == RelationshipTypes.Access &&
-                        r.AccessType != AccessTypes.Read &&
-                        ctx.ElementsById.TryGetValue(r.SourceElementId, out var src) &&
-                        src.ElementType == ElementTypes.ArchiMateApplicationComponent &&
-                        ctx.ElementsById.TryGetValue(r.TargetElementId, out var tgt) &&
-                        (tgt.ElementType == ElementTypes.ArchiMateDataObject || tgt.ElementType == ElementTypes.ArchiMateBusinessObject) &&
-                        scopedSet.Contains(tgt.Id))
-            .GroupBy(r => r.TargetElementId)
-            .Where(g => g.Select(x => x.SourceElementId).Distinct().Count() >= 2);
+        // 2. Data governance (CRUD based): master conflicts, retiring systems of record, missing deletion concept.
+        //    Writers are derived from effective CRUD flags (explicit flags, else the access type fallback).
+        var risks = ctx.AppPortfolioByElementId.ToDictionary(
+            kv => kv.Key,
+            kv => new DataApplicationRisk(kv.Key, kv.Value.EffectiveRecommendation, kv.Value.EndOfLifeDate));
+        var dataAnalysis = DataGovernanceCalculator.Analyze(ctx.Elements, ctx.Relationships, risks, today);
 
-        foreach (var grp in appsByDataObj)
+        string AppNames(IEnumerable<Guid> ids) => string.Join(", ", ids
+            .Where(ctx.ElementsById.ContainsKey)
+            .Select(id => FormatElementName(ctx.ElementsById[id]))
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+
+        foreach (var dataObj in scopedElements.Where(e => DataGovernanceElementTypes.IsSupported(e.ElementType)))
         {
-            var dataObj = ctx.ElementsById[grp.Key];
-            var appNames = grp.Select(x => x.SourceElementId).Distinct()
-                .Select(id => FormatElementName(ctx.ElementsById[id]))
-                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            if (!dataAnalysis.Objects.TryGetValue(dataObj.Id, out var info)) continue;
 
-            findings.Add(new ConsistencyFindingDto(
-                Severity: "Warning",
-                Code: "REDUNDANT_DATA_ACCESS",
-                Message: $"Potenzielle Daten-Redundanz: {appNames.Count} Applikationen greifen schreibend/allgemein auf „{FormatElementName(dataObj)}“ zu ({string.Join(", ", appNames)}).",
-                ElementId: dataObj.Id,
-                ElementTitle: dataObj.Title,
-                ElementAlias: dataObj.Alias,
-                ElementType: dataObj.ElementType,
-                Hint: "Führendes System (System of Record) klären oder reine Lesezugriffe explizit als AccessType='Read' markieren.",
-                CanRunImpactAnalysis: true));
+            // Potential master-data redundancy: several writers, but no system of record defined (suppressed once a SoR exists).
+            if (info.Conflicts.Any(c => c.Code == DataConflictCodes.MasterConflict))
+            {
+                findings.Add(new ConsistencyFindingDto(
+                    Severity: "Warning",
+                    Code: "REDUNDANT_DATA_ACCESS",
+                    Message: $"Potenzielle Daten-Redundanz: {info.WriterApplicationIds.Count} Applikationen schreiben auf „{FormatElementName(dataObj)}“ ({AppNames(info.WriterApplicationIds)}), ein führendes System ist nicht festgelegt.",
+                    ElementId: dataObj.Id,
+                    ElementTitle: dataObj.Title,
+                    ElementAlias: dataObj.Alias,
+                    ElementType: dataObj.ElementType,
+                    Hint: "Führendes System (System of Record) am Datenobjekt oder an der Zugriffsbeziehung festlegen oder reine Lesezugriffe als CRUD „R“ bzw. AccessType „Read“ erfassen.",
+                    CanRunImpactAnalysis: true));
+            }
+
+            // Contradicting masters: explicit system of record vs. marked Access relationship(s).
+            foreach (var mismatch in info.Conflicts.Where(c => c.Code == DataConflictCodes.SystemOfRecordMismatch))
+            {
+                findings.Add(new ConsistencyFindingDto(
+                    Severity: "Warning",
+                    Code: "DATA_MASTER_CONFLICT",
+                    Message: $"Widersprüchliche führende Quelle für „{FormatElementName(dataObj)}“: {mismatch.Message}",
+                    ElementId: dataObj.Id,
+                    ElementTitle: dataObj.Title,
+                    ElementAlias: dataObj.Alias,
+                    ElementType: dataObj.ElementType,
+                    Hint: "Genau ein führendes System festlegen: entweder am Datenobjekt oder an genau einer Zugriffsbeziehung.",
+                    CanRunImpactAnalysis: true));
+            }
+
+            foreach (var retiring in info.Conflicts.Where(c => c.Code == DataConflictCodes.SystemOfRecordRetiring))
+            {
+                var sorName = retiring.ApplicationElementId.HasValue && ctx.ElementsById.TryGetValue(retiring.ApplicationElementId.Value, out var sorEl)
+                    ? FormatElementName(sorEl)
+                    : "unbekannt";
+                findings.Add(new ConsistencyFindingDto(
+                    Severity: "Warning",
+                    Code: "SYSTEM_OF_RECORD_RETIRING",
+                    Message: $"Das führende System „{sorName}“ von „{FormatElementName(dataObj)}“ wird abgelöst oder erreicht innerhalb von {DataGovernanceCalculator.RetiringHorizonMonths} Monaten das Lebensende.",
+                    ElementId: dataObj.Id,
+                    ElementTitle: dataObj.Title,
+                    ElementAlias: dataObj.Alias,
+                    ElementType: dataObj.ElementType,
+                    Hint: "Nachfolgesystem als neue führende Quelle festlegen und Datenmigration planen.",
+                    CanRunImpactAnalysis: true));
+            }
+
+            if (dataObj.DataContainsPersonalData == true && string.IsNullOrWhiteSpace(dataObj.DataDeletionMechanism))
+            {
+                var retireApps = info.WriterApplicationIds
+                    .Concat(info.ResolvedSystemOfRecordId.HasValue ? [info.ResolvedSystemOfRecordId.Value] : [])
+                    .Distinct()
+                    .Where(id => ctx.AppPortfolioByElementId.TryGetValue(id, out var m) &&
+                                 m.EffectiveRecommendation == PortfolioRecommendations.Retire)
+                    .ToList();
+                if (retireApps.Count > 0)
+                {
+                    findings.Add(new ConsistencyFindingDto(
+                        Severity: "Warning",
+                        Code: "DELETION_CONCEPT_MISSING",
+                        Message: $"Personendaten „{FormatElementName(dataObj)}“ werden von einer abzulösenden Applikation ({AppNames(retireApps)}) geschrieben oder geführt, aber es ist kein Löschmechanismus erfasst.",
+                        ElementId: dataObj.Id,
+                        ElementTitle: dataObj.Title,
+                        ElementAlias: dataObj.Alias,
+                        ElementType: dataObj.ElementType,
+                        Hint: "Löschmechanismus erfassen, damit Personendaten bei der Ablösung nachweisbar gelöscht oder migriert werden.",
+                        CanRunImpactAnalysis: true));
+                }
+            }
         }
 
         var status = findings.Any(f => f.Severity == "Warning") ? "Warning" : "Passed";
@@ -1807,7 +1863,8 @@ public sealed partial class ModelAnalysisService
         string? BusinessCriticality,
         string? LifecycleStatus,
         decimal? AnnualOperatingCost,
-        string? ActivePlateauTargetStatus);
+        string? ActivePlateauTargetStatus,
+        DateOnly? EndOfLifeDate = null);
 
     private sealed record CapabilityMetaSnapshot(
         string? Differentiation,
@@ -1943,7 +2000,8 @@ public sealed partial class ModelAnalysisService
                 BusinessCriticality: assessment?.BusinessCriticality,
                 LifecycleStatus: assessment?.LifecycleStatus,
                 AnnualOperatingCost: assessment?.AnnualOperatingCost,
-                ActivePlateauTargetStatus: targetStatus);
+                ActivePlateauTargetStatus: targetStatus,
+                EndOfLifeDate: assessment?.EndOfLifeDate);
         }
 
         var capMetaById = new Dictionary<Guid, CapabilityMetaSnapshot>();

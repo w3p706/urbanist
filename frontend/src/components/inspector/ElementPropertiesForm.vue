@@ -30,6 +30,9 @@ import {
   ALL_BPMN_LOOP_CHARACTERISTICS,
   BPMN_EVENT_DEFINITION_LABELS,
   BPMN_LOOP_CHARACTERISTIC_LABELS,
+  DATA_CLASSIFICATION_LABELS,
+  DATA_CONFLICT_LABELS,
+  DATA_RESIDENCY_LABELS,
   ELEMENT_TYPE_META,
   TECHNOLOGY_STANDARD_STATUS_LABELS,
   formatUmlStereotype,
@@ -41,6 +44,7 @@ import {
   isBpmnEventType,
   isBpmnResizableType,
   isBpmnSubProcessType,
+  isDataElementType,
   isOwnerRelevantElementType,
   isTechnologyElementType,
   isUmlElement,
@@ -63,7 +67,9 @@ import {
   type InspectorSectionId,
   type InspectorSectionState,
 } from '@/utils/inspectorSectionState'
+import { elementHasNotationSection } from '@/utils/elementDetailTabs'
 import { getRecommendationStyle } from '@/utils/portfolioCalculator'
+import { formatDataMissingField, formatRetention } from '@/utils/dataPortfolio'
 
 /**
  * Property sections of a model element (identity, usage, description, ownership, notation, data, catalog, tags,
@@ -77,9 +83,16 @@ const props = withDefaults(
     nodeId?: string | null
     /** Sections to leave out (e.g. the portfolio data when the popup shows the portfolio tabs). */
     hiddenSections?: readonly InspectorSectionId[]
+    /** Whitelist: only these sections are shown (the tabs of the element detail view). */
+    visibleSections?: readonly InspectorSectionId[]
     showNav?: boolean
+    /**
+     * Flat presentation (element detail view): no jump bar, sections as static headings, no own save bar – the shell
+     * saves every tab with one button.
+     */
+    flat?: boolean
   }>(),
-  { nodeId: null, hiddenSections: () => [], showNav: true },
+  { nodeId: null, hiddenSections: () => [], visibleSections: undefined, showNav: true, flat: false },
 )
 
 const emit = defineEmits<{
@@ -117,8 +130,14 @@ const selectedElementIsApplicationComponent = computed(
 )
 const selectedElementIsPortfolioTechnology = computed(() => isTechnologyElementType(element.value?.elementType))
 const selectedElementIsCapability = computed(() => element.value?.elementType === 'ArchiMate_Capability')
+const selectedElementIsDataObject = computed(() => isDataElementType(element.value?.elementType))
+const selectedDataGovernance = computed(() => element.value?.dataGovernance ?? null)
+const selectedDataItem = computed(() =>
+  selectedElementIsDataObject.value && element.value ? workspace.getDataItemForElement(element.value.id) : null,
+)
 const selectedElementHasPortfolioLink = computed(
   () =>
+    selectedElementIsDataObject.value ||
     selectedElementIsApplicationComponent.value ||
     selectedElementIsPortfolioTechnology.value ||
     selectedElementIsCapability.value,
@@ -674,19 +693,7 @@ async function jumpToSection(id: string) {
   container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
 }
 
-const selectedElementHasNotation = computed(() => {
-  const el = element.value
-  if (!el) return false
-  return (
-    selectedElementIsBpmn.value ||
-    selectedElementIsUml.value ||
-    Boolean(el.stereotype) ||
-    Boolean(selectedElementMeta.value?.supportsAttributes) ||
-    (el.attributes?.length ?? 0) > 0 ||
-    Boolean(selectedElementMeta.value?.supportsOperations) ||
-    (el.operations?.length ?? 0) > 0
-  )
-})
+const selectedElementHasNotation = computed(() => (element.value ? elementHasNotationSection(element.value) : false))
 
 /** Sections an element actually has; sections without content are left out (MO-40). */
 const elementSectionSet = computed(() => {
@@ -697,15 +704,48 @@ const elementSectionSet = computed(() => {
   present.add('description')
   if (isOwnerRelevantElementType(el.elementType)) present.add('ownership')
   if (selectedElementHasNotation.value) present.add('notation')
-  if (selectedElementHasPortfolioLink.value || el.elementType === 'ArchiMate_ImplementationEvent') {
-    present.add('data')
-  }
+  if (selectedElementHasPortfolioLink.value) present.add('data')
+  if (el.elementType === 'ArchiMate_ImplementationEvent') present.add('sync')
   if (el.catalogReference || workspace.canEditPackage(el.packageId)) present.add('catalog')
   if (canEditSelectedElement.value || formTags.value.length > 0) present.add('tags')
   present.add('usage')
   if (node.value) present.add('layout')
   for (const hidden of props.hiddenSections) present.delete(hidden)
+  if (props.visibleSections) {
+    for (const id of [...present]) if (!props.visibleSections.includes(id)) present.delete(id)
+  }
   return present
+})
+
+/** Sections whose drafts differ from the element, so the detail view can mark the tab they sit in. */
+const dirtySections = computed(() => {
+  const dirty = new Set<InspectorSectionId>()
+  const el = element.value
+  if (!el || !isDirty.value) return dirty
+  if (formTitle.value !== el.title || formAlias.value !== (el.alias || '') || formPackageId.value !== el.packageId) {
+    dirty.add('identity')
+  }
+  if (formDescription.value !== (el.description || '') || formNotes.value !== (el.notes || '')) dirty.add('description')
+  const draftTags = JSON.stringify(formTags.value.map((t) => [t.key, t.value]))
+  if (draftTags !== JSON.stringify((el.tags || []).map((t) => [t.key, t.value]))) dirty.add('tags')
+  if (
+    formStereotype.value !== (el.stereotype || '') ||
+    formAttributesText.value !== (el.attributes || []).join('\n') ||
+    formOperationsText.value !== (el.operations || []).join('\n') ||
+    formBpmnEventDef.value !== (el.bpmnEventDefinition ?? 'None') ||
+    formBpmnIsInterrupting.value !== (el.bpmnIsInterrupting !== false) ||
+    formBpmnLoop.value !== (el.bpmnLoopCharacteristic ?? 'None') ||
+    formBpmnIsForCompensation.value !== Boolean(el.bpmnIsForCompensation) ||
+    formBpmnIsAdHoc.value !== Boolean(el.bpmnIsAdHoc) ||
+    formBpmnIsExpanded.value !== (el.bpmnIsExpanded !== false) ||
+    formBpmnIsCollection.value !== Boolean(el.bpmnIsCollection) ||
+    formBpmnDataState.value !== (el.bpmnDataState || '')
+  ) {
+    dirty.add('notation')
+  }
+  // Something is marked dirty but no tracked field differs (e.g. catalog input): attribute it to the identity
+  if (dirty.size === 0) dirty.add('identity')
+  return dirty
 })
 
 const navSections = computed(() =>
@@ -721,13 +761,14 @@ defineExpose({
   discard: discardElementChanges,
   jumpToSection,
   navSections,
+  dirtySections,
 })
 </script>
 
 <template>
   <div ref="rootRef" class="element-properties-form">
     <template v-if="element">
-      <InspectorSectionNav v-if="showNav" :sections="navSections" @jump="jumpToSection" />
+      <InspectorSectionNav v-if="showNav && !flat" :sections="navSections" @jump="jumpToSection" />
 
       <!-- 1. Identität -->
       <InspectorSection
@@ -736,6 +777,7 @@ defineExpose({
         id="identity"
         :title="SECTION_LABELS.identity"
         :open="isOpen('identity')"
+        :static="flat"
         @toggle="toggleSection('identity')"
       >
         <template #actions>
@@ -843,6 +885,7 @@ defineExpose({
         id="usage"
         :title="SECTION_LABELS.usage"
         :open="isOpen('usage')"
+        :static="flat"
         @toggle="toggleSection('usage')"
       >
         <template #actions>
@@ -1012,6 +1055,7 @@ defineExpose({
         id="description"
         :title="SECTION_LABELS.description"
         :open="isOpen('description')"
+        :static="flat"
         @toggle="toggleSection('description')"
       >
         <fieldset :disabled="!canEditSelectedElement" class="inspector-fieldset">
@@ -1046,6 +1090,7 @@ defineExpose({
         id="ownership"
         :title="SECTION_LABELS.ownership"
         :open="isOpen('ownership')"
+        :static="flat"
         @toggle="toggleSection('ownership')"
       >
         <EntityOwnershipPanel
@@ -1062,6 +1107,7 @@ defineExpose({
         id="notation"
         :title="SECTION_LABELS.notation"
         :open="isOpen('notation')"
+        :static="flat"
         @toggle="toggleSection('notation')"
       >
         <fieldset :disabled="!canEditSelectedElement" class="inspector-fieldset">
@@ -1244,6 +1290,7 @@ defineExpose({
         id="data"
         :title="SECTION_LABELS.data"
         :open="isOpen('data')"
+        :static="flat"
         @toggle="toggleSection('data')"
       >
       <div v-if="selectedElementHasPortfolioLink && element" class="portfolio-compact-row">
@@ -1285,6 +1332,12 @@ defineExpose({
             {{ TECHNOLOGY_STANDARD_STATUS_LABELS[element.technologyStandardStatus] }}
           </span>
           <span
+            v-else-if="selectedElementIsDataObject && selectedDataGovernance?.classification"
+            class="portfolio-tech-pill"
+          >
+            {{ DATA_CLASSIFICATION_LABELS[selectedDataGovernance.classification] }}
+          </span>
+          <span
             v-else-if="selectedElementIsCapability && selectedCapabilityItem"
             class="portfolio-tech-pill"
           >
@@ -1302,9 +1355,55 @@ defineExpose({
         </button>
       </div>
 
+      <dl v-if="selectedElementIsDataObject && element" class="data-summary" aria-label="Datenangaben">
+        <div>
+          <dt>Personendaten</dt>
+          <dd>
+            {{
+              selectedDataGovernance?.containsPersonalData == null
+                ? 'Offen'
+                : selectedDataGovernance.containsPersonalData
+                  ? selectedDataGovernance.isSensitive
+                    ? 'Ja, besonders schützenswert'
+                    : 'Ja'
+                  : 'Nein'
+            }}
+          </dd>
+        </div>
+        <div>
+          <dt>Aufbewahrung</dt>
+          <dd>{{ formatRetention(selectedDataGovernance?.retentionMonths) }}</dd>
+        </div>
+        <div>
+          <dt>Datenhaltung</dt>
+          <dd>{{ selectedDataGovernance?.residency ? DATA_RESIDENCY_LABELS[selectedDataGovernance.residency] : '–' }}</dd>
+        </div>
+        <div v-if="selectedDataItem">
+          <dt>Führendes System</dt>
+          <dd>{{ selectedDataItem.systemOfRecordTitle || '–' }}</dd>
+        </div>
+        <div v-if="selectedDataItem && selectedDataItem.missingFields.length > 0" class="data-summary-needs">
+          <dt>Pflegebedarf</dt>
+          <dd>{{ selectedDataItem.missingFields.map(formatDataMissingField).join(' · ') }}</dd>
+        </div>
+        <div v-if="selectedDataItem && selectedDataItem.conflictCodes.length > 0" class="data-summary-needs">
+          <dt>Konflikte</dt>
+          <dd>{{ selectedDataItem.conflictCodes.map((c) => DATA_CONFLICT_LABELS[c]).join(' · ') }}</dd>
+        </div>
+      </dl>
+      </InspectorSection>
 
+      <!-- Synchronisation (Implementation Event) -->
+      <InspectorSection
+        :id-prefix="sectionIdPrefix"
+        v-if="elementSectionSet.has('sync')"
+        id="sync"
+        :title="SECTION_LABELS.sync"
+        :open="isOpen('sync')"
+        :static="flat"
+        @toggle="toggleSection('sync')"
+      >
         <SynchronizationPointSection
-          v-if="element.elementType === 'ArchiMate_ImplementationEvent'"
           :key="`sync-${element.id}`"
           :element-id="element.id"
           :pending-title="formTitle"
@@ -1318,6 +1417,7 @@ defineExpose({
         id="catalog"
         :title="SECTION_LABELS.catalog"
         :open="isOpen('catalog')"
+        :static="flat"
         @toggle="toggleSection('catalog')"
       >
         <div v-if="element.catalogReference" class="catalog-reference-head">
@@ -1352,10 +1452,11 @@ defineExpose({
         <PublicPortfolioProfile
           v-if="
             element.catalogReference &&
-            element.elementType === 'ArchiMate_ApplicationComponent'
+            (element.elementType === 'ArchiMate_ApplicationComponent' || selectedElementIsDataObject)
           "
           :profile="element.catalogReference"
           :purpose="element.description"
+          :kind="selectedElementIsDataObject ? 'data' : undefined"
         />
       </InspectorSection>
 
@@ -1366,6 +1467,7 @@ defineExpose({
         id="tags"
         :title="SECTION_LABELS.tags"
         :open="isOpen('tags')"
+        :static="flat"
         @toggle="toggleSection('tags')"
       >
         <template #actions>
@@ -1409,6 +1511,7 @@ defineExpose({
         id="layout"
         :title="SECTION_LABELS.layout"
         :open="isOpen('layout')"
+        :static="flat"
         @toggle="toggleSection('layout')"
       >
         <div class="layout-rows">
@@ -1496,7 +1599,7 @@ defineExpose({
         </div>
       </InspectorSection>
 
-      <div v-if="canEditSelectedElement" class="inspector-save-bar">
+      <div v-if="canEditSelectedElement && !flat" class="inspector-save-bar">
         <button
           class="btn btn-primary btn-sm"
           type="button"
@@ -1512,7 +1615,10 @@ defineExpose({
       </div>
 
       <!-- Danger zone -->
-      <div v-if="workspace.canManageElement(element?.id)" class="section danger-zone">
+      <div
+        v-if="workspace.canManageElement(element?.id) && (!flat || elementSectionSet.has('identity'))"
+        class="section danger-zone"
+      >
         <button
           class="btn btn-danger-outline btn-sm full-width"
           type="button"

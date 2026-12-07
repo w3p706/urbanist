@@ -82,6 +82,26 @@ public sealed class ImportElement
     public string? TechnologyStandardStatus { get; set; }
     public decimal? TechnologyAnnualCost { get; set; }
     public string? LastReviewedAt { get; set; }
+    public ImportDataGovernance? DataGovernance { get; set; }
+}
+
+/// <summary>Data-governance attributes of a Business Object / Data Object (owner and steward are not exported).</summary>
+public sealed class ImportDataGovernance
+{
+    public string? Granularity { get; set; }
+    public string? Classification { get; set; }
+    public bool? ContainsPersonalData { get; set; }
+    public bool? IsSensitive { get; set; }
+    public string? SensitiveCategory { get; set; }
+    public string? LegalBasis { get; set; }
+    public int? RetentionMonths { get; set; }
+    public string? RetentionTrigger { get; set; }
+    public string? DeletionMechanism { get; set; }
+    public string? Residency { get; set; }
+    public string? Confidentiality { get; set; }
+    public string? Integrity { get; set; }
+    public string? Availability { get; set; }
+    public Guid? SystemOfRecordElementId { get; set; }
 }
 
 public sealed class ImportRelationship
@@ -102,6 +122,8 @@ public sealed class ImportRelationship
     public string? Stereotype { get; set; }
     public bool? IsDefaultFlow { get; set; }
     public string? ConditionExpression { get; set; }
+    public string? CrudFlags { get; set; }
+    public bool? IsSystemOfRecord { get; set; }
 }
 
 public sealed class ImportView

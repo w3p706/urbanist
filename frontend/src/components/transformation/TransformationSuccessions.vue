@@ -71,7 +71,7 @@ function lifecycleOf(item: ApplicationPortfolioItemDto): string {
               <span class="su-date">Stilllegung: {{ retirementOf(row.predecessor) }}</span>
               <router-link
                 class="su-open"
-                :to="data.detailLocation(row.predecessor.elementId, 'data')"
+                :to="data.detailLocation(row.predecessor.elementId, 'operations')"
                 title="Lebenszyklus und Nachfolge im Portfolio öffnen"
                 :aria-label="`${row.predecessor.title}: Lebenszyklus und Nachfolge im Portfolio öffnen`"
                 @click.stop
@@ -82,7 +82,7 @@ function lifecycleOf(item: ApplicationPortfolioItemDto): string {
             <ul class="su-lines">
               <li v-for="line in row.lines" :key="line.successorId" class="su-line">
                 <ArrowRight :size="13" class="su-arrow" aria-hidden="true" />
-                <router-link class="su-successor" :to="data.detailLocation(line.successorId, 'data')" @click.stop>
+                <router-link class="su-successor" :to="data.detailLocation(line.successorId, 'operations')" @click.stop>
                   {{ line.successorTitle }}
                 </router-link>
                 <span class="su-scope">{{ line.scope || 'Aufgabenbereich nicht beschrieben' }}</span>
@@ -118,7 +118,7 @@ function lifecycleOf(item: ApplicationPortfolioItemDto): string {
             <span class="su-date">Stilllegung: {{ retirementOf(item) }}</span>
             <router-link
               class="su-open"
-              :to="data.detailLocation(item.elementId, 'data')"
+              :to="data.detailLocation(item.elementId, 'operations')"
               title="Nachfolge im Portfolio erfassen"
               :aria-label="`${item.title}: Nachfolge im Portfolio erfassen`"
               @click.stop
@@ -145,7 +145,7 @@ function lifecycleOf(item: ApplicationPortfolioItemDto): string {
             <span class="su-date">Stilllegung: {{ retirementOf(item) }}</span>
             <router-link
               class="su-open"
-              :to="data.detailLocation(item.elementId, 'data')"
+              :to="data.detailLocation(item.elementId, 'operations')"
               title="Lebenszyklus im Portfolio öffnen"
               :aria-label="`${item.title}: Lebenszyklus im Portfolio öffnen`"
               @click.stop

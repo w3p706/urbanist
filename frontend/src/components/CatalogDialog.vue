@@ -4,8 +4,13 @@ import { api, type CatalogItem, type PublicationState } from '@/services/api'
 import { useWorkspaceStore } from '@/stores/workspace'
 import PublicPortfolioProfile from './PublicPortfolioProfile.vue'
 import {
+  ALL_DATA_CLASSIFICATIONS,
+  ALL_DATA_GRANULARITIES,
   CAPABILITY_DIFFERENTIATION_LABELS,
   CAPABILITY_DOMAIN_ROLE_LABELS,
+  DATA_CLASSIFICATION_LABELS,
+  DATA_GRANULARITY_LABELS,
+  isDataElementType,
   publicStandardLabels,
   publicStrategyLabels,
   type CapabilityDifferentiation,
@@ -27,7 +32,8 @@ const filter = ref('')
 const publisher = ref('')
 const application = source?.elementType === 'ArchiMate_ApplicationComponent'
 const capability = source?.elementType === 'ArchiMate_Capability'
-const category = ref(capability ? 'Capability' : 'Service')
+const dataObject = isDataElementType(source?.elementType)
+const category = ref(capability ? 'Capability' : dataObject ? 'Data' : 'Service')
 const title = ref(source?.title ?? '')
 const alias = ref(source?.alias ?? '')
 const description = ref(source?.description ?? '')
@@ -39,6 +45,9 @@ const profile = ref<PublicPortfolio>({
   capabilityDomainRole: capItem?.domainRole ?? capItem?.effectiveDomainRole ?? null,
   capabilityDifferentiation: capItem?.differentiation ?? null,
   capabilityStrategicImportance: capItem?.strategicImportance ?? null,
+  dataClassification: dataObject ? source?.dataGovernance?.classification ?? null : null,
+  dataContainsPersonalData: dataObject ? source?.dataGovernance?.containsPersonalData ?? null : null,
+  dataGranularity: dataObject ? source?.dataGovernance?.granularity ?? null : null,
 })
 const error = ref('')
 const message = ref('')
@@ -77,6 +86,9 @@ onMounted(() => {
         capabilityDomainRole,
         capabilityDifferentiation,
         capabilityStrategicImportance,
+        dataClassification,
+        dataContainsPersonalData,
+        dataGranularity,
       } = state.value.current
       profile.value = {
         owner,
@@ -85,6 +97,9 @@ onMounted(() => {
         capabilityDomainRole: (capabilityDomainRole as CapabilityDomainRole | null | undefined) ?? null,
         capabilityDifferentiation: (capabilityDifferentiation as CapabilityDifferentiation | null | undefined) ?? null,
         capabilityStrategicImportance: capabilityStrategicImportance ?? null,
+        dataClassification: dataClassification ?? null,
+        dataContainsPersonalData: dataContainsPersonalData ?? null,
+        dataGranularity: dataGranularity ?? null,
       }
       title.value = state.value.current.title
       alias.value = state.value.current.alias
@@ -105,6 +120,11 @@ async function publish() {
       capabilityDomainRole: profile.value.capabilityDomainRole ?? null,
       capabilityDifferentiation: profile.value.capabilityDifferentiation ?? null,
       capabilityStrategicImportance: profile.value.capabilityStrategicImportance ?? null,
+    } : {}),
+    ...(dataObject ? {
+      dataClassification: profile.value.dataClassification ?? null,
+      dataContainsPersonalData: profile.value.dataContainsPersonalData ?? null,
+      dataGranularity: profile.value.dataGranularity ?? null,
     } : {}),
     title: title.value,
     alias: alias.value,
@@ -157,19 +177,19 @@ async function release() {
         <article v-for="i in results" :key="i.id"><strong>{{ i.title }}</strong> <span v-if="i.alias">({{ i.alias }})</span>
           <small>{{ categories[i.category] }} · {{ i.publisher }} · Version {{ i.version }} {{ i.deprecated ? '· Auslaufend' : '' }}</small>
           <PublicPortfolioProfile
-            v-if="i.elementType === 'ArchiMate_ApplicationComponent' || i.elementType === 'ArchiMate_Capability'"
+            v-if="i.elementType === 'ArchiMate_ApplicationComponent' || i.elementType === 'ArchiMate_Capability' || isDataElementType(i.elementType)"
             :profile="i"
             :purpose="i.description"
-            :kind="i.elementType === 'ArchiMate_Capability' ? 'capability' : 'application'"
+            :kind="i.elementType === 'ArchiMate_Capability' ? 'capability' : isDataElementType(i.elementType) ? 'data' : 'application'"
           />
           <p v-else>{{ i.description }}</p><button v-if="packages.length && !i.deprecated && !i.isSourceWorkspace" class="btn btn-secondary" @click="run(() => adopt(i))">Als Referenz verwenden</button></article>
       </template>
       <template v-else-if="props.source?.catalogReference"><strong>{{ props.source.title }}</strong>
         <PublicPortfolioProfile
-          v-if="application || capability"
+          v-if="application || capability || dataObject"
           :profile="props.source.catalogReference"
           :purpose="props.source.description"
-          :kind="capability ? 'capability' : 'application'"
+          :kind="capability ? 'capability' : dataObject ? 'data' : 'application'"
         />
         <p>{{ props.source.catalogReference.publisher }} · Version {{ props.source.catalogReference.version }}</p>
         <button class="btn btn-secondary" @click="run(release)">Referenz lösen</button>
@@ -206,6 +226,17 @@ async function release() {
           <label>Strategische Wichtigkeit (1–5)<select v-model="profile.capabilityStrategicImportance"><option :value="null">Offen</option>
             <option v-for="n in [1,2,3,4,5]" :key="n" :value="n">{{ n }}</option></select></label>
           <p>Shared Core: Abteilungs-Workspaces können diese Unternehmens-Capability referenzieren und eigene Applikationen sowie Prozesse zuordnen.</p>
+        </template>
+        <template v-else-if="dataObject">
+          <div class="row">
+            <label>Klassifikation<select v-model="profile.dataClassification"><option :value="null">Offen</option>
+              <option v-for="c in ALL_DATA_CLASSIFICATIONS" :key="c" :value="c">{{ DATA_CLASSIFICATION_LABELS[c] }}</option></select></label>
+            <label>Granularität<select v-model="profile.dataGranularity"><option :value="null">Offen</option>
+              <option v-for="g in ALL_DATA_GRANULARITIES" :key="g" :value="g">{{ DATA_GRANULARITY_LABELS[g] }}</option></select></label>
+          </div>
+          <label>Enthält Personendaten<select v-model="profile.dataContainsPersonalData"><option :value="null">Offen</option>
+            <option :value="true">Ja</option><option :value="false">Nein</option></select></label>
+          <p>Abteilungs-Workspaces übernehmen diese Angaben als Referenz. Aufbewahrung, Rechtsgrundlage und Schutzbedarf pflegen sie lokal nicht, sondern du als Herausgeber im Quell-Workspace.</p>
         </template>
         <p>Für Mitglieder dieses Mandanten sichtbar · {{ workspace.project?.name }} · {{ source.elementType }}</p>
         <button v-if="!state?.deprecated" class="btn btn-primary" type="submit">Im Mandantenkatalog veröffentlichen</button>

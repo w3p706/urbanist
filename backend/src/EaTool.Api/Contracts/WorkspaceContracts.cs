@@ -101,7 +101,26 @@ public sealed record ModelElementDto(
     Guid? OwnerUserId = null,
     string? OwnerDisplayName = null,
     CatalogReferenceDto? CatalogReference = null,
-    decimal? TechnologyAnnualCost = null);
+    decimal? TechnologyAnnualCost = null,
+    DataGovernanceDto? DataGovernance = null);
+
+/// <summary>Data-governance attributes of a Business Object / Data Object (null on all other element types).</summary>
+public sealed record DataGovernanceDto(
+    string? Granularity,
+    string? Classification,
+    bool? ContainsPersonalData,
+    bool? IsSensitive,
+    string? SensitiveCategory,
+    string? LegalBasis,
+    int? RetentionMonths,
+    string? RetentionTrigger,
+    string? DeletionMechanism,
+    string? Residency,
+    string? Confidentiality,
+    string? Integrity,
+    string? Availability,
+    Guid? StewardUserId,
+    Guid? SystemOfRecordElementId);
 
 public sealed record CatalogReferenceDto(
     Guid EntryId,
@@ -113,7 +132,10 @@ public sealed record CatalogReferenceDto(
     string? StrategicRecommendation = null,
     string? CapabilityDomainRole = null,
     string? CapabilityDifferentiation = null,
-    int? CapabilityStrategicImportance = null);
+    int? CapabilityStrategicImportance = null,
+    string? DataClassification = null,
+    bool? DataContainsPersonalData = null,
+    string? DataGranularity = null);
 
 public sealed record ModelRelationshipDto(
     Guid Id,
@@ -132,7 +154,9 @@ public sealed record ModelRelationshipDto(
     string? TargetRole = null,
     string? Stereotype = null,
     bool? IsDefaultFlow = null,
-    string? ConditionExpression = null);
+    string? ConditionExpression = null,
+    string? CrudFlags = null,
+    bool IsSystemOfRecord = false);
 
 public sealed record ViewNodeDto(
     Guid Id,
@@ -503,7 +527,9 @@ public sealed record CreateRelationshipRequest(
     string? TargetRole = null,
     string? Stereotype = null,
     bool? IsDefaultFlow = null,
-    string? ConditionExpression = null);
+    string? ConditionExpression = null,
+    string? CrudFlags = null,
+    bool? IsSystemOfRecord = null);
 
 public sealed record CreateRelationshipResponse(
     ModelRelationshipDto Relationship,
@@ -1009,6 +1035,14 @@ public sealed class PatchRelationshipRequest
     public string? Stereotype { get; set; }
     public bool? IsDefaultFlow { get; set; }
     public string? ConditionExpression { get; set; }
+    public string? CrudFlags { get; set; }
+    public bool IsSystemOfRecord { get; set; }
+
+    [JsonIgnore]
+    public bool CrudFlagsSpecified { get; set; }
+
+    [JsonIgnore]
+    public bool IsSystemOfRecordSpecified { get; set; }
 
     [JsonIgnore]
     public bool AccessTypeSpecified { get; set; }
@@ -1151,6 +1185,18 @@ public sealed class PatchRelationshipRequestConverter : JsonConverter<PatchRelat
                 result.ConditionExpressionSpecified = true;
                 result.ConditionExpression = ReadOptionalTrimmedString(prop.Value, "conditionExpression");
             }
+            else if (string.Equals(prop.Name, "crudFlags", StringComparison.OrdinalIgnoreCase))
+            {
+                result.CrudFlagsSpecified = true;
+                result.CrudFlags = ReadOptionalTrimmedString(prop.Value, "crudFlags");
+            }
+            else if (string.Equals(prop.Name, "isSystemOfRecord", StringComparison.OrdinalIgnoreCase))
+            {
+                result.IsSystemOfRecordSpecified = true;
+                if (prop.Value.ValueKind == JsonValueKind.Null) result.IsSystemOfRecord = false;
+                else if (prop.Value.ValueKind is JsonValueKind.True or JsonValueKind.False) result.IsSystemOfRecord = prop.Value.GetBoolean();
+                else throw new JsonException("Invalid value for isSystemOfRecord.");
+            }
         }
 
         return result;
@@ -1211,6 +1257,15 @@ public sealed class PatchRelationshipRequestConverter : JsonConverter<PatchRelat
         {
             if (value.ConditionExpression is not null) writer.WriteString("conditionExpression", value.ConditionExpression);
             else writer.WriteNull("conditionExpression");
+        }
+        if (value.CrudFlagsSpecified)
+        {
+            if (value.CrudFlags is not null) writer.WriteString("crudFlags", value.CrudFlags);
+            else writer.WriteNull("crudFlags");
+        }
+        if (value.IsSystemOfRecordSpecified)
+        {
+            writer.WriteBoolean("isSystemOfRecord", value.IsSystemOfRecord);
         }
         writer.WriteEndObject();
     }

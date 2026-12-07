@@ -18,5 +18,14 @@ export interface CapabilityExportSource {
   exportImage: (format: 'png' | 'pdf') => Promise<string>
 }
 
+export interface DataExportSource {
+  kind: 'map' | 'crud' | 'list'
+  label: string
+  /** The list has no image export. */
+  exportImage?: (format: 'png' | 'pdf') => Promise<string>
+  exportCsv: () => string
+}
+
+export const dataExportSource = shallowRef<DataExportSource | null>(null)
 export const matrixExportSource = shallowRef<MatrixExportSource | null>(null)
 export const capabilityExportSource = shallowRef<CapabilityExportSource | null>(null)

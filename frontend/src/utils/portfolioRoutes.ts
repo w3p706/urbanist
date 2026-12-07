@@ -1,16 +1,18 @@
 import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
+import { mapLegacyDetailTab, type ElementDetailTabId } from '@/utils/elementDetailTabs'
 
 /**
  * Routes of the area "Portfolio" (REQ-IA-08 PF-01, PF-40). Pure helpers so that the redirect of old links and the
  * route names can be tested without a DOM.
  */
-export type PortfolioSubpage = 'overview' | 'capabilities' | 'applications' | 'technologies'
+export type PortfolioSubpage = 'overview' | 'capabilities' | 'applications' | 'technologies' | 'data'
 
 export const PORTFOLIO_SUBPAGES: readonly PortfolioSubpage[] = [
   'overview',
   'capabilities',
   'applications',
   'technologies',
+  'data',
 ]
 
 export const PORTFOLIO_SUBPAGE_LABELS: Record<PortfolioSubpage, string> = {
@@ -18,37 +20,15 @@ export const PORTFOLIO_SUBPAGE_LABELS: Record<PortfolioSubpage, string> = {
   capabilities: 'Capabilities',
   applications: 'Applikationen',
   technologies: 'Technologien',
+  data: 'Daten',
 }
 
-/** Tabs of the detail page of an application (`…/applications/:elementId/:tab?`). */
-export type ApplicationDetailTab = 'scores' | 'data' | 'target' | 'history'
-export const APPLICATION_DETAIL_TABS: readonly ApplicationDetailTab[] = ['scores', 'data', 'target', 'history']
-
-export const APPLICATION_DETAIL_TAB_LABELS: Record<ApplicationDetailTab, string> = {
-  scores: 'Bewertung',
-  data: 'Daten & Lebenszyklus',
-  target: 'Zielbild & Ausnahmen',
-  history: 'Historie',
-}
-
-/** Tabs of the detail page of a technology. */
-export type TechnologyDetailTab = 'standard' | 'usage' | 'history'
-export const TECHNOLOGY_DETAIL_TABS: readonly TechnologyDetailTab[] = ['standard', 'usage', 'history']
-export const TECHNOLOGY_DETAIL_TAB_LABELS: Record<TechnologyDetailTab, string> = {
-  standard: 'Standard & Lebenszyklus',
-  usage: 'Verwendung',
-  history: 'Historie',
-}
-
-/** Tabs of the detail page of a capability (`…/capabilities/:elementId/:tab?`). */
-export type CapabilityDetailTab = 'assessment' | 'lineage' | 'target' | 'history'
-export const CAPABILITY_DETAIL_TABS: readonly CapabilityDetailTab[] = ['assessment', 'lineage', 'target', 'history']
-export const CAPABILITY_DETAIL_TAB_LABELS: Record<CapabilityDetailTab, string> = {
-  assessment: 'Bewertung & Reifegrad',
-  lineage: 'Wirkungskette',
-  target: 'Zielbild & Steuerung',
-  history: 'Historie',
-}
+/**
+ * Tabs of all detail pages (`…/applications/:elementId/:tab?` and the same for technologies, capabilities, data):
+ * the tabs of the element detail view (Steckbrief). Links with the old per-kind tabs (`scores`, `data`, `standard`,
+ * `usage`, `lineage`, `compliance` …) are redirected to the new ids, see {@link detailTabRedirect}.
+ */
+export type { ElementDetailTabId }
 
 export const PORTFOLIO_ROUTE_NAMES = {
   base: 'project-portfolio',
@@ -59,6 +39,8 @@ export const PORTFOLIO_ROUTE_NAMES = {
   application: 'project-portfolio-application',
   technologies: 'project-portfolio-technologies',
   technology: 'project-portfolio-technology',
+  data: 'project-portfolio-data',
+  dataObject: 'project-portfolio-data-object',
 } as const
 
 const PORTFOLIO_ROUTE_NAME_SET = new Set<string>(Object.values(PORTFOLIO_ROUTE_NAMES))
@@ -67,33 +49,20 @@ export function isPortfolioRouteName(name: unknown): boolean {
   return typeof name === 'string' && PORTFOLIO_ROUTE_NAME_SET.has(name)
 }
 
-export function resolveApplicationDetailTab(value: unknown): ApplicationDetailTab {
-  return APPLICATION_DETAIL_TABS.includes(value as ApplicationDetailTab) ? (value as ApplicationDetailTab) : 'scores'
+/** The tab ids a detail link may carry: the new ids, or `null` for the first tab of the element. */
+export function resolveDetailTabParam(value: unknown): ElementDetailTabId | null {
+  return typeof value === 'string' ? mapLegacyDetailTab(value) : null
 }
 
-export function resolveTechnologyDetailTab(value: unknown): TechnologyDetailTab {
-  return TECHNOLOGY_DETAIL_TABS.includes(value as TechnologyDetailTab) ? (value as TechnologyDetailTab) : 'standard'
-}
-
-export function resolveCapabilityDetailTab(value: unknown): CapabilityDetailTab {
-  return CAPABILITY_DETAIL_TABS.includes(value as CapabilityDetailTab) ? (value as CapabilityDetailTab) : 'assessment'
-}
-
-/** Maps the tabs of the old dialog (`PortfolioAssessmentModal`) to the tabs of the detail page. */
-export function mapLegacyAssessmentTab(tab: unknown): ApplicationDetailTab {
-  switch (tab) {
-    case 'scores':
-    case 'recommendation':
-      return 'scores'
-    case 'metadata':
-      return 'data'
-    case 'exceptions':
-      return 'target'
-    case 'history':
-      return 'history'
-    default:
-      return resolveApplicationDetailTab(tab)
-  }
+/**
+ * Old detail links (`…/applications/<id>/scores`, `…/technologies/<id>/standard`, `…/data/<id>/compliance` …) keep
+ * working: the old `:tab` is mapped to the new tab id. Returns `undefined` if the link needs no redirect, otherwise the
+ * tab to redirect to (`null` = drop the unknown tab).
+ */
+export function detailTabRedirect(tabParam: unknown): ElementDetailTabId | null | undefined {
+  if (typeof tabParam !== 'string' || tabParam === '') return undefined
+  const mapped = mapLegacyDetailTab(tabParam)
+  return mapped === tabParam ? undefined : mapped
 }
 
 export function subpageRouteName(sub: PortfolioSubpage): string {
@@ -114,6 +83,9 @@ export function portfolioSubpageOfRoute(name: unknown): PortfolioSubpage | null 
     case PORTFOLIO_ROUTE_NAMES.technologies:
     case PORTFOLIO_ROUTE_NAMES.technology:
       return 'technologies'
+    case PORTFOLIO_ROUTE_NAMES.data:
+    case PORTFOLIO_ROUTE_NAMES.dataObject:
+      return 'data'
     default:
       return null
   }
@@ -123,7 +95,8 @@ export function isPortfolioDetailRoute(name: unknown): boolean {
   return (
     name === PORTFOLIO_ROUTE_NAMES.application ||
     name === PORTFOLIO_ROUTE_NAMES.technology ||
-    name === PORTFOLIO_ROUTE_NAMES.capability
+    name === PORTFOLIO_ROUTE_NAMES.capability ||
+    name === PORTFOLIO_ROUTE_NAMES.dataObject
   )
 }
 
@@ -197,41 +170,52 @@ export function portfolioSubpageLocation(
   }
 }
 
+function detailLocation(
+  name: string,
+  projectId: string,
+  elementId: string,
+  tab: ElementDetailTabId | null,
+  query: Record<string, string>,
+): RouteLocationRaw {
+  return {
+    name,
+    params: { projectId, elementId, ...(tab && tab !== 'overview' ? { tab } : {}) },
+    query: Object.keys(query).length > 0 ? query : undefined,
+  }
+}
+
 export function applicationDetailLocation(
   projectId: string,
   elementId: string,
-  tab: ApplicationDetailTab | null = null,
+  tab: ElementDetailTabId | null = null,
   query: Record<string, string> = {},
 ): RouteLocationRaw {
-  return {
-    name: PORTFOLIO_ROUTE_NAMES.application,
-    params: { projectId, elementId, ...(tab && tab !== 'scores' ? { tab } : {}) },
-    query: Object.keys(query).length > 0 ? query : undefined,
-  }
+  return detailLocation(PORTFOLIO_ROUTE_NAMES.application, projectId, elementId, tab, query)
 }
 
 export function technologyDetailLocation(
   projectId: string,
   elementId: string,
-  tab: TechnologyDetailTab | null = null,
+  tab: ElementDetailTabId | null = null,
   query: Record<string, string> = {},
 ): RouteLocationRaw {
-  return {
-    name: PORTFOLIO_ROUTE_NAMES.technology,
-    params: { projectId, elementId, ...(tab && tab !== 'standard' ? { tab } : {}) },
-    query: Object.keys(query).length > 0 ? query : undefined,
-  }
+  return detailLocation(PORTFOLIO_ROUTE_NAMES.technology, projectId, elementId, tab, query)
 }
 
 export function capabilityDetailLocation(
   projectId: string,
   elementId: string,
-  tab: CapabilityDetailTab | null = null,
+  tab: ElementDetailTabId | null = null,
   query: Record<string, string> = {},
 ): RouteLocationRaw {
-  return {
-    name: PORTFOLIO_ROUTE_NAMES.capability,
-    params: { projectId, elementId, ...(tab && tab !== 'assessment' ? { tab } : {}) },
-    query: Object.keys(query).length > 0 ? query : undefined,
-  }
+  return detailLocation(PORTFOLIO_ROUTE_NAMES.capability, projectId, elementId, tab, query)
+}
+
+export function dataObjectDetailLocation(
+  projectId: string,
+  elementId: string,
+  tab: ElementDetailTabId | null = null,
+  query: Record<string, string> = {},
+): RouteLocationRaw {
+  return detailLocation(PORTFOLIO_ROUTE_NAMES.dataObject, projectId, elementId, tab, query)
 }

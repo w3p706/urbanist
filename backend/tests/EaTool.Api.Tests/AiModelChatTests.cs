@@ -582,7 +582,7 @@ public sealed class AiModelChatTests
         var done = await WaitForJobCompletionAsync(alice, projectId, job.JobId);
         Assert.Equal("completed", done.Status);
 
-        Assert.Equal(38, capturedTools.Count);
+        Assert.Equal(41, capturedTools.Count);
 
         static void AssertSchemaNodeIsProviderSafe(string toolName, JsonElement node)
         {

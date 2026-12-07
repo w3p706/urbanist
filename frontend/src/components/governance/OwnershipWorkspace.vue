@@ -49,6 +49,7 @@ const emit = defineEmits<{
   'open-assess': [payload: { elementId: string; tab?: AssessTab }]
   'open-tech': [elementId: string]
   'open-capability': [elementId: string]
+  'open-data': [elementId: string]
   'show-in-diagram': [payload: { entityKind: 'Element' | 'View'; entityId: string }]
 }>()
 
@@ -350,6 +351,9 @@ function handleIssueClick(item: OwnedEntityItemDto, issue: QualityIssueDto) {
       return
     case 'CapabilityPortfolio':
       emit('open-capability', item.entityId)
+      return
+    case 'DataGovernance':
+      emit('open-data', item.entityId)
       return
     case 'OpenModel':
       emit('show-in-diagram', { entityKind: item.entityKind, entityId: item.entityId })

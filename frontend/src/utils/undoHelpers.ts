@@ -5,6 +5,7 @@ import type {
   BpmnEventDefinition,
   BpmnLoopCharacteristic,
   CapabilityPortfolioItemDto,
+  DataObjectPortfolioItemDto,
   DiagramViewDto,
   ElementTagDto,
   ElementType,
@@ -12,6 +13,7 @@ import type {
   ModelRelationshipDto,
   PackageDto,
   PatchCapabilityPortfolioRequest,
+  PatchDataGovernanceRequest,
   PatchPortfolioMetadataRequest,
   PatchTechnologyGovernanceRequest,
   ProjectSummaryDto,
@@ -248,6 +250,8 @@ export interface UpdateRelationshipPayload {
   stereotype?: string | null
   isDefaultFlow?: boolean | null
   conditionExpression?: string | null
+  crudFlags?: string | null
+  isSystemOfRecord?: boolean | null
 }
 
 export function buildRelationshipInversePatch(
@@ -308,6 +312,14 @@ export function buildRelationshipInversePatch(
   if ('conditionExpression' in patch) {
     inverse.conditionExpression = prev.conditionExpression ?? null
     if ((patch.conditionExpression ?? null) !== (prev.conditionExpression ?? null)) changed = true
+  }
+  if ('crudFlags' in patch) {
+    inverse.crudFlags = prev.crudFlags ?? null
+    if ((patch.crudFlags ?? null) !== (prev.crudFlags ?? null)) changed = true
+  }
+  if ('isSystemOfRecord' in patch) {
+    inverse.isSystemOfRecord = prev.isSystemOfRecord ?? false
+    if (Boolean(patch.isSystemOfRecord) !== Boolean(prev.isSystemOfRecord)) changed = true
   }
 
   return changed ? inverse : null
@@ -540,6 +552,43 @@ export function buildTechnologyGovernanceInversePatch(
   if (!changed) return null
   inverse.justification = 'Rückgängig gemacht'
   return inverse
+}
+
+const DATA_GOVERNANCE_KEYS = [
+  'granularity',
+  'classification',
+  'containsPersonalData',
+  'isSensitive',
+  'sensitiveCategory',
+  'legalBasis',
+  'retentionMonths',
+  'retentionTrigger',
+  'deletionMechanism',
+  'residency',
+  'confidentiality',
+  'integrity',
+  'availability',
+  'stewardUserId',
+  'systemOfRecordElementId',
+] as const
+
+/** Inverse of a data-governance PATCH: restores each touched field to its previous value (null = clear). */
+export function buildDataGovernanceInversePatch(
+  prevItem: DataObjectPortfolioItemDto | null,
+  prevEl: ModelElementDto | undefined,
+  patch: PatchDataGovernanceRequest,
+): PatchDataGovernanceRequest | null {
+  const inverse: Record<string, unknown> = {}
+  let changed = false
+  for (const key of DATA_GOVERNANCE_KEYS) {
+    if (!(key in patch)) continue
+    const oldVal = prevItem?.[key] ?? prevEl?.dataGovernance?.[key] ?? null
+    inverse[key] = oldVal
+    if (((patch[key] as unknown) ?? null) !== oldVal) changed = true
+  }
+  if (!changed) return null
+  inverse.justification = 'Rückgängig gemacht'
+  return inverse as PatchDataGovernanceRequest
 }
 
 export function buildCapabilityPortfolioInversePatch(

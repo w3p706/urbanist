@@ -47,6 +47,7 @@ builder.Services.AddScoped<PortfolioService>();
 builder.Services.AddScoped<ModelAnalysisService>();
 builder.Services.AddScoped<OwnershipService>();
 builder.Services.AddScoped<EntityQualityService>();
+builder.Services.AddScoped<DataPortfolioService>();
 builder.Services.AddScoped<SynchronizationPointService>();
 builder.Services.AddScoped<InboxService>();
 builder.Services.AddMemoryCache();
@@ -290,6 +291,7 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(new PatchApplicationExceptionRequestConverter());
         options.JsonSerializerOptions.Converters.Add(new PatchApplicationSuccessionRequestConverter());
         options.JsonSerializerOptions.Converters.Add(new PatchTechnologyGovernanceRequestConverter());
+        options.JsonSerializerOptions.Converters.Add(new PatchDataGovernanceRequestConverter());
         options.JsonSerializerOptions.Converters.Add(new PatchElementReviewRequestConverter());
         options.JsonSerializerOptions.Converters.Add(new PatchCapabilityPortfolioRequestConverter());
     });

@@ -32,6 +32,7 @@ describe('inspector section state (MO-41)', () => {
       'Verantwortung',
       'Notation',
       'Fachdaten',
+      'Synchronisation',
       'Katalog',
       'Tags',
       'Layout',

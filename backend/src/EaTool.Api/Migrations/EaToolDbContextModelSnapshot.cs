@@ -644,6 +644,17 @@ namespace EaTool.Api.Migrations
                     b.Property<int?>("CapabilityStrategicImportance")
                         .HasColumnType("integer");
 
+                    b.Property<string>("DataClassification")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool?>("DataContainsPersonalData")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DataGranularity")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1117,6 +1128,17 @@ namespace EaTool.Api.Migrations
                     b.Property<int?>("CatalogCapabilityStrategicImportance")
                         .HasColumnType("integer");
 
+                    b.Property<string>("CatalogDataClassification")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool?>("CatalogDataContainsPersonalData")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CatalogDataGranularity")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<bool>("CatalogDeprecated")
                         .HasColumnType("boolean");
 
@@ -1143,6 +1165,61 @@ namespace EaTool.Api.Migrations
 
                     b.Property<int?>("CatalogVersion")
                         .HasColumnType("integer");
+
+                    b.Property<string>("DataAvailability")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DataClassification")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DataConfidentiality")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool?>("DataContainsPersonalData")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DataDeletionMechanism")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("DataGranularity")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DataIntegrity")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool?>("DataIsSensitive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("DataLegalBasis")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DataResidency")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("DataRetentionMonths")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DataRetentionTrigger")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("DataSensitiveCategory")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("DataStewardUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DataSystemOfRecordElementId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -1203,6 +1280,10 @@ namespace EaTool.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DataStewardUserId");
+
+                    b.HasIndex("DataSystemOfRecordElementId");
+
                     b.HasIndex("LastReviewedByUserId");
 
                     b.HasIndex("OwnerUserId");
@@ -1240,6 +1321,10 @@ namespace EaTool.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("CrudFlags")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1252,6 +1337,9 @@ namespace EaTool.Api.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<bool?>("IsDirected")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSystemOfRecord")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Name")
@@ -2624,6 +2712,16 @@ namespace EaTool.Api.Migrations
 
             modelBuilder.Entity("EaTool.Api.Domain.ModelElement", b =>
                 {
+                    b.HasOne("EaTool.Api.Domain.AppUser", "DataStewardUser")
+                        .WithMany()
+                        .HasForeignKey("DataStewardUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("EaTool.Api.Domain.ModelElement", "DataSystemOfRecordElement")
+                        .WithMany()
+                        .HasForeignKey("DataSystemOfRecordElementId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("EaTool.Api.Domain.AppUser", "LastReviewedByUser")
                         .WithMany()
                         .HasForeignKey("LastReviewedByUserId")
@@ -2657,6 +2755,10 @@ namespace EaTool.Api.Migrations
                         .HasForeignKey("CatalogTenantId", "ProjectId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("DataStewardUser");
+
+                    b.Navigation("DataSystemOfRecordElement");
 
                     b.Navigation("LastReviewedByUser");
 

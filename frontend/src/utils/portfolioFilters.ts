@@ -1,5 +1,6 @@
 import {
   ALL_CAPABILITY_COVERAGE_STATUSES,
+  ALL_DATA_CLASSIFICATIONS,
   ALL_CAPABILITY_DECISIONS,
   ALL_CAPABILITY_DIFFERENTIATIONS,
   ALL_CAPABILITY_DOMAIN_ROLES,
@@ -13,6 +14,9 @@ import {
   type CapabilityDifferentiation,
   type CapabilityDomainRole,
   type CapabilityPlateauDecision,
+  type DataAxis,
+  type DataClassification,
+  type DataLevel,
   type PortfolioCriticality,
   type PortfolioLifecycleStatus,
   type PortfolioRecommendation,
@@ -64,6 +68,14 @@ export const CAPABILITY_SUBVIEW_MODES: readonly CapabilitySubViewMode[] = ['heat
 export const CAPABILITY_HEATMAP_OVERLAYS: readonly CapabilityHeatmapOverlay[] = ['gap', 'coverage', 'cost', 'sourcing']
 export const CAPABILITY_MATRIX_AXES: readonly CapabilityMatrixAxis[] = ['org', 'valuestream', 'plateau']
 
+export type DataSubViewMode = 'map' | 'crud' | 'list'
+export type DataHeatOverlay = 'classification' | 'protection' | 'personal' | 'conflicts'
+
+export const DATA_SUBVIEW_MODES: readonly DataSubViewMode[] = ['map', 'crud', 'list']
+export const DATA_HEAT_OVERLAYS: readonly DataHeatOverlay[] = ['classification', 'protection', 'personal', 'conflicts']
+export const DATA_LEVELS: readonly DataLevel[] = ['BO', 'DO']
+export const DATA_AXES: readonly DataAxis[] = ['applications', 'processes']
+
 export interface PortfolioFilterState {
   q: string
   rec: PortfolioRecommendation | null
@@ -87,6 +99,16 @@ export interface PortfolioFilterState {
   capDiff: CapabilityDifferentiation | null
   capCov: CapabilityCoverageStatus | null
   capDecision: CapabilityPlateauDecision | null
+  // Data (Portfolio › Daten)
+  dview: DataSubViewMode
+  dheat: DataHeatOverlay
+  /** Business objects (`BO`) or data objects (`DO`); `null` = both. */
+  dlevel: DataLevel | null
+  /** Accessor axis of the CRUD matrix: applications or processes. */
+  daxis: DataAxis
+  dclass: DataClassification | null
+  personal: boolean
+  conflicts: boolean
   /** Sort of the list as `field:asc|desc`; empty = default sort. */
   sort: string
 }
@@ -111,6 +133,13 @@ export function createPortfolioFilterState(): PortfolioFilterState {
     capDiff: null,
     capCov: null,
     capDecision: null,
+    dview: 'map',
+    dheat: 'classification',
+    dlevel: null,
+    daxis: 'applications',
+    dclass: null,
+    personal: false,
+    conflicts: false,
     sort: '',
   }
 }
@@ -175,6 +204,21 @@ export function parsePortfolioFilters(query: RawQuery): PortfolioFilterState {
   const capDecision = one(query.decision)
   if (isOneOf(capDecision, ALL_CAPABILITY_DECISIONS)) state.capDecision = capDecision
 
+  const dview = one(query.dview)
+  if (isOneOf(dview, DATA_SUBVIEW_MODES)) state.dview = dview
+  const dheat = one(query.dheat)
+  if (isOneOf(dheat, DATA_HEAT_OVERLAYS)) state.dheat = dheat
+  const dlevel = one(query.level)
+  if (isOneOf(dlevel, DATA_LEVELS)) state.dlevel = dlevel
+  const daxis = one(query.axis)
+  if (isOneOf(daxis, DATA_AXES)) state.daxis = daxis
+  const dclass = one(query.class)
+  if (isOneOf(dclass, ALL_DATA_CLASSIFICATIONS)) state.dclass = dclass
+  const personal = one(query.personal)
+  state.personal = personal === '1' || personal === 'true'
+  const conflicts = one(query.conflicts)
+  state.conflicts = conflicts === '1' || conflicts === 'true'
+
   const sort = one(query.sort)
   state.sort = /^[A-Za-z]+:(asc|desc)$/.test(sort) ? sort : ''
   return state
@@ -201,6 +245,13 @@ export function serializePortfolioFilters(state: PortfolioFilterState): Record<s
   if (state.capDiff) query.diff = state.capDiff
   if (state.capCov) query.cov = state.capCov
   if (state.capDecision) query.decision = state.capDecision
+  if (state.dview !== 'map') query.dview = state.dview
+  if (state.dheat !== 'classification') query.dheat = state.dheat
+  if (state.dlevel) query.level = state.dlevel
+  if (state.daxis !== 'applications') query.axis = state.daxis
+  if (state.dclass) query.class = state.dclass
+  if (state.personal) query.personal = '1'
+  if (state.conflicts) query.conflicts = '1'
   if (state.sort) query.sort = state.sort
   return query
 }
@@ -225,6 +276,13 @@ export const PORTFOLIO_FILTER_QUERY_KEYS = [
   'diff',
   'cov',
   'decision',
+  'dview',
+  'dheat',
+  'level',
+  'axis',
+  'class',
+  'personal',
+  'conflicts',
   'sort',
 ] as const
 

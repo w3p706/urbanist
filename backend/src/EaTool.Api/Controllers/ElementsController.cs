@@ -456,6 +456,24 @@ public sealed class ElementsController : ControllerBase
                     setters.SetProperty(e => e.TechnologyStandardStatus, (string?)null);
                     setters.SetProperty(e => e.TechnologyAnnualCost, (decimal?)null);
                 }
+                if (typeChanged && !DataGovernanceElementTypes.IsSupported(newElementType))
+                {
+                    setters.SetProperty(e => e.DataGranularity, (string?)null);
+                    setters.SetProperty(e => e.DataClassification, (string?)null);
+                    setters.SetProperty(e => e.DataContainsPersonalData, (bool?)null);
+                    setters.SetProperty(e => e.DataIsSensitive, (bool?)null);
+                    setters.SetProperty(e => e.DataSensitiveCategory, (string?)null);
+                    setters.SetProperty(e => e.DataLegalBasis, (string?)null);
+                    setters.SetProperty(e => e.DataRetentionMonths, (int?)null);
+                    setters.SetProperty(e => e.DataRetentionTrigger, (string?)null);
+                    setters.SetProperty(e => e.DataDeletionMechanism, (string?)null);
+                    setters.SetProperty(e => e.DataResidency, (string?)null);
+                    setters.SetProperty(e => e.DataConfidentiality, (string?)null);
+                    setters.SetProperty(e => e.DataIntegrity, (string?)null);
+                    setters.SetProperty(e => e.DataAvailability, (string?)null);
+                    setters.SetProperty(e => e.DataStewardUserId, (Guid?)null);
+                    setters.SetProperty(e => e.DataSystemOfRecordElementId, (Guid?)null);
+                }
             }, ct);
         }
 

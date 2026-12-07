@@ -1,33 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Cpu,
-  ExternalLink,
-  PanelLeftClose,
-  PanelLeftOpen,
-  RotateCcw,
-  Save,
-  Target,
-} from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { AlertTriangle, Cpu, Target } from 'lucide-vue-next'
 import CapabilityRadarChart, { type RadarDimension } from '@/components/portfolio/CapabilityRadarChart.vue'
 import CapabilityLineagePanel from '@/components/portfolio/CapabilityLineagePanel.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
-import { usePortfolioFilters } from '@/composables/usePortfolioFilters'
 import { usePortfolioNavigation } from '@/composables/usePortfolioNavigation'
-import { usePortfolioPreferences } from '@/composables/usePortfolioPreferences'
 import {
   ALL_CAPABILITY_DECISIONS,
   ALL_CAPABILITY_DIFFERENTIATIONS,
   ALL_CAPABILITY_DOMAIN_ROLES,
   ALL_CAPABILITY_PACE_LAYERS,
   ALL_CAPABILITY_SOURCING_STRATEGIES,
-  CAPABILITY_COVERAGE_LABELS,
   CAPABILITY_DECISION_LABELS,
   CAPABILITY_DIFFERENTIATION_LABELS,
   CAPABILITY_DOMAIN_ROLE_LABELS,
@@ -43,42 +27,30 @@ import {
   type PatchCapabilityPortfolioRequest,
   type PortfolioHistoryEntryDto,
 } from '@/types/models'
-import { formatPortfolioCurrency } from '@/utils/portfolioCalculator'
-import { adjacentElementId } from '@/utils/portfolioFilters'
-import { isEditableTarget } from '@/utils/workspaceAreas'
-import {
-  CAPABILITY_DETAIL_TABS,
-  CAPABILITY_DETAIL_TAB_LABELS,
-  capabilityDetailLocation,
-  portfolioSubpageLocation,
-  type CapabilityDetailTab,
-} from '@/utils/portfolioRoutes'
+import type { CapabilityPanelTab } from '@/utils/elementDetailTabs'
 
+/**
+ * Portfolio panel of a capability inside the element detail view: assessment & maturity ("Bewertung"), impact chain
+ * ("Zusammenhänge"), target decisions ("Zielbild") and the history. The detail view owns the tab bar and the one save
+ * bar; this panel exposes its draft state for it.
+ */
 const props = defineProps<{
   elementId: string
-  tab: CapabilityDetailTab
-  embedded?: boolean
+  tab: CapabilityPanelTab
 }>()
 
 const emit = defineEmits<{
-  'open-impact': [elementId: string]
   'show-in-model': [elementId: string]
-  'update:tab': [tab: CapabilityDetailTab]
-  'open-section': [section: string]
 }>()
 
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
-const router = useRouter()
-const filters = usePortfolioFilters()
 const nav = usePortfolioNavigation()
-const prefs = usePortfolioPreferences()
 
-const activeTab = computed<CapabilityDetailTab>(() => props.tab)
+const activeTab = computed<CapabilityPanelTab>(() => props.tab)
 const item = computed<CapabilityPortfolioItemDto | null>(() =>
   workspace.getCapabilityItemForElement(props.elementId),
 )
-const currencyCode = computed(() => workspace.portfolioConfig?.currencyCode ?? 'CHF')
 
 const canEditMaster = computed(() => Boolean(item.value?.canEdit))
 const canEditDecisions = computed(() =>
@@ -308,12 +280,7 @@ watch(
   { immediate: true },
 )
 
-// ─── Short list, prev/next & unsaved guard ────────────────────────────────────
-const orderedIds = computed(() => filters.filteredCapabilities.value.map((c) => c.elementId))
-const prevId = computed(() => adjacentElementId(orderedIds.value, props.elementId, 'prev'))
-const nextId = computed(() => adjacentElementId(orderedIds.value, props.elementId, 'next'))
-
-const dirtyTabs = computed<Record<CapabilityDetailTab, boolean>>(() => ({
+const dirtyTabs = computed<Record<CapabilityPanelTab, boolean>>(() => ({
   assessment: assessmentDirty.value,
   lineage: false,
   target: decisionsDirty.value,
@@ -333,50 +300,7 @@ async function saveAllDirty(): Promise<boolean> {
   return true
 }
 
-defineExpose({ hasUnsaved, dirtyTabs, saveAllDirty, discardAll })
-
-function goToList() {
-  if (hasUnsaved.value && !window.confirm('Ungespeicherte Änderungen verwerfen und zur Liste zurückkehren?')) {
-    return
-  }
-  discardAll()
-  void router.push(portfolioSubpageLocation(nav.projectId.value, 'capabilities', nav.filterQuery.value))
-}
-
-function goToCapability(targetId: string) {
-  if (hasUnsaved.value && !window.confirm('Ungespeicherte Änderungen verwerfen und zur nächsten Capability wechseln?')) {
-    return
-  }
-  discardAll()
-  nav.replaceCapability(targetId, activeTab.value)
-}
-
-function switchTab(t: CapabilityDetailTab) {
-  if (props.embedded) {
-    emit('update:tab', t)
-    return
-  }
-  void router.replace(capabilityDetailLocation(nav.projectId.value, props.elementId, t, nav.filterQuery.value))
-}
-
-function onKeydown(event: KeyboardEvent) {
-  if (props.embedded || isEditableTarget(event.target)) return
-  if (event.altKey && event.key === 'ArrowLeft' && prevId.value) {
-    event.preventDefault()
-    goToCapability(prevId.value)
-  } else if (event.altKey && event.key === 'ArrowRight' && nextId.value) {
-    event.preventDefault()
-    goToCapability(nextId.value)
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onKeydown)
-  if (!props.embedded) workspace.selectElement(props.elementId, null)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
-})
+defineExpose({ hasUnsaved, dirtyTabs, saveAllDirty, discardAll, noteDraft, saveBlocked: computed(() => false) })
 
 const scaleValues = [1, 2, 3, 4, 5] as const
 
@@ -398,120 +322,8 @@ function formatDateTime(iso: string): string {
 </script>
 
 <template>
-  <div class="cap-detail" :class="{ 'is-embedded': embedded }">
-    <!-- Short list sidebar (PF-40) -->
-    <aside v-if="!embedded && !prefs.detailListCollapsed" class="short-sidebar">
-      <div class="short-head">
-        <span>Capabilities ({{ filters.filteredCapabilities.value.length }})</span>
-        <button type="button" class="icon-btn" title="Kurzliste einklappen" @click="prefs.detailListCollapsed = true">
-          <PanelLeftClose :size="15" />
-        </button>
-      </div>
-      <div class="short-list">
-        <button
-          v-for="c in filters.filteredCapabilities.value"
-          :key="c.elementId"
-          type="button"
-          class="short-item"
-          :class="{ active: c.elementId === elementId }"
-          @click="goToCapability(c.elementId)"
-        >
-          <span class="short-level">L{{ c.level }}</span>
-          <span class="short-title">{{ c.title }}</span>
-          <span class="short-count">{{ c.activeApplicationCount }}</span>
-        </button>
-      </div>
-    </aside>
-
+  <div class="cap-detail">
     <div class="detail-main">
-      <!-- Page header -->
-      <header v-if="!embedded" class="detail-header">
-        <div class="detail-header-left">
-          <button
-            v-if="prefs.detailListCollapsed"
-            type="button"
-            class="btn btn-secondary btn-sm"
-            title="Kurzliste einblenden"
-            @click="prefs.detailListCollapsed = false"
-          >
-            <PanelLeftOpen :size="14" />
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" @click="goToList">
-            <ArrowLeft :size="14" /> Liste
-          </button>
-          <div v-if="item" class="title-block">
-            <div class="title-row">
-              <span class="level-badge">L{{ item.level }}</span>
-              <h1>{{ item.title }}</h1>
-              <span v-if="item.isCatalogReference" class="catalog-badge" title="Aus Mandantenkatalog übernommen">
-                Katalog ({{ item.catalogPublisher || 'Shared Core' }})
-              </span>
-            </div>
-            <div class="meta-row">
-              <span>{{ item.packagePath || '–' }}</span>
-              <span v-if="item.effectiveDomainRole">· {{ CAPABILITY_DOMAIN_ROLE_LABELS[item.effectiveDomainRole] }}</span>
-              <span>· {{ CAPABILITY_COVERAGE_LABELS[item.coverageStatus] }}</span>
-              <span v-if="item.rollupAnnualCost !== null && item.rollupAnnualCost !== undefined">
-                · {{ formatPortfolioCurrency(item.rollupAnnualCost, currencyCode) }} / J
-              </span>
-              <span v-if="item.ownerDisplayName">· Owner: {{ item.ownerDisplayName }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="detail-header-right">
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            :disabled="!prevId"
-            title="Vorherige Capability (Alt+←)"
-            @click="prevId && goToCapability(prevId)"
-          >
-            <ChevronLeft :size="14" />
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            :disabled="!nextId"
-            title="Nächste Capability (Alt+→)"
-            @click="nextId && goToCapability(nextId)"
-          >
-            <ChevronRight :size="14" />
-          </button>
-          <button
-            v-if="item"
-            type="button"
-            class="btn btn-secondary btn-sm"
-            @click="emit('open-impact', item.elementId)"
-          >
-            Auswirkung
-          </button>
-          <button
-            v-if="item"
-            type="button"
-            class="btn btn-secondary btn-sm"
-            @click="emit('show-in-model', item.elementId)"
-          >
-            <ExternalLink :size="13" /> Im Modell
-          </button>
-        </div>
-      </header>
-
-      <!-- Tab bar -->
-      <nav v-if="!embedded" class="detail-tabs" aria-label="Reiter der Capability-Details">
-        <button
-          v-for="t in CAPABILITY_DETAIL_TABS"
-          :key="t"
-          type="button"
-          class="detail-tab"
-          :class="{ active: activeTab === t }"
-          @click="switchTab(t)"
-        >
-          {{ CAPABILITY_DETAIL_TAB_LABELS[t] }}
-          <span v-if="dirtyTabs[t]" class="dirty-dot" title="Ungespeicherte Änderungen" />
-        </button>
-      </nav>
-
       <div v-if="!item" class="empty-detail">
         Capability wird geladen oder ist im Workspace nicht vorhanden.
       </div>
@@ -529,7 +341,7 @@ function formatDateTime(iso: string): string {
         <div v-if="item.isCatalogReference && activeTab === 'assessment'" class="catalog-readonly-banner">
           Diese Capability stammt aus dem Mandantenkatalog ({{ item.catalogPublisher || 'Shared Core' }}).
           Domänengruppe, Differenzierung und Reifegrad werden zentral gepflegt; lokale Zielbild-Entscheide kannst du im Reiter
-          „Zielbild &amp; Steuerung“ festhalten.
+          „Zielbild“ festhalten.
         </div>
 
         <!-- TAB 1: Bewertung & Reifegrad -->
@@ -578,7 +390,9 @@ function formatDateTime(iso: string): string {
                 <ul v-if="item.technologyHealthFactors.length > 0" class="tech-factors">
                   <li v-for="(f, idx) in item.technologyHealthFactors" :key="`${f.elementId}-${idx}`">
                     <AlertTriangle :size="12" />
-                    <span><strong>{{ f.title }}:</strong> {{ f.reason }}</span>
+                    <span><strong>{{ f.title }}
+
+:</strong> {{ f.reason }}</span>
                   </li>
                 </ul>
                 <div class="tech-override-row">
@@ -752,38 +566,13 @@ function formatDateTime(iso: string): string {
             </div>
           </div>
 
-          <footer v-if="canEditMaster && !embedded" class="save-bar">
-            <input
-              v-model="noteDraft"
-              type="text"
-              class="note-input"
-              placeholder="Optionale Änderungsnotiz für die Historie …"
-              maxlength="2000"
-            />
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="!assessmentDirty || savingAssessment"
-              @click="syncAssessmentDrafts(item)"
-            >
-              <RotateCcw :size="13" /> Verwerfen
-            </button>
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="!assessmentDirty || savingAssessment"
-              @click="saveAssessment"
-            >
-              <Save :size="13" /> {{ savingAssessment ? 'Wird gespeichert …' : 'Speichern' }}
-            </button>
-          </footer>
         </div>
 
         <!-- TAB 2: Wirkungskette -->
         <div v-else-if="activeTab === 'lineage'" class="tab-content">
           <CapabilityLineagePanel
             :item="item"
-            @open-capability="goToCapability"
+            @open-capability="nav.openCapability"
             @show-in-model="emit('show-in-model', $event)"
           />
         </div>
@@ -865,31 +654,6 @@ function formatDateTime(iso: string): string {
             </div>
           </section>
 
-          <footer v-if="canEditDecisions && !embedded && workspace.portfolioPlateaus.length > 0" class="save-bar">
-            <input
-              v-model="noteDraft"
-              type="text"
-              class="note-input"
-              placeholder="Optionale Änderungsnotiz für die Historie …"
-              maxlength="2000"
-            />
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="!decisionsDirty || savingDecisions"
-              @click="syncDecisionDrafts(item)"
-            >
-              <RotateCcw :size="13" /> Verwerfen
-            </button>
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="!decisionsDirty || savingDecisions"
-              @click="saveDecisions"
-            >
-              <Save :size="13" /> {{ savingDecisions ? 'Wird gespeichert …' : 'Speichern' }}
-            </button>
-          </footer>
         </div>
 
         <!-- TAB 4: Historie -->
@@ -927,190 +691,12 @@ function formatDateTime(iso: string): string {
   background: var(--bg-app);
 }
 
-.short-sidebar {
-  width: 240px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--border);
-  background: var(--bg-surface);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.short-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.short-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.short-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.short-item:hover {
-  background: var(--bg-hover);
-}
-
-.short-item.active {
-  background: var(--accent-soft, rgba(59, 130, 246, 0.12));
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.short-level {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--bg-app);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-}
-
-.short-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.short-count {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
 .detail-main {
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.detail-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding: 12px 20px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.detail-header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.detail-header-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.title-block {
-  min-width: 0;
-}
-
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.title-row h1 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.level-badge {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--accent);
-  color: #ffffff;
-}
-
-.catalog-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: #e5eef9;
-  color: #244b78;
-}
-
-.meta-row {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-top: 2px;
-}
-
-.detail-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 0 20px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.detail-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 12px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.detail-tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-  font-weight: 600;
-}
-
-.dirty-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--accent);
 }
 
 .detail-scroll {
@@ -1123,7 +709,7 @@ function formatDateTime(iso: string): string {
   gap: 14px;
 }
 
-.cap-detail.is-embedded .detail-scroll {
+.cap-detail .detail-scroll {
   padding: 4px 0 8px;
 }
 
@@ -1465,21 +1051,6 @@ function formatDateTime(iso: string): string {
   background: var(--bg-app);
   font-size: 12px;
   cursor: pointer;
-}
-
-.save-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-}
-
-.note-input {
-  flex: 1;
-  min-width: 180px;
 }
 
 .history-list {

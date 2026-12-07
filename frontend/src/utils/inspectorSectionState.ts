@@ -9,6 +9,7 @@ export type InspectorSectionId =
   | 'ownership'
   | 'notation'
   | 'data'
+  | 'sync'
   | 'catalog'
   | 'tags'
   | 'usage'
@@ -22,6 +23,7 @@ export const INSPECTOR_SECTION_LABELS: Record<InspectorSectionId, string> = {
   ownership: 'Verantwortung',
   notation: 'Notation',
   data: 'Fachdaten',
+  sync: 'Synchronisation',
   catalog: 'Katalog',
   tags: 'Tags',
   usage: 'Verwendung',
@@ -37,6 +39,7 @@ export const ELEMENT_SECTION_ORDER: readonly InspectorSectionId[] = [
   'ownership',
   'notation',
   'data',
+  'sync',
   'catalog',
   'tags',
   'layout',

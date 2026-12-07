@@ -169,7 +169,7 @@ type RowAction = 'assess' | 'impact' | 'history' | 'model'
 
 function runRowAction(action: RowAction, item: ApplicationPortfolioItemDto, close: () => void) {
   close()
-  if (action === 'assess') nav.openApplication(item.elementId, 'scores')
+  if (action === 'assess') nav.openApplication(item.elementId, 'assessment')
   else if (action === 'history') nav.openApplication(item.elementId, 'history')
   else if (action === 'impact') emit('open-impact', item.elementId)
   else emit('show-in-model', item.elementId)

@@ -223,7 +223,7 @@ public sealed class ModelImportService
                         ? parsedReviewedAt
                         : null,
                     UpdatedAt = now
-                });
+                }.WithImportedDataGovernance(el));
 
                 if (el.Tags is not null)
                 {
@@ -244,6 +244,24 @@ public sealed class ModelImportService
 
             _db.ModelElements.AddRange(elements);
             await _db.SaveChangesAsync(ct);
+
+            // Second pass: system-of-record references may point to elements that were inserted later in the batch.
+            var sorElementsChanged = false;
+            foreach (var el in payload.Elements)
+            {
+                if (el.DataGovernance?.SystemOfRecordElementId is Guid sorId &&
+                    DataGovernanceElementTypes.IsSupported(el.ElementType))
+                {
+                    var target = elements.Single(e => e.Id == MapId(el.Id));
+                    target.DataSystemOfRecordElementId = MapId(sorId);
+                    sorElementsChanged = true;
+                }
+            }
+
+            if (sorElementsChanged)
+            {
+                await _db.SaveChangesAsync(ct);
+            }
 
             if (tags.Count > 0)
             {
@@ -269,7 +287,11 @@ public sealed class ModelImportService
                 TargetRole = string.IsNullOrWhiteSpace(r.TargetRole) ? null : r.TargetRole.Trim(),
                 Stereotype = string.IsNullOrWhiteSpace(r.Stereotype) ? null : r.Stereotype.Trim(),
                 IsDefaultFlow = r.IsDefaultFlow,
-                ConditionExpression = string.IsNullOrWhiteSpace(r.ConditionExpression) ? null : r.ConditionExpression.Trim()
+                ConditionExpression = string.IsNullOrWhiteSpace(r.ConditionExpression) ? null : r.ConditionExpression.Trim(),
+                CrudFlags = r.RelationshipType == RelationshipTypes.Access && !string.IsNullOrWhiteSpace(r.CrudFlags)
+                    ? CrudFlags.Normalize(r.CrudFlags) is { Length: > 0 } normalizedCrud ? normalizedCrud : null
+                    : null,
+                IsSystemOfRecord = r.RelationshipType == RelationshipTypes.Access && r.IsSystemOfRecord == true
             }).ToList();
 
             _db.ModelRelationships.AddRange(relationships);
@@ -904,6 +926,55 @@ public sealed class ModelImportService
             }
         }
 
+        // Data-governance validation (needs the complete element index for system-of-record references)
+        for (var i = 0; i < payload.Elements.Count; i++)
+        {
+            var el = payload.Elements[i];
+            var dg = el.DataGovernance;
+            if (dg is null) continue;
+
+            var entityId = el.Id.ToString("D");
+            void DgError(string field, string message) =>
+                errors.Add(new ImportErrorDto($"$.elements[{i}].dataGovernance.{field}", entityId, message));
+
+            if (!DataGovernanceElementTypes.IsSupported(el.ElementType))
+            {
+                errors.Add(new ImportErrorDto(
+                    $"$.elements[{i}].dataGovernance",
+                    entityId,
+                    $"dataGovernance is only allowed on ArchiMate_BusinessObject and ArchiMate_DataObject (found '{el.ElementType}')."));
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dg.Granularity) && !DataGranularities.IsValid(dg.Granularity.Trim()))
+                DgError("granularity", $"Invalid granularity '{dg.Granularity}'.");
+            if (!string.IsNullOrWhiteSpace(dg.Classification) && !DataClassifications.IsValid(dg.Classification.Trim()))
+                DgError("classification", $"Invalid classification '{dg.Classification}'.");
+            if (!string.IsNullOrWhiteSpace(dg.LegalBasis) && !DataLegalBases.IsValid(dg.LegalBasis.Trim()))
+                DgError("legalBasis", $"Invalid legalBasis '{dg.LegalBasis}'.");
+            if (!string.IsNullOrWhiteSpace(dg.Residency) && !DataResidencies.IsValid(dg.Residency.Trim()))
+                DgError("residency", $"Invalid residency '{dg.Residency}'.");
+            if (!string.IsNullOrWhiteSpace(dg.Confidentiality) && !ProtectionLevels.IsValid(dg.Confidentiality.Trim()))
+                DgError("confidentiality", $"Invalid confidentiality '{dg.Confidentiality}'.");
+            if (!string.IsNullOrWhiteSpace(dg.Integrity) && !ProtectionLevels.IsValid(dg.Integrity.Trim()))
+                DgError("integrity", $"Invalid integrity '{dg.Integrity}'.");
+            if (!string.IsNullOrWhiteSpace(dg.Availability) && !ProtectionLevels.IsValid(dg.Availability.Trim()))
+                DgError("availability", $"Invalid availability '{dg.Availability}'.");
+            if (dg.RetentionMonths is < 0 or > 1200)
+                DgError("retentionMonths", "retentionMonths must be between 0 and 1200.");
+            if (dg.SensitiveCategory?.Length > 200) DgError("sensitiveCategory", "sensitiveCategory must not exceed 200 characters.");
+            if (dg.RetentionTrigger?.Length > 300) DgError("retentionTrigger", "retentionTrigger must not exceed 300 characters.");
+            if (dg.DeletionMechanism?.Length > 500) DgError("deletionMechanism", "deletionMechanism must not exceed 500 characters.");
+
+            if (dg.SystemOfRecordElementId is Guid sorId)
+            {
+                if (!elementsById.TryGetValue(sorId, out var sorEl))
+                    DgError("systemOfRecordElementId", $"Referenced systemOfRecordElementId '{sorId:D}' does not exist in elements.");
+                else if (sorEl.ElementType != ElementTypes.ArchiMateApplicationComponent)
+                    DgError("systemOfRecordElementId", "systemOfRecordElementId must reference an ArchiMate_ApplicationComponent.");
+            }
+        }
+
         // Collect and validate Relationships
         var relationshipsById = new Dictionary<Guid, ImportRelationship>();
         for (var i = 0; i < payload.Relationships.Count; i++)
@@ -956,7 +1027,9 @@ public sealed class ModelImportService
                         targetRole,
                         stereotype,
                         rel.IsDefaultFlow,
-                        conditionExpression))
+                        conditionExpression,
+                        string.IsNullOrWhiteSpace(rel.CrudFlags) ? null : rel.CrudFlags.Trim(),
+                        rel.IsSystemOfRecord))
                 {
                     errors.Add(new ImportErrorDto(
                         $"$.relationships[{i}].relationshipType",
@@ -1969,5 +2042,35 @@ public sealed class ModelImportService
 
         throw new FileNotFoundException(
             "Could not locate schemas/ea-model-v1.schema.json in application base directory or parent directories.");
+    }
+}
+
+internal static class ModelImportElementExtensions
+{
+    /// <summary>Applies the (already validated) data-governance block to a freshly imported Business/Data Object.</summary>
+    public static ModelElement WithImportedDataGovernance(this ModelElement element, ImportElement source)
+    {
+        var dg = source.DataGovernance;
+        if (dg is null || !DataGovernanceElementTypes.IsSupported(source.ElementType))
+        {
+            return element;
+        }
+
+        static string? T(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+
+        element.DataGranularity = T(dg.Granularity);
+        element.DataClassification = T(dg.Classification);
+        element.DataContainsPersonalData = dg.ContainsPersonalData;
+        element.DataIsSensitive = dg.IsSensitive;
+        element.DataSensitiveCategory = T(dg.SensitiveCategory);
+        element.DataLegalBasis = T(dg.LegalBasis);
+        element.DataRetentionMonths = dg.RetentionMonths;
+        element.DataRetentionTrigger = T(dg.RetentionTrigger);
+        element.DataDeletionMechanism = T(dg.DeletionMechanism);
+        element.DataResidency = T(dg.Residency);
+        element.DataConfidentiality = T(dg.Confidentiality);
+        element.DataIntegrity = T(dg.Integrity);
+        element.DataAvailability = T(dg.Availability);
+        return element;
     }
 }

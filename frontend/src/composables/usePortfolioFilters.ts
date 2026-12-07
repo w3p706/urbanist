@@ -27,9 +27,11 @@ import {
   filterCapabilities,
   type CapabilityFilterContext,
 } from '@/utils/capabilityPortfolio'
+import { DEFAULT_DATA_SORT, countDataNeeds, dataSortValue, filterDataObjects } from '@/utils/dataPortfolio'
 import type {
   ApplicationPortfolioItemDto,
   CapabilityPortfolioItemDto,
+  DataObjectPortfolioItemDto,
   TechnologyPortfolioItemDto,
 } from '@/types/models'
 
@@ -160,6 +162,17 @@ export function usePortfolioFilters() {
     countCapabilityNeeds(workspace.portfolioCapabilities, state.value, capabilityContext.value),
   )
 
+  const dataItems = computed<DataObjectPortfolioItemDto[]>(() => workspace.dataPortfolio?.items ?? [])
+  const filteredDataObjects = computed(() => filterDataObjects(dataItems.value, state.value, { matchesDepartment }))
+  const sortedDataObjects = computed(() => {
+    const { key, dir } = parseSort(state.value.sort, DEFAULT_DATA_SORT)
+    return [...filteredDataObjects.value].sort((a, b) => {
+      const result = compareSortValues(dataSortValue(a, key), dataSortValue(b, key), dir)
+      return result !== 0 ? result : a.title.localeCompare(b.title, 'de')
+    })
+  })
+  const dataNeedsCount = computed(() => countDataNeeds(dataItems.value, state.value, { matchesDepartment }))
+
   /** "Pflegebedarf (n)": objects of the current list with open fields (PF-21), one counter per list. */
   const applicationNeedsCount = computed(() =>
     countApplicationNeeds(workspace.portfolioItems, state.value, applicationContext.value),
@@ -189,6 +202,10 @@ export function usePortfolioFilters() {
     capabilityContext,
     filteredCapabilities,
     capabilityNeedsCount,
+    dataItems,
+    filteredDataObjects,
+    sortedDataObjects,
+    dataNeedsCount,
     applicationNeedsCount,
     technologyNeedsCount,
   }

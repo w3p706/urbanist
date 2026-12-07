@@ -1,25 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter, type RouteLocationNormalized } from 'vue-router'
-import {
-  Activity,
-  AlertTriangle,
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Cpu,
-  ExternalLink,
-  Layers,
-  PanelLeftClose,
-  PanelLeftOpen,
-  RefreshCw,
-  Save,
-} from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { AlertTriangle, Layers, RefreshCw } from 'lucide-vue-next'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
-import { usePortfolioFilters } from '@/composables/usePortfolioFilters'
 import { usePortfolioNavigation } from '@/composables/usePortfolioNavigation'
-import { usePortfolioPreferences } from '@/composables/usePortfolioPreferences'
 import {
   ALL_TECHNOLOGY_STANDARD_STATUSES,
   ELEMENT_TYPE_META,
@@ -30,45 +14,35 @@ import {
   type TechnologyPortfolioItemDto,
   type TechnologyStandardStatus,
 } from '@/types/models'
-import { adjacentElementId } from '@/utils/portfolioFilters'
-import { isEditableTarget } from '@/utils/workspaceAreas'
 import { formatPortfolioCurrency } from '@/utils/portfolioCalculator'
-import {
-  TECHNOLOGY_DETAIL_TABS,
-  TECHNOLOGY_DETAIL_TAB_LABELS,
-  portfolioSubpageLocation,
-  technologyDetailLocation,
-  type TechnologyDetailTab,
-} from '@/utils/portfolioRoutes'
+import type { TechnologyPanelTab } from '@/utils/elementDetailTabs'
 
 /**
- * Detail page of a technology (REQ-IA-08 PF-47): tabs "Standard & Lebenszyklus" and "Verwendung" – the history stays as
- * a third tab. The owner and the review live in the context panel (PF-43), links lead to the detail page of the
- * application.
+ * Portfolio panel of a technology (REQ-IA-08 PF-47) inside the element detail view: standard status and lifecycle
+ * ("Betrieb & Lebenszyklus"), usage by applications ("Zusammenhänge") and the history. The detail view owns the tab
+ * bar and the one save bar; this panel exposes its draft state for it.
  */
 const props = defineProps<{
   elementId: string
-  tab: TechnologyDetailTab
+  tab: TechnologyPanelTab
 }>()
 
 const emit = defineEmits<{
-  'open-impact': [elementId: string]
-  'show-in-model': [elementId: string]
+  /** A section of the element properties is requested (e.g. the owner). */
+  'open-section': [section: string]
 }>()
 
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
-const router = useRouter()
-const filters = usePortfolioFilters()
 const nav = usePortfolioNavigation()
-const prefs = usePortfolioPreferences()
 
 const activeTab = computed(() => props.tab)
 const item = computed<TechnologyPortfolioItemDto | null>(() => workspace.getTechnologyItemForElement(props.elementId))
 const canEdit = computed(() => Boolean(item.value?.canEdit))
 
 const supportEndDraft = ref('')
-const costDraft = ref('')
+// type="number" inputs write numbers into v-model, so the draft is not always a string
+const costDraft = ref<string | number>('')
 const currencyCode = computed(() => workspace.portfolioConfig?.currencyCode ?? 'CHF')
 const statusDraft = ref<TechnologyStandardStatus | ''>('')
 const noteDraft = ref('')
@@ -108,7 +82,7 @@ watch(
     } else if (
       supportEndDraft.value !== (item.value.vendorSupportEndDate ?? '') ||
       statusDraft.value !== (item.value.technologyStandardStatus ?? '') ||
-      costDraft.value !== (item.value.technologyAnnualCost != null ? String(item.value.technologyAnnualCost) : '')
+      String(costDraft.value ?? '') !== (item.value.technologyAnnualCost != null ? String(item.value.technologyAnnualCost) : '')
     ) {
       hasExternalUpdate.value = true
     }
@@ -140,7 +114,7 @@ onMounted(() => {
 
 async function saveGovernance(): Promise<boolean> {
   if (!canEdit.value || savingTech.value) return false
-  const costText = costDraft.value.trim().replace(',', '.')
+  const costText = String(costDraft.value ?? '').trim().replace(',', '.')
   const parsedCost = costText === '' ? null : Number(costText)
   if (parsedCost !== null && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
     toast.error('Jährliche Kosten müssen eine nicht-negative Zahl sein.')
@@ -168,6 +142,12 @@ async function saveGovernance(): Promise<boolean> {
   }
 }
 
+function discardAll() {
+  noteDraft.value = ''
+  hasExternalUpdate.value = false
+  syncTechDraft(item.value)
+}
+
 function formatDateTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
@@ -176,166 +156,25 @@ function formatDateTime(iso: string): string {
 
 const missingLabels = computed(() => (item.value?.missingFields ?? []).map((f) => PORTFOLIO_MISSING_FIELD_LABELS[f] || f))
 
-// ─── Unsaved changes (PF-44) ────────────────────────────────────────────────────────────────────
+const dirtyTabs = computed<Record<TechnologyPanelTab, boolean>>(() => ({
+  standard: isTechDirty.value,
+  usage: false,
+  history: false,
+}))
 
-const leaveRequest = ref<RouteLocationNormalized | null>(null)
-let bypassGuard = false
-
-const removeGuard = router.beforeEach((to, from) => {
-  if (bypassGuard || !isTechDirty.value) return true
-  const sameView =
-    to.name === from.name &&
-    to.params.elementId === from.params.elementId &&
-    (to.params.tab || 'standard') === (from.params.tab || 'standard')
-  if (sameView) return true
-  leaveRequest.value = to
-  return false
-})
-
-async function proceedToRequested() {
-  const target = leaveRequest.value
-  leaveRequest.value = null
-  if (!target) return
-  bypassGuard = true
-  try {
-    await router.push(target.fullPath)
-  } finally {
-    bypassGuard = false
-  }
-}
-
-async function leaveSave() {
-  if (await saveGovernance()) await proceedToRequested()
-}
-
-async function leaveDiscard() {
-  syncTechDraft(item.value)
-  await proceedToRequested()
-}
-
-// ─── Navigation ─────────────────────────────────────────────────────────────────────────────────
-
-const orderedIds = computed(() => filters.sortedTechnologies.value.map((t) => t.elementId))
-const previousId = computed(() => adjacentElementId(orderedIds.value, props.elementId, 'prev'))
-const nextId = computed(() => adjacentElementId(orderedIds.value, props.elementId, 'next'))
-const positionLabel = computed(() => {
-  const index = orderedIds.value.indexOf(props.elementId)
-  return index < 0 ? '' : `${index + 1} / ${orderedIds.value.length}`
-})
-
-function goToTechnology(elementId: string | null) {
-  if (elementId) nav.replaceTechnology(elementId, props.tab)
-}
-
-function goToTab(tab: TechnologyDetailTab) {
-  if (tab === props.tab || !nav.projectId.value) return
-  void router.push(technologyDetailLocation(nav.projectId.value, props.elementId, tab, nav.filterQuery.value))
-}
-
-function backToList() {
-  if (!nav.projectId.value) return
-  void router.push(portfolioSubpageLocation(nav.projectId.value, 'technologies', nav.filterQuery.value))
-}
-
-function onWindowKeydown(event: KeyboardEvent) {
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-  if (isEditableTarget(event.target)) return
-  event.preventDefault()
-  goToTechnology(event.key === 'ArrowLeft' ? previousId.value : nextId.value)
-}
-window.addEventListener('keydown', onWindowKeydown)
-
-const rootEl = ref<HTMLElement | null>(null)
-const pageWidth = ref(0)
-let resizeObserver: ResizeObserver | null = null
-onMounted(() => {
-  if (!rootEl.value) return
-  pageWidth.value = rootEl.value.clientWidth
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width
-      if (typeof width === 'number') pageWidth.value = Math.round(width)
-    })
-    resizeObserver.observe(rootEl.value)
-  }
-})
-onBeforeUnmount(() => {
-  removeGuard()
-  resizeObserver?.disconnect()
-  window.removeEventListener('keydown', onWindowKeydown)
-})
-
-const autoCollapsed = computed(() => pageWidth.value > 0 && pageWidth.value < 1100)
-const listOpen = computed(() => !prefs.detailListCollapsed && !autoCollapsed.value)
-const listSearch = ref('')
-const listItems = computed(() => {
-  const q = listSearch.value.trim().toLowerCase()
-  const all = filters.sortedTechnologies.value
-  return q ? all.filter((t) => `${t.title} ${t.alias}`.toLowerCase().includes(q)) : all
+defineExpose({
+  hasUnsaved: isTechDirty,
+  dirtyTabs,
+  saveAllDirty: saveGovernance,
+  discardAll,
+  noteDraft,
+  saveBlocked: computed(() => false),
 })
 </script>
 
 <template>
-  <div ref="rootEl" class="detail-page">
-    <aside v-if="listOpen" class="detail-list" aria-label="Technologien der aktuellen Filterung">
-      <div class="detail-list-head">
-        <button type="button" class="back-link" @click="backToList"><ArrowLeft :size="13" /> Liste</button>
-        <button type="button" class="icon-btn" title="Kurzliste einklappen" aria-label="Kurzliste einklappen" @click="prefs.detailListCollapsed = true">
-          <PanelLeftClose :size="15" />
-        </button>
-      </div>
-      <input v-model="listSearch" type="search" class="form-input list-search" placeholder="Suchen …" aria-label="Kurzliste durchsuchen" />
-      <ul class="detail-list-items" role="listbox" aria-label="Technologien">
-        <li v-for="t in listItems" :key="t.elementId" role="option" :aria-selected="t.elementId === elementId">
-          <button type="button" class="detail-list-item" :class="{ active: t.elementId === elementId }" :title="t.title" @click="goToTechnology(t.elementId)">
-            {{ t.title }}
-          </button>
-        </li>
-        <li v-if="listItems.length === 0" class="detail-list-empty">Keine Treffer.</li>
-      </ul>
-    </aside>
-
+  <div class="detail-page">
     <section class="detail-main" aria-label="Technologiedetails">
-      <header class="detail-head">
-        <div class="detail-head-left">
-          <button
-            v-if="!listOpen"
-            type="button"
-            class="icon-btn"
-            :disabled="autoCollapsed"
-            :title="autoCollapsed ? 'Kurzliste bei schmaler Arbeitsfläche eingeklappt' : 'Kurzliste ausklappen'"
-            :aria-label="autoCollapsed ? 'Kurzliste bei schmaler Arbeitsfläche eingeklappt' : 'Kurzliste ausklappen'"
-            @click="prefs.detailListCollapsed = false"
-          >
-            <PanelLeftOpen :size="15" />
-          </button>
-          <nav class="crumbs" aria-label="Pfad">
-            <button type="button" class="back-link" @click="backToList"><ArrowLeft :size="13" /> Technologien</button>
-            <span class="crumb-sep" aria-hidden="true">›</span>
-            <Cpu :size="15" class="title-icon" />
-            <h2 class="crumb-title" :title="item?.title">{{ item?.title || 'Technologie' }}</h2>
-            <span v-if="item?.alias" class="alias-tag">{{ item.alias }}</span>
-            <span v-if="!canEdit && item" class="readonly-tag">Schreibgeschützt</span>
-          </nav>
-        </div>
-        <div class="detail-head-right">
-          <span v-if="positionLabel" class="position">{{ positionLabel }}</span>
-          <button type="button" class="icon-btn" title="Vorherige Technologie (Alt + ←)" aria-label="Vorherige Technologie" :disabled="!previousId" @click="goToTechnology(previousId)">
-            <ChevronLeft :size="16" />
-          </button>
-          <button type="button" class="icon-btn" title="Nächste Technologie (Alt + →)" aria-label="Nächste Technologie" :disabled="!nextId" @click="goToTechnology(nextId)">
-            <ChevronRight :size="16" />
-          </button>
-          <button type="button" class="icon-btn" title="Auswirkung anzeigen" aria-label="Auswirkung anzeigen" @click="emit('open-impact', elementId)">
-            <Activity :size="15" />
-          </button>
-          <button type="button" class="icon-btn" title="Im Modell öffnen" aria-label="Im Modell öffnen" @click="emit('show-in-model', elementId)">
-            <ExternalLink :size="15" />
-          </button>
-        </div>
-      </header>
-
       <dl v-if="item" class="metrics">
         <div class="metric"><dt>Typ</dt><dd>{{ ELEMENT_TYPE_META[item.elementType]?.label || item.elementType }}</dd></div>
         <div class="metric">
@@ -355,7 +194,7 @@ const listItems = computed(() => {
         <div class="metric">
           <dt>Owner</dt>
           <dd>
-            <button type="button" class="link-btn" title="Im Kontextpanel öffnen: Eigenschaften › Verantwortung" @click="workspace.requestInspectorSection('ownership')">
+            <button type="button" class="link-btn" title="Verantwortung in der Übersicht öffnen" @click="emit('open-section', 'ownership')">
               {{ item.ownerDisplayName || 'Nicht zugeordnet' }}
             </button>
           </dd>
@@ -368,22 +207,6 @@ const listItems = computed(() => {
         </div>
       </dl>
 
-      <div class="detail-tabs" role="tablist" aria-label="Bereiche der Detailseite">
-        <button
-          v-for="t in TECHNOLOGY_DETAIL_TABS"
-          :key="t"
-          type="button"
-          role="tab"
-          class="detail-tab"
-          :class="{ active: activeTab === t }"
-          :aria-selected="activeTab === t"
-          @click="goToTab(t)"
-        >
-          {{ TECHNOLOGY_DETAIL_TAB_LABELS[t] }}
-          <span v-if="t === 'standard' && isTechDirty" class="dirty-dot" role="img" aria-label="Ungespeicherte Änderungen" title="Ungespeicherte Änderungen" />
-        </button>
-      </div>
-
       <div v-if="hasExternalUpdate" class="external-update-banner">
         <AlertTriangle :size="14" />
         <span>Externe Änderung empfangen – dein lokaler Entwurf bleibt erhalten.</span>
@@ -394,12 +217,11 @@ const listItems = computed(() => {
 
       <div v-if="!item" class="detail-missing">
         Diese Technologie wurde nicht gefunden oder ist im Workspace nicht mehr vorhanden.
-        <button type="button" class="btn btn-secondary btn-sm" @click="backToList">Zur Liste</button>
       </div>
 
       <div v-else class="detail-content">
         <template v-if="activeTab === 'standard'">
-          <form class="gov-form" @submit.prevent="saveGovernance">
+          <form class="gov-form" @submit.prevent>
             <div class="gov-grid">
               <div class="form-group">
                 <label class="form-label" for="tech-standard-status">Standardstatus</label>
@@ -484,25 +306,8 @@ const listItems = computed(() => {
         </template>
       </div>
 
-      <footer v-if="item && canEdit && activeTab === 'standard'" class="detail-foot">
-        <input v-model="noteDraft" type="text" maxlength="2000" class="form-input" placeholder="Änderungsnotiz für die Historie (optional) …" aria-label="Änderungsnotiz" />
-        <button type="button" class="btn btn-primary" :disabled="savingTech || !isTechDirty" @click="saveGovernance">
-          <Save :size="14" /> {{ savingTech ? 'Speichert …' : 'Speichern' }}
-        </button>
-      </footer>
     </section>
 
-    <div v-if="leaveRequest" class="leave-backdrop">
-      <div class="leave-dialog" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text">
-        <h2 id="leave-title">Änderungen speichern?</h2>
-        <p id="leave-text">Auf dieser Seite gibt es ungespeicherte Änderungen.</p>
-        <div class="leave-actions">
-          <button type="button" class="btn btn-ghost btn-sm" @click="leaveRequest = null">Abbrechen</button>
-          <button type="button" class="btn btn-secondary btn-sm" @click="leaveDiscard">Verwerfen</button>
-          <button type="button" class="btn btn-primary btn-sm" :disabled="savingTech" @click="leaveSave">Speichern</button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -516,70 +321,6 @@ const listItems = computed(() => {
   position: relative;
 }
 
-.detail-list {
-  flex: 0 0 240px;
-  width: 240px;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-right: 1px solid var(--border);
-  background: var(--bg-surface);
-}
-
-.detail-list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.list-search {
-  width: 100%;
-}
-
-.detail-list-items {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-y: auto;
-}
-
-.detail-list-item {
-  display: block;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-left: 3px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.detail-list-item:hover {
-  background: var(--bg-hover);
-}
-
-.detail-list-item.active {
-  border-left-color: var(--accent);
-  background: var(--accent-soft);
-  font-weight: 700;
-}
-
-.detail-list-empty {
-  padding: 8px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
 .detail-main {
   flex: 1;
   min-width: 0;
@@ -588,92 +329,6 @@ const listItems = computed(() => {
   flex-direction: column;
   container-type: inline-size;
   container-name: detail;
-}
-
-.detail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px 6px;
-  flex-shrink: 0;
-}
-
-.detail-head-left,
-.detail-head-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.crumbs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.back-link:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.crumb-sep {
-  color: var(--text-muted);
-}
-
-.crumb-title {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.alias-tag {
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-subtle);
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.position {
-  margin-right: 4px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.readonly-tag {
-  background: var(--warning-soft);
-  color: #92400e;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-weight: 600;
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 .metrics {
@@ -720,45 +375,6 @@ const listItems = computed(() => {
   text-decoration: underline;
 }
 
-.detail-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 0 12px;
-  background: var(--bg-subtle);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.detail-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.detail-tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}
-
-.dirty-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #d97706;
-}
-
 .detail-content {
   flex: 1;
   min-height: 0;
@@ -774,57 +390,6 @@ const listItems = computed(() => {
   gap: 10px;
   color: var(--text-secondary);
 }
-
-.detail-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-surface);
-  flex-shrink: 0;
-}
-
-.detail-foot .form-input {
-  flex: 1;
-}
-
-.leave-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.3);
-}
-
-.leave-dialog {
-  width: min(380px, calc(100% - 32px));
-  padding: 18px 20px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-
-.leave-dialog h2 {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-
-.leave-dialog p {
-  margin: 0 0 14px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.leave-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 
 .external-update-banner {
   display: flex;
@@ -941,21 +506,6 @@ const listItems = computed(() => {
 .history-just {
   font-size: 11.5px;
   color: var(--text-secondary);
-}
-
-.readonly-tag {
-  margin-left: 8px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--warning-soft);
-  color: #92400e;
-  font-size: 10.5px;
-  font-weight: 600;
-}
-
-.title-icon {
-  color: var(--accent);
-  flex: none;
 }
 
 .form-group {

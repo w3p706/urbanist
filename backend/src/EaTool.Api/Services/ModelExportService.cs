@@ -495,8 +495,37 @@ public sealed class ModelExportService
             TechnologyStandardStatus = TechnologyElementTypes.IsSupported(el.ElementType) && !string.IsNullOrWhiteSpace(el.TechnologyStandardStatus)
                 ? el.TechnologyStandardStatus
                 : null,
-            LastReviewedAt = FormatIsoDate(el.LastReviewedAt)
+            LastReviewedAt = FormatIsoDate(el.LastReviewedAt),
+            DataGovernance = DataGovernanceElementTypes.IsSupported(el.ElementType) ? MapDataGovernance(el) : null
         };
+    }
+
+    private static ImportDataGovernance? MapDataGovernance(ModelElement el)
+    {
+        var dg = new ImportDataGovernance
+        {
+            Granularity = el.DataGranularity,
+            Classification = el.DataClassification,
+            ContainsPersonalData = el.DataContainsPersonalData,
+            IsSensitive = el.DataIsSensitive,
+            SensitiveCategory = el.DataSensitiveCategory,
+            LegalBasis = el.DataLegalBasis,
+            RetentionMonths = el.DataRetentionMonths,
+            RetentionTrigger = el.DataRetentionTrigger,
+            DeletionMechanism = el.DataDeletionMechanism,
+            Residency = el.DataResidency,
+            Confidentiality = el.DataConfidentiality,
+            Integrity = el.DataIntegrity,
+            Availability = el.DataAvailability,
+            SystemOfRecordElementId = el.DataSystemOfRecordElementId
+        };
+
+        var isEmpty = dg.Granularity is null && dg.Classification is null && dg.ContainsPersonalData is null &&
+                      dg.IsSensitive is null && dg.SensitiveCategory is null && dg.LegalBasis is null &&
+                      dg.RetentionMonths is null && dg.RetentionTrigger is null && dg.DeletionMechanism is null &&
+                      dg.Residency is null && dg.Confidentiality is null && dg.Integrity is null &&
+                      dg.Availability is null && dg.SystemOfRecordElementId is null;
+        return isEmpty ? null : dg;
     }
 
     private static string? FormatIsoDate(DateOnly? date) =>
@@ -520,7 +549,9 @@ public sealed class ModelExportService
             TargetRole = string.IsNullOrWhiteSpace(r.TargetRole) ? null : r.TargetRole,
             Stereotype = string.IsNullOrWhiteSpace(r.Stereotype) ? null : r.Stereotype,
             IsDefaultFlow = r.IsDefaultFlow,
-            ConditionExpression = string.IsNullOrWhiteSpace(r.ConditionExpression) ? null : r.ConditionExpression
+            ConditionExpression = string.IsNullOrWhiteSpace(r.ConditionExpression) ? null : r.ConditionExpression,
+            CrudFlags = r.RelationshipType == RelationshipTypes.Access && !string.IsNullOrWhiteSpace(r.CrudFlags) ? r.CrudFlags : null,
+            IsSystemOfRecord = r.RelationshipType == RelationshipTypes.Access && r.IsSystemOfRecord ? true : null
         };
 
     private static ImportView MapView(DiagramView view)

@@ -666,8 +666,8 @@ async function runExport(kind: 'png' | 'pdf') {
               tabindex="0"
               role="link"
               :aria-label="`${r.row.title}: Daten und Lebenszyklus im Portfolio öffnen`"
-              @click.stop="data.openDetail(r.row.elementId, 'data')"
-              @keydown.enter.stop.prevent="data.openDetail(r.row.elementId, 'data')"
+              @click.stop="data.openDetail(r.row.elementId, 'operations')"
+              @keydown.enter.stop.prevent="data.openDetail(r.row.elementId, 'operations')"
             >
               <title>Daten &amp; Lebenszyklus im Portfolio öffnen</title>
               <rect width="18" height="18" rx="4" />
@@ -757,7 +757,7 @@ async function runExport(kind: 'png' | 'pdf') {
             <button type="button" class="link-btn" @click="select(row)">{{ row.title }}</button>
             <router-link
               class="rm-nodates-open"
-              :to="data.detailLocation(row.elementId, 'data')"
+              :to="data.detailLocation(row.elementId, 'operations')"
               :aria-label="`Termine erfassen für ${row.title}`"
               title="Termine erfassen"
             >

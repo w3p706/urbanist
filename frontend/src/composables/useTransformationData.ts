@@ -70,11 +70,11 @@ export function useTransformationData(options: { load?: boolean } = {}) {
   }
 
   /** "Öffnet": the place where the data is maintained (portfolio detail page). */
-  function detailLocation(elementId: string, tab: 'data' | 'target' | 'scores' = 'data') {
+  function detailLocation(elementId: string, tab: 'operations' | 'target' | 'assessment' = 'operations') {
     return applicationDetailLocation(projectId.value, elementId, tab)
   }
 
-  function openDetail(elementId: string, tab: 'data' | 'target' | 'scores' = 'data') {
+  function openDetail(elementId: string, tab: 'operations' | 'target' | 'assessment' = 'operations') {
     void router.push(detailLocation(elementId, tab))
   }
 

@@ -93,6 +93,24 @@ public sealed partial class AiModelChatTools
                 Annotations: new McpToolAnnotations("Technologie-Portfolio abrufen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
             new(
                 CreateTool(
+                    GetDataPortfolioAsync,
+                    "get_data_portfolio",
+                    "Lädt das Datenportfolio des Workspaces (Business Objects und Data Objects) inkl. Klassifikation, Personendaten (DSG/DSGVO), Rechtsgrundlage, Aufbewahrung, Schutzbedarf, Datenstandort, Owner/Steward, führendem System, Schreiber-/Leser-Anzahl, Qualitätsscore, Konflikten und Pflegebedarf."),
+                RequiredScope: McpScopes.Read,
+                RequiresCommentRole: false,
+                RequiresEditRole: false,
+                Annotations: new McpToolAnnotations("Datenportfolio abrufen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
+            new(
+                CreateTool(
+                    GetCrudMatrixAsync,
+                    "get_crud_matrix",
+                    "Lädt die CRUD-Matrix (Datenobjekte × Applikationen oder Prozesse) mit effektiven C/R/U/D-Rechten, führenden Systemen und Konflikten."),
+                RequiredScope: McpScopes.Read,
+                RequiresCommentRole: false,
+                RequiresEditRole: false,
+                Annotations: new McpToolAnnotations("CRUD-Matrix abrufen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
+            new(
+                CreateTool(
                     GetCapabilityPortfolioAsync,
                     "get_capability_portfolio",
                     "Lädt das Capability Portfolio des Workspaces inkl. L1–L3-Hierarchie, Domänengruppe, Klassifikation, 6-dimensionalen Reifegraden (Ist/Soll inkl. abgeleiteter Technologie-Gesundheit), deduplizierten Applikations-/Kosten-Rollups, Wirkungskette, Plateau-Steuerungsentscheiden und Pflegebedarf."),
@@ -172,7 +190,7 @@ public sealed partial class AiModelChatTools
         if (includeAllForSchema || _allowModelMutations)
         {
             list.Add(new(CreateTool(PublishCatalogAsync, "publish_catalog_entry",
-                "Veröffentlicht öffentliche Metadaten. Bei Applikationen (Application Component): owner, standardStatus (Approved, Evaluating, PhasingOut) und ausdrücklich bestätigte strategicRecommendation (Recommended, ExistingUse, ReplacementPlanned). Bei Capabilities: owner, capabilityDomainRole (Strategic, Core, Supporting), capabilityDifferentiation (Differentiating, Competitive, Commodity) und capabilityStrategicImportance (1–5). Fehlende Bewertungen bleiben leer. expectedVersion ist bei Erstveröffentlichung 0, sonst die aktuelle Versionsnummer. Kategorien: " + string.Join(", ", WorkspaceCatalogService.Categories)),
+                "Veröffentlicht öffentliche Metadaten. Bei Applikationen (Application Component): owner, standardStatus (Approved, Evaluating, PhasingOut) und ausdrücklich bestätigte strategicRecommendation (Recommended, ExistingUse, ReplacementPlanned). Bei Capabilities: owner, capabilityDomainRole (Strategic, Core, Supporting), capabilityDifferentiation (Differentiating, Competitive, Commodity) und capabilityStrategicImportance (1–5). Bei Business Objects und Data Objects: dataClassification (Public, Internal, Confidential, Secret), dataContainsPersonalData (true/false) und dataGranularity (CoreBusinessObject, BusinessObject, InformationObject). Fehlende Bewertungen bleiben leer. expectedVersion ist bei Erstveröffentlichung 0, sonst die aktuelle Versionsnummer. Kategorien: " + string.Join(", ", WorkspaceCatalogService.Categories)),
                 McpScopes.Write, false, true, new("Element veröffentlichen", false, false, false, false)));
 
             list.Add(new(CreateTool(AdoptCatalogAsync, "adopt_catalog_reference",
@@ -381,6 +399,16 @@ public sealed partial class AiModelChatTools
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
                 Annotations: new McpToolAnnotations("Technologiedaten pflegen", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)));
+
+            list.Add(new(
+                CreateTool(
+                    UpdateDataGovernanceAsync,
+                    "update_data_governance",
+                    "Pflegt die Datenangaben (Compliance und Schutzbedarf) eines Business Objects oder Data Objects: Granularität, Klassifikation, Personendaten, Rechtsgrundlage, Aufbewahrung, Löschmechanismus, Datenstandort, Schutzbedarf und führendes System inkl. Historisierung & SignalR-Sync. Mit 'CLEAR' wird ein Feld geleert."),
+                RequiredScope: McpScopes.Write,
+                RequiresCommentRole: false,
+                RequiresEditRole: true,
+                Annotations: new McpToolAnnotations("Datenangaben pflegen", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)));
 
             list.Add(new(
                 CreateTool(
@@ -824,6 +852,8 @@ public sealed partial class AiModelChatTools
         [Description("Optionaler Stereotyp.")] string? stereotype = null,
         [Description("Optionales BPMN DefaultFlow-Flag (SequenceFlow).")] bool? isDefaultFlow = null,
         [Description("Optionale BPMN ConditionExpression (SequenceFlow).")] string? conditionExpression = null,
+        [Description("Optionale explizite CRUD-Flags einer Access-Beziehung (Teilmenge von C, R, U, D, z. B. 'CRU').")] string? crudFlags = null,
+        [Description("Optional: markiert eine Access-Beziehung als führende Quelle (System of Record) des Datenobjekts.")] bool? isSystemOfRecord = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -880,6 +910,12 @@ public sealed partial class AiModelChatTools
         var normalizedTargetRole = string.IsNullOrWhiteSpace(targetRole) ? null : targetRole.Trim();
         var normalizedStereotype = string.IsNullOrWhiteSpace(stereotype) ? null : stereotype.Trim();
         var normalizedCondition = string.IsNullOrWhiteSpace(conditionExpression) ? null : conditionExpression.Trim();
+        var normalizedCrud = string.IsNullOrWhiteSpace(crudFlags) ? null : CrudFlags.Normalize(crudFlags);
+        if (!string.IsNullOrWhiteSpace(crudFlags) && normalizedCrud is null)
+        {
+            return ToolError("create_relationship", "edit", $"Ungültige crudFlags '{crudFlags}'. Erlaubt: Teilmenge der Buchstaben C, R, U, D.");
+        }
+        if (normalizedCrud is { Length: 0 }) normalizedCrud = null;
 
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 sourceElement.ElementType,
@@ -896,7 +932,9 @@ public sealed partial class AiModelChatTools
                 normalizedTargetRole,
                 normalizedStereotype,
                 isDefaultFlow,
-                normalizedCondition))
+                normalizedCondition,
+                normalizedCrud,
+                isSystemOfRecord))
         {
             RecordCall("create_relationship", "edit", validationError ?? "Metamodell-Verstoss", false, error: validationError);
             return new
@@ -924,7 +962,9 @@ public sealed partial class AiModelChatTools
             TargetRole = normalizedTargetRole,
             Stereotype = normalizedStereotype,
             IsDefaultFlow = isDefaultFlow,
-            ConditionExpression = normalizedCondition
+            ConditionExpression = normalizedCondition,
+            CrudFlags = normalizedCrud,
+            IsSystemOfRecord = isSystemOfRecord ?? false
         };
 
         _db.ModelRelationships.Add(rel);

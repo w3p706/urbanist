@@ -281,3 +281,46 @@ describe('short list grouping (PF-12)', () => {
     ])
   })
 })
+
+describe('data filters in the URL state', () => {
+  it('round-trips the data keys and drops unknown values', () => {
+    const state = parsePortfolioFilters({
+      dview: 'crud',
+      dheat: 'protection',
+      level: 'DO',
+      axis: 'processes',
+      class: 'Secret',
+      personal: '1',
+      conflicts: 'true',
+    })
+    expect(state).toMatchObject({
+      dview: 'crud',
+      dheat: 'protection',
+      dlevel: 'DO',
+      daxis: 'processes',
+      dclass: 'Secret',
+      personal: true,
+      conflicts: true,
+    })
+    expect(serializePortfolioFilters(state)).toEqual({
+      dview: 'crud',
+      dheat: 'protection',
+      level: 'DO',
+      axis: 'processes',
+      class: 'Secret',
+      personal: '1',
+      conflicts: '1',
+    })
+    const garbage = parsePortfolioFilters({ dview: 'x', dheat: 'y', level: 'ZZ', axis: 'q', class: 'Top' })
+    expect(garbage).toMatchObject({ dview: 'map', dheat: 'classification', dlevel: null, daxis: 'applications', dclass: null })
+    expect(serializePortfolioFilters(garbage)).toEqual({})
+  })
+
+  it('replaces the data keys when merging into a URL and keeps unrelated parameters', () => {
+    const state = createPortfolioFilterState()
+    state.dview = 'list'
+    const merged = mergePortfolioFilterQuery({ level: 'BO', personal: '1', other: 'keep' }, state)
+    expect(merged).toEqual({ other: 'keep', dview: 'list' })
+  })
+})
+

@@ -283,7 +283,9 @@ public static class ArchiMateRelationshipMatrix
         string? targetRole = null,
         string? stereotype = null,
         bool? isDefaultFlow = null,
-        string? conditionExpression = null)
+        string? conditionExpression = null,
+        string? crudFlags = null,
+        bool? isSystemOfRecord = null)
     {
         error = null;
         allowedTypes = null;
@@ -324,6 +326,26 @@ public static class ArchiMateRelationshipMatrix
                 error = $"Invalid accessType '{accessType}'. Allowed values: {string.Join(", ", AccessTypes.Allowed)}.";
                 return false;
             }
+        }
+
+        if (!string.IsNullOrEmpty(crudFlags))
+        {
+            if (relationshipType != RelationshipTypes.Access)
+            {
+                error = "crudFlags is only valid for Access relationships.";
+                return false;
+            }
+            if (!CrudFlags.IsValid(crudFlags))
+            {
+                error = $"Invalid crudFlags '{crudFlags}'. Allowed: any subset of the letters C, R, U, D.";
+                return false;
+            }
+        }
+
+        if (isSystemOfRecord == true && relationshipType != RelationshipTypes.Access)
+        {
+            error = "isSystemOfRecord is only valid for Access relationships.";
+            return false;
         }
 
         if (!string.IsNullOrEmpty(influenceModifier))

@@ -177,8 +177,28 @@ public static class DtoMapper
             element.OwnerUserId.HasValue ? element.OwnerUser?.DisplayName : null,
             element.CatalogEntryId is Guid id ? new CatalogReferenceDto(id, element.CatalogPublisher!, element.CatalogVersion!.Value, element.CatalogDeprecated,
                 element.CatalogOwner, element.CatalogStandardStatus, element.CatalogStrategicRecommendation,
-                element.CatalogCapabilityDomainRole, element.CatalogCapabilityDifferentiation, element.CatalogCapabilityStrategicImportance) : null,
-            element.TechnologyAnnualCost);
+                element.CatalogCapabilityDomainRole, element.CatalogCapabilityDifferentiation, element.CatalogCapabilityStrategicImportance,
+                element.CatalogDataClassification, element.CatalogDataContainsPersonalData, element.CatalogDataGranularity) : null,
+            element.TechnologyAnnualCost,
+            DataGovernanceElementTypes.IsSupported(element.ElementType) ? element.ToDataGovernanceDto() : null);
+
+    public static DataGovernanceDto ToDataGovernanceDto(this ModelElement element) =>
+        new(
+            element.DataGranularity,
+            element.DataClassification,
+            element.DataContainsPersonalData,
+            element.DataIsSensitive,
+            element.DataSensitiveCategory,
+            element.DataLegalBasis,
+            element.DataRetentionMonths,
+            element.DataRetentionTrigger,
+            element.DataDeletionMechanism,
+            element.DataResidency,
+            element.DataConfidentiality,
+            element.DataIntegrity,
+            element.DataAvailability,
+            element.DataStewardUserId,
+            element.DataSystemOfRecordElementId);
 
     public static ModelRelationshipDto ToDto(this ModelRelationship rel) =>
         new(
@@ -198,7 +218,9 @@ public static class DtoMapper
             rel.TargetRole,
             rel.Stereotype,
             rel.IsDefaultFlow,
-            rel.ConditionExpression);
+            rel.ConditionExpression,
+            rel.CrudFlags,
+            rel.IsSystemOfRecord);
 
     public static ViewNodeDto ToDto(this ViewNode node) =>
         new(node.Id, node.ViewId, node.ElementId, node.X, node.Y, node.Width, node.Height, node.ParentNodeId);

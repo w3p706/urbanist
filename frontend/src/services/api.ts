@@ -889,6 +889,8 @@ export const api = {
       stereotype?: string | null
       isDefaultFlow?: boolean | null
       conditionExpression?: string | null
+      crudFlags?: string | null
+      isSystemOfRecord?: boolean | null
     },
   ): Promise<CreateRelationshipResponse> {
     return request<CreateRelationshipResponse>(`/projects/${projectId}/relationships`, {
@@ -914,6 +916,8 @@ export const api = {
       stereotype?: string | null
       isDefaultFlow?: boolean | null
       conditionExpression?: string | null
+      crudFlags?: string | null
+      isSystemOfRecord?: boolean | null
     },
   ): Promise<ModelRelationshipDto> {
     return request<ModelRelationshipDto>(
@@ -1674,6 +1678,26 @@ export const api = {
   ): Promise<TechnologyPortfolioItemDto> {
     return request<TechnologyPortfolioItemDto>(
       `/projects/${projectId}/portfolio/technologies/${elementId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  getDataPortfolio(projectId: string, axis: import('@/types/models').DataAxis = 'applications'): Promise<import('@/types/models').DataPortfolioDto> {
+    return request<import('@/types/models').DataPortfolioDto>(
+      `/projects/${projectId}/portfolio/data?axis=${encodeURIComponent(axis)}`,
+    )
+  },
+
+  patchDataGovernance(
+    projectId: string,
+    elementId: string,
+    payload: import('@/types/models').PatchDataGovernanceRequest,
+  ): Promise<import('@/types/models').DataObjectPortfolioItemDto> {
+    return request<import('@/types/models').DataObjectPortfolioItemDto>(
+      `/projects/${projectId}/portfolio/data/${elementId}`,
       {
         method: 'PATCH',
         body: JSON.stringify(payload),

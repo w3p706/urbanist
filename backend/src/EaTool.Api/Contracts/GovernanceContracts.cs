@@ -25,6 +25,7 @@ public static class QualityQuickFixKinds
     public const string ApplicationStewardship = "ApplicationStewardship";
     public const string TechnologyGovernance = "TechnologyGovernance";
     public const string CapabilityPortfolio = "CapabilityPortfolio";
+    public const string DataGovernance = "DataGovernance";
     public const string EditViewStatus = "EditViewStatus";
     public const string OpenModel = "OpenModel";
 }
@@ -66,7 +67,9 @@ public sealed record OwnedEntityItemDto(
     string? TechnologyStandardStatus = null,
     Guid? EffectiveOwnerTeamId = null,
     string? ProjectName = null,
-    string? TeamName = null);
+    string? TeamName = null,
+    string? DataClassification = null,
+    bool? DataContainsPersonalData = null);
 
 public sealed record OwnershipKpiDto(
     int TotalEntities,

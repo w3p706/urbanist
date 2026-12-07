@@ -123,7 +123,7 @@ export function areaRoute(
         : { name: 'workspace', params: { projectId }, query }
     case 'portfolio':
       // `tab` carries the last visited sub page (REQ-IA-08 PF-01, BN-13); the base route leads to the overview.
-      return options.tab === 'applications' || options.tab === 'technologies' || options.tab === 'capabilities'
+      return options.tab === 'applications' || options.tab === 'technologies' || options.tab === 'capabilities' || options.tab === 'data'
         ? { name: `project-portfolio-${options.tab}`, params: { projectId }, query }
         : { name: 'project-portfolio', params: { projectId }, query }
     case 'transformation':

@@ -39,6 +39,7 @@ import {
   getViewBadgeClass,
   isArchiMateElement,
   isBpmnElement,
+  isDataElementType,
   isUmlElement,
   supportsUmlMultiplicity,
   type AccessType,
@@ -47,6 +48,7 @@ import {
   type RelationshipType,
   type ViewStatus,
 } from '@/types/models'
+import { CRUD_FLAG_OPTIONS, normalizeCrudFlags } from '@/utils/dataPortfolio'
 import CommentThreadPanel from '@/components/CommentThreadPanel.vue'
 import ModelChatPanel from '@/components/ModelChatPanel.vue'
 import AnalysisDrawer from '@/components/AnalysisDrawer.vue'
@@ -280,6 +282,8 @@ const relTargetRole = ref('')
 const relStereotype = ref('')
 const relIsDefaultFlow = ref(false)
 const relConditionExpression = ref('')
+const relCrud = ref<string[]>([])
+const relIsSystemOfRecord = ref(false)
 const relDirty = ref(false)
 
 // Expose unsaved input globally so the global bar can ask before leaving (tenant / workspace switch).
@@ -392,6 +396,9 @@ const selectedEdgeEndpoints = computed(() => {
   }
 })
 
+/** CRUD semantics only make sense for access to a business/data object. */
+const showCrudControls = computed(() => isDataElementType(selectedEdgeEndpoints.value.tgt?.elementType))
+
 const selectedEdgeNotationMode = computed<'ArchiMate' | 'UML' | 'BPMN' | 'Cross'>(() => {
   const { src, tgt } = selectedEdgeEndpoints.value
   if (!src || !tgt) return 'Cross'
@@ -430,6 +437,8 @@ function syncRelFormFromStore(rel: typeof selectedEdgeRelationship.value) {
     relStereotype.value = ''
     relIsDefaultFlow.value = false
     relConditionExpression.value = ''
+    relCrud.value = []
+    relIsSystemOfRecord.value = false
     relDirty.value = false
     return
   }
@@ -447,6 +456,8 @@ function syncRelFormFromStore(rel: typeof selectedEdgeRelationship.value) {
   relStereotype.value = rel.stereotype ?? ''
   relIsDefaultFlow.value = Boolean(rel.isDefaultFlow)
   relConditionExpression.value = rel.conditionExpression ?? ''
+  relCrud.value = (rel.crudFlags ?? '').split('')
+  relIsSystemOfRecord.value = Boolean(rel.isSystemOfRecord)
   relDirty.value = false
 }
 
@@ -491,6 +502,8 @@ async function saveRelationshipDetails() {
         relType.value === 'SequenceFlow' && !relIsDefaultFlow.value && relConditionExpression.value.trim()
           ? relConditionExpression.value.trim()
           : null,
+      crudFlags: relType.value === 'Access' ? normalizeCrudFlags(relCrud.value) : null,
+      isSystemOfRecord: relType.value === 'Access' ? relIsSystemOfRecord.value : false,
     })
     relDirty.value = false
     toast.success('Beziehung gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
@@ -822,6 +835,19 @@ watch(
 // Key figures of the current filtering for the portfolio without a selection (PF-45)
 const portfolioSummary = computed(() => {
   if (!props.portfolioMode || props.areaHint) return null
+  if (String(route.name ?? '').includes('portfolio-data')) {
+    const list = portfolioFilters.filteredDataObjects.value
+    return {
+      kind: 'data' as const,
+      total: list.length,
+      all: portfolioFilters.dataItems.value.length,
+      needs: portfolioFilters.dataNeedsCount.value,
+      byRecommendation: [
+        { label: 'Mit Personendaten', color: '#a35b00', count: list.filter((i) => i.containsPersonalData).length },
+        { label: 'Mit Konflikten', color: '#b91c1c', count: list.filter((i) => i.conflictCodes.length > 0).length },
+      ],
+    }
+  }
   const technologies = String(route.name ?? '').includes('technolog')
   if (technologies) {
     const list = portfolioFilters.filteredTechnologies.value
@@ -1242,6 +1268,24 @@ const navSections = computed(() => {
               </select>
             </div>
 
+            <fieldset v-if="relType === 'Access' && showCrudControls" class="form-group crud-fieldset">
+              <legend class="form-label">CRUD-Semantik</legend>
+              <div class="crud-checks">
+                <label v-for="f in CRUD_FLAG_OPTIONS" :key="f.flag" class="crud-check">
+                  <input v-model="relCrud" type="checkbox" :value="f.flag" @change="relDirty = true" />
+                  <span><b>{{ f.flag }}</b> {{ f.label }}</span>
+                </label>
+              </div>
+              <p class="form-hint">
+                Ohne Angabe wird die Semantik aus der Zugriffsrichtung abgeleitet (Lesen → R, Schreiben → C/U).
+                Löschen (D) musst du immer ausdrücklich angeben.
+              </p>
+              <label class="crud-check">
+                <input v-model="relIsSystemOfRecord" type="checkbox" @change="relDirty = true" />
+                <span>Ist führende Quelle für dieses Objekt</span>
+              </label>
+            </fieldset>
+
             <div v-else-if="relType === 'Influence'" class="form-group">
               <label class="form-label" for="insp-rel-mod">Einflussstärke (Modifier)</label>
               <div class="rel-mod-row">
@@ -1499,12 +1543,22 @@ const navSections = computed(() => {
             areaHint ??
             (portfolioSummary?.kind === 'technologies'
               ? 'Wähle eine Technologie in der Liste.'
-              : 'Wähle eine Applikation in der Matrix oder Liste.')
+              : portfolioSummary?.kind === 'data'
+                ? 'Wähle ein Business Object oder Data Object in der Landkarte, Matrix oder Liste.'
+                : 'Wähle eine Applikation in der Matrix oder Liste.')
           }}
         </p>
         <dl v-if="portfolioSummary" class="portfolio-figures">
           <div>
-            <dt>{{ portfolioSummary.kind === 'technologies' ? 'Technologien' : 'Applikationen' }}</dt>
+            <dt>
+              {{
+                portfolioSummary.kind === 'technologies'
+                  ? 'Technologien'
+                  : portfolioSummary.kind === 'data'
+                    ? 'Objekte'
+                    : 'Applikationen'
+              }}
+            </dt>
             <dd>
               {{ portfolioSummary.total }}
               <span v-if="portfolioSummary.total !== portfolioSummary.all" class="figure-of">von {{ portfolioSummary.all }}</span>
