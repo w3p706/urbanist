@@ -1,4 +1,10 @@
-import type { CrudCellDto, DataObjectPortfolioItemDto } from '@/types/models'
+import type {
+  CrudCellDto,
+  DataObjectPortfolioItemDto,
+  InformationFlowEdgeDto,
+  InformationFlowNodeDto,
+  InformationFlowSummaryDto,
+} from '@/types/models'
 import {
   buildCrudLookup,
   cellKey,
@@ -248,4 +254,315 @@ export async function exportCrudMatrix(options: CrudMatrixExportOptions): Promis
 
   const base = `${sanitizeFileName(options.projectName)}-crud-matrix`
   return finish(canvas, options.format, base, width > 1100)
+}
+
+export interface InformationFlowLayoutBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface InformationFlowExportOptions {
+  format: 'png' | 'pdf'
+  projectName: string
+  layoutLabel: string
+  filterLabel: string
+  nodes: readonly InformationFlowNodeDto[]
+  edges: readonly InformationFlowEdgeDto[]
+  summary: InformationFlowSummaryDto
+  positions: ReadonlyMap<string, InformationFlowLayoutBox>
+}
+
+function edgeEndpoints(
+  src: InformationFlowLayoutBox,
+  tgt: InformationFlowLayoutBox,
+  offsetSign: number,
+): { sx: number; sy: number; tx: number; ty: number; mx: number; my: number } {
+  const scx = src.x + src.width / 2
+  const scy = src.y + src.height / 2
+  const tcx = tgt.x + tgt.width / 2
+  const tcy = tgt.y + tgt.height / 2
+  const dx = tcx - scx
+  const dy = tcy - scy
+  const len = Math.hypot(dx, dy) || 1
+  const ux = dx / len
+  const uy = dy / len
+  const px = -uy
+  const py = ux
+  const shift = offsetSign * 14
+
+  const intersect = (box: InformationFlowLayoutBox, dirX: number, dirY: number) => {
+    const cx = box.x + box.width / 2
+    const cy = box.y + box.height / 2
+    const hw = box.width / 2
+    const hh = box.height / 2
+    const txScale = Math.abs(dirX) > 1e-6 ? hw / Math.abs(dirX) : Number.POSITIVE_INFINITY
+    const tyScale = Math.abs(dirY) > 1e-6 ? hh / Math.abs(dirY) : Number.POSITIVE_INFINITY
+    const t = Math.min(txScale, tyScale)
+    return { x: cx + dirX * t, y: cy + dirY * t }
+  }
+
+  const start = intersect(src, ux, uy)
+  const end = intersect(tgt, -ux, -uy)
+  const sx = start.x + px * shift
+  const sy = start.y + py * shift
+  const tx = end.x + px * shift
+  const ty = end.y + py * shift
+  const mx = (sx + tx) / 2 + px * shift * 0.75
+  const my = (sy + ty) / 2 + py * shift * 0.75
+  return { sx, sy, tx, ty, mx, my }
+}
+
+/** Information flow graph export (PNG & single-page landscape PDF with legend and KPI footer). */
+export async function exportInformationFlow(options: InformationFlowExportOptions): Promise<string> {
+  const padding = 32
+  const headerH = 62
+  const footerH = 68
+
+  let minX = Number.POSITIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+
+  for (const node of options.nodes) {
+    const box = options.positions.get(node.elementId)
+    if (!box) continue
+    minX = Math.min(minX, box.x)
+    minY = Math.min(minY, box.y)
+    maxX = Math.max(maxX, box.x + box.width)
+    maxY = Math.max(maxY, box.y + box.height)
+  }
+
+  if (!Number.isFinite(minX)) {
+    minX = 0
+    minY = 0
+    maxX = 800
+    maxY = 360
+  }
+
+  const graphW = Math.max(820, maxX - minX + padding * 2)
+  const graphH = Math.max(380, maxY - minY + padding * 2)
+  const width = Math.max(1060, Math.ceil(graphW))
+  const height = Math.ceil(headerH + graphH + footerH)
+
+  const offsetX = padding - minX + (width - graphW) / 2
+  const offsetY = headerH + padding - minY
+
+  const shifted = new Map<string, InformationFlowLayoutBox>()
+  for (const node of options.nodes) {
+    const box = options.positions.get(node.elementId)
+    if (!box) continue
+    shifted.set(node.elementId, {
+      x: box.x + offsetX,
+      y: box.y + offsetY,
+      width: box.width,
+      height: box.height,
+    })
+  }
+
+  const { canvas, ctx } = newCanvas(width, height)
+  drawHeader(
+    ctx,
+    width,
+    `Informationsfluss – ${options.projectName}`,
+    `Layout: ${options.layoutLabel}${options.filterLabel ? ` · Filter: ${options.filterLabel}` : ''} · ${options.nodes.length} Applikationen · ${options.edges.length} Flüsse`,
+  )
+
+  const edgePairs = new Set(options.edges.map((e) => `${e.sourceElementId}->${e.targetElementId}`))
+
+  // Draw edges first
+  for (const edge of options.edges) {
+    const src = shifted.get(edge.sourceElementId)
+    const tgt = shifted.get(edge.targetElementId)
+    if (!src || !tgt) continue
+
+    const hasReverse = edgePairs.has(`${edge.targetElementId}->${edge.sourceElementId}`)
+    const offsetSign = hasReverse ? (edge.sourceElementId < edge.targetElementId ? 1 : -1) : 0
+    const { sx, sy, tx, ty, mx, my } = edgeEndpoints(src, tgt, offsetSign)
+
+    const isError = edge.isFragileP2p && edge.p2pSeverity === 'Error'
+    const isWarn = edge.isFragileP2p && edge.p2pSeverity === 'Warning'
+    const isDecoupled =
+      edge.couplingType === 'ViaPlatform' ||
+      edge.couplingType === 'ViaService' ||
+      edge.couplingType === 'ViaInterface'
+
+    const stroke = isError ? '#b91c1c' : isWarn ? '#b45309' : isDecoupled ? '#0f766e' : '#64748b'
+    ctx.save()
+    ctx.strokeStyle = stroke
+    ctx.lineWidth = edge.isFragileP2p ? 2.2 : 1.7
+    if (edge.couplingType === 'DerivedFromCrud') {
+      ctx.setLineDash([6, 4])
+    }
+    ctx.beginPath()
+    ctx.moveTo(sx, sy)
+    ctx.quadraticCurveTo(mx, my, tx, ty)
+    ctx.stroke()
+    ctx.setLineDash([])
+
+    // Arrowhead
+    const angle = Math.atan2(ty - my, tx - mx)
+    const headLen = 8
+    ctx.fillStyle = stroke
+    ctx.beginPath()
+    ctx.moveTo(tx, ty)
+    ctx.lineTo(tx - headLen * Math.cos(angle - Math.PI / 6), ty - headLen * Math.sin(angle - Math.PI / 6))
+    ctx.lineTo(tx - headLen * Math.cos(angle + Math.PI / 6), ty - headLen * Math.sin(angle + Math.PI / 6))
+    ctx.closePath()
+    ctx.fill()
+
+    // Edge label (up to 2 object chips + +N + fragile bolt)
+    const lx = (sx + 2 * mx + tx) / 4
+    const ly = (sy + 2 * my + ty) / 4
+    const chipNames = edge.exchangedObjects.slice(0, 2).map((o) => truncate(ctx, o.title, 110))
+    const extraCount = Math.max(0, edge.exchangedObjects.length - 2)
+    const parts: string[] = []
+    if (edge.isFragileP2p) parts.push('⚡')
+    if (chipNames.length > 0) parts.push(chipNames.join(', '))
+    if (extraCount > 0) parts.push(`+${extraCount}`)
+    if (parts.length > 0) {
+      const label = parts.join(' ')
+      ctx.font = `600 10px ${FONT}`
+      const tw = ctx.measureText(label).width
+      const pw = tw + 12
+      const ph = 18
+      roundRect(ctx, lx - pw / 2, ly - ph / 2, pw, ph, 9)
+      ctx.fillStyle = isError ? '#fef2f2' : isWarn ? '#fffbeb' : '#ffffff'
+      ctx.fill()
+      ctx.strokeStyle = stroke
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.fillStyle = isError ? '#991b1b' : isWarn ? '#92400e' : '#1e293b'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(label, lx, ly)
+    }
+    ctx.restore()
+  }
+
+  // Draw nodes
+  for (const node of options.nodes) {
+    const box = shifted.get(node.elementId)
+    if (!box) continue
+
+    const isHiddenHub = node.hubClassification === 'HiddenHub'
+    const isHiddenErr = isHiddenHub && node.hubSeverity === 'Error'
+    const isDeclaredHub = node.hubClassification === 'DeclaredHub'
+
+    const bg = isHiddenErr
+      ? '#fef2f2'
+      : isHiddenHub
+        ? '#fffbeb'
+        : isDeclaredHub
+          ? '#eef2ff'
+          : '#ffffff'
+    const border = isHiddenErr
+      ? '#b91c1c'
+      : isHiddenHub
+        ? '#b45309'
+        : isDeclaredHub
+          ? '#4338ca'
+          : '#cbd5e1'
+
+    ctx.save()
+    roundRect(ctx, box.x, box.y, box.width, box.height, 10)
+    ctx.fillStyle = bg
+    ctx.fill()
+    ctx.strokeStyle = border
+    ctx.lineWidth = isHiddenHub || isDeclaredHub ? 2 : 1.25
+    if (isHiddenHub || node.isExternalWorkspace) {
+      ctx.setLineDash([6, 3])
+    }
+    ctx.stroke()
+    ctx.setLineDash([])
+
+    if (isHiddenHub) {
+      roundRect(ctx, box.x - 3, box.y - 3, box.width + 6, box.height + 6, 12)
+      ctx.strokeStyle = border
+      ctx.lineWidth = 1
+      ctx.setLineDash([4, 3])
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#0f172a'
+    ctx.font = `700 12px ${FONT}`
+    ctx.fillText(truncate(ctx, node.title, box.width - 20), box.x + 10, box.y + 20)
+
+    const sub = node.isExternalWorkspace
+      ? node.workspaceName
+      : node.applicationCategory || node.lifecycleStatus || ''
+    if (sub) {
+      ctx.fillStyle = '#475569'
+      ctx.font = `500 10px ${FONT}`
+      ctx.fillText(truncate(ctx, sub, box.width - 20), box.x + 10, box.y + 37)
+    }
+
+    ctx.fillStyle = '#64748b'
+    ctx.font = `600 10px ${FONT}`
+    const partnerTxt = `↘ ${node.incomingFlowCount}  ↗ ${node.outgoingFlowCount}`
+    ctx.fillText(partnerTxt, box.x + 10, box.y + box.height - 14)
+
+    if (isHiddenHub || isDeclaredHub) {
+      const badgeText = isHiddenHub ? 'Versteckter Hub' : 'Plattform'
+      ctx.font = `700 9.5px ${FONT}`
+      const bw = ctx.measureText(badgeText).width + 10
+      const bx = box.x + box.width - bw - 8
+      const by = box.y + box.height - 22
+      roundRect(ctx, bx, by, bw, 16, 4)
+      ctx.fillStyle = isHiddenErr ? '#fee2e2' : isHiddenHub ? '#fef3c7' : '#e0e7ff'
+      ctx.fill()
+      ctx.fillStyle = border
+      ctx.textAlign = 'center'
+      ctx.fillText(badgeText, bx + bw / 2, by + 8)
+    }
+    ctx.restore()
+  }
+
+  // Footer with legend and KPI summary
+  const fy = height - footerH
+  ctx.fillStyle = '#f8fafc'
+  ctx.fillRect(0, fy, width, footerH)
+  ctx.strokeStyle = '#e2e8f0'
+  ctx.beginPath()
+  ctx.moveTo(0, fy + 0.5)
+  ctx.lineTo(width, fy + 0.5)
+  ctx.stroke()
+
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  ctx.font = `600 10.5px ${FONT}`
+  const legendEntries: Array<{ label: string; color: string; dashed?: boolean }> = [
+    { label: 'Entkoppelt (Plattform / Service / Interface)', color: '#0f766e' },
+    { label: 'Direkt P2P / Fragil (⚡)', color: '#b45309' },
+    { label: 'CRUD-abgeleitet', color: '#64748b', dashed: true },
+    { label: 'Versteckter Hub', color: '#b91c1c', dashed: true },
+    { label: 'Plattform', color: '#4338ca' },
+  ]
+  let lx = 24
+  const ly1 = fy + 21
+  for (const entry of legendEntries) {
+    ctx.strokeStyle = entry.color
+    ctx.lineWidth = 2.5
+    if (entry.dashed) ctx.setLineDash([4, 3])
+    ctx.beginPath()
+    ctx.moveTo(lx, ly1)
+    ctx.lineTo(lx + 16, ly1)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = '#334155'
+    ctx.fillText(entry.label, lx + 22, ly1)
+    lx += 22 + ctx.measureText(entry.label).width + 18
+  }
+
+  ctx.fillStyle = '#475569'
+  ctx.font = `500 10.5px ${FONT}`
+  const kpiLine = `Kennzahlen: ${options.summary.applicationCount} Applikationen · ${options.summary.edgeCount} Flüsse · ${options.summary.hiddenHubCount} versteckte Hubs · ${options.summary.fragileP2pCount} fragile P2P · Entkopplungsgrad ${options.summary.decouplingRatioPercent} %`
+  ctx.fillText(kpiLine, 24, fy + 46)
+
+  const base = `${sanitizeFileName(options.projectName)}-informationsfluss`
+  return finish(canvas, options.format, base, options.nodes.length > 14 || width > 1350)
 }

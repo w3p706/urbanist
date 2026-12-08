@@ -595,6 +595,11 @@ public sealed class ViewsController : ControllerBase
             return BadRequest(new { message = "Stereotype cannot exceed 100 characters." });
         }
 
+        if (!ExternalUrlValidator.TryNormalize(request.ExternalUrl, out var normalizedExternalUrl, out var urlError))
+        {
+            return BadRequest(new { message = urlError });
+        }
+
         if (!DtoMapper.AreCompartmentLinesValid(request.Attributes, "attributes", out var attrError))
         {
             return BadRequest(new { message = attrError });
@@ -664,6 +669,7 @@ public sealed class ViewsController : ControllerBase
             Alias = request.Alias ?? string.Empty,
             Description = request.Description ?? string.Empty,
             Notes = request.Notes ?? string.Empty,
+            ExternalUrl = normalizedExternalUrl,
             Stereotype = normalizedStereotype,
             AttributesJson = DtoMapper.SerializeStringList(request.Attributes),
             OperationsJson = DtoMapper.SerializeStringList(request.Operations),

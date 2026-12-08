@@ -67,8 +67,8 @@ test.describe('Authentication, redirects & workspace navigation', () => {
     const adminSession = await loginViaApi(request, 'admin@example.com', 'Admin1234!')
     const adminPage = await openSessionPage(adminSession)
     await adminPage.goto('/admin')
-    await expect(adminPage).toHaveURL(/\/admin$/)
-    await expect(adminPage.getByRole('button', { name: 'Neuer Mandant' })).toBeVisible()
+    await expect(adminPage).toHaveURL(/\/admin\/tenants$/)
+    await expect(adminPage.getByRole('button', { name: 'Mandant anlegen' })).toBeVisible()
   })
 
   test('navigates home tabs, all 6 studio areas with view restoration, and logs out cleanly', async ({

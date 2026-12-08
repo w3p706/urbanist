@@ -266,7 +266,10 @@ public sealed class EntityQualityService
         if (elements.Any(e => DataGovernanceElementTypes.IsSupported(e.ElementType)))
         {
             var allElements = await _db.ModelElements.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct);
-            var allRelationships = await _db.ModelRelationships.AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct);
+            var allRelationships = await _db.ModelRelationships.AsNoTracking()
+                .Include(r => r.ExchangedObjects)
+                .Where(r => r.ProjectId == projectId)
+                .ToListAsync(ct);
             dataAnalysis = DataGovernanceCalculator.Analyze(
                 allElements, allRelationships, new Dictionary<Guid, DataApplicationRisk>(), today);
         }

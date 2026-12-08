@@ -1,0 +1,1242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ea-tool.local/schemas/ea-view-v1.schema.json",
+  "title": "Urbanist View Interchange Format (v1.0)",
+  "description": "Self-contained JSON interchange format for exporting and importing single Urbanist views (ArchiMate, UML & BPMN) across workspaces.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schemaVersion",
+    "view",
+    "elements",
+    "relationships"
+  ],
+  "properties": {
+    "format": {
+      "const": "ea-view-v1",
+      "description": "Format identifier. Must be 'ea-view-v1'."
+    },
+    "schemaVersion": {
+      "const": "1.0",
+      "description": "Schema version identifier. Must be '1.0'."
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sourceSystem": {
+          "type": "string"
+        },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "sourceWorkspaceName": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "description": {
+          "$ref": "#/$defs/nullableString"
+        }
+      }
+    },
+    "view": {
+      "$ref": "#/$defs/view"
+    },
+    "elements": {
+      "description": "Only elements placed as ViewNodes on this view. Catalog references are exported portably without live catalog bindings.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/element"
+      }
+    },
+    "relationships": {
+      "description": "Only relationships drawn as ViewEdges on this view.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relationship"
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "nullableUuid": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullableString": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullableNameString": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 200
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullableEmailString": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 256
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "isoDate": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "nullableIsoDate": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/isoDate"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "technologyStandardStatus": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "Approved",
+            "Trial",
+            "Restricted",
+            "Retired"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "elementType": {
+      "type": "string",
+      "enum": [
+        "ArchiMate_Resource",
+        "ArchiMate_Capability",
+        "ArchiMate_ValueStream",
+        "ArchiMate_CourseOfAction",
+        "ArchiMate_BusinessActor",
+        "ArchiMate_BusinessRole",
+        "ArchiMate_BusinessCollaboration",
+        "ArchiMate_BusinessInterface",
+        "ArchiMate_BusinessProcess",
+        "ArchiMate_BusinessFunction",
+        "ArchiMate_BusinessInteraction",
+        "ArchiMate_BusinessEvent",
+        "ArchiMate_BusinessService",
+        "ArchiMate_BusinessObject",
+        "ArchiMate_Contract",
+        "ArchiMate_Representation",
+        "ArchiMate_Product",
+        "ArchiMate_ApplicationComponent",
+        "ArchiMate_ApplicationCollaboration",
+        "ArchiMate_ApplicationInterface",
+        "ArchiMate_ApplicationFunction",
+        "ArchiMate_ApplicationInteraction",
+        "ArchiMate_ApplicationProcess",
+        "ArchiMate_ApplicationEvent",
+        "ArchiMate_ApplicationService",
+        "ArchiMate_DataObject",
+        "ArchiMate_Node",
+        "ArchiMate_Device",
+        "ArchiMate_SystemSoftware",
+        "ArchiMate_TechnologyCollaboration",
+        "ArchiMate_TechnologyInterface",
+        "ArchiMate_Path",
+        "ArchiMate_CommunicationNetwork",
+        "ArchiMate_TechnologyFunction",
+        "ArchiMate_TechnologyProcess",
+        "ArchiMate_TechnologyInteraction",
+        "ArchiMate_TechnologyEvent",
+        "ArchiMate_TechnologyService",
+        "ArchiMate_Artifact",
+        "ArchiMate_Equipment",
+        "ArchiMate_Facility",
+        "ArchiMate_DistributionNetwork",
+        "ArchiMate_Material",
+        "ArchiMate_Stakeholder",
+        "ArchiMate_Driver",
+        "ArchiMate_Assessment",
+        "ArchiMate_Goal",
+        "ArchiMate_Outcome",
+        "ArchiMate_Principle",
+        "ArchiMate_Requirement",
+        "ArchiMate_Constraint",
+        "ArchiMate_Meaning",
+        "ArchiMate_Value",
+        "ArchiMate_WorkPackage",
+        "ArchiMate_Deliverable",
+        "ArchiMate_ImplementationEvent",
+        "ArchiMate_Plateau",
+        "ArchiMate_Gap",
+        "ArchiMate_Grouping",
+        "ArchiMate_Location",
+        "UML_Class",
+        "UML_AbstractClass",
+        "UML_Interface",
+        "UML_Enumeration",
+        "UML_DataType",
+        "UML_PrimitiveType",
+        "UML_Signal",
+        "UML_AssociationClass",
+        "UML_Object",
+        "UML_Collaboration",
+        "UML_Component",
+        "UML_Port",
+        "UML_Part",
+        "UML_Subsystem",
+        "UML_InformationItem",
+        "UML_Node",
+        "UML_Device",
+        "UML_ExecutionEnvironment",
+        "UML_Artifact",
+        "UML_DeploymentSpecification",
+        "UML_Package",
+        "UML_Model",
+        "UML_Profile",
+        "UML_Stereotype",
+        "UML_Metaclass",
+        "UML_Actor",
+        "UML_UseCase",
+        "UML_SystemBoundary",
+        "UML_Activity",
+        "UML_Action",
+        "UML_InitialNode",
+        "UML_ActivityFinalNode",
+        "UML_FlowFinalNode",
+        "UML_DecisionMergeNode",
+        "UML_ForkJoinNode",
+        "UML_ObjectNode",
+        "UML_ActivityPartition",
+        "UML_StateMachine",
+        "UML_State",
+        "UML_InitialPseudostate",
+        "UML_FinalState",
+        "UML_ChoicePseudostate",
+        "UML_HistoryPseudostate",
+        "UML_Interaction",
+        "UML_Lifeline",
+        "UML_ExecutionSpecification",
+        "UML_CombinedFragment",
+        "UML_InteractionUse",
+        "UML_StateInvariant",
+        "UML_DurationConstraint",
+        "UML_Note",
+        "UML_Constraint",
+        "BPMN_StartEvent",
+        "BPMN_IntermediateCatchEvent",
+        "BPMN_IntermediateThrowEvent",
+        "BPMN_BoundaryEvent",
+        "BPMN_EndEvent",
+        "BPMN_Task",
+        "BPMN_UserTask",
+        "BPMN_ServiceTask",
+        "BPMN_ScriptTask",
+        "BPMN_SendTask",
+        "BPMN_ReceiveTask",
+        "BPMN_ManualTask",
+        "BPMN_BusinessRuleTask",
+        "BPMN_SubProcess",
+        "BPMN_EventSubProcess",
+        "BPMN_Transaction",
+        "BPMN_CallActivity",
+        "BPMN_ExclusiveGateway",
+        "BPMN_ParallelGateway",
+        "BPMN_InclusiveGateway",
+        "BPMN_EventBasedGateway",
+        "BPMN_ComplexGateway",
+        "BPMN_Pool",
+        "BPMN_Lane",
+        "BPMN_DataObject",
+        "BPMN_DataInput",
+        "BPMN_DataOutput",
+        "BPMN_DataStore",
+        "BPMN_TextAnnotation",
+        "BPMN_Group"
+      ]
+    },
+    "relationshipType": {
+      "type": "string",
+      "enum": [
+        "Composition",
+        "Aggregation",
+        "Assignment",
+        "Realization",
+        "Serving",
+        "Access",
+        "Influence",
+        "Association",
+        "Triggering",
+        "Flow",
+        "Specialization",
+        "Dependency",
+        "Trace",
+        "Generalization",
+        "InterfaceRealization",
+        "Usage",
+        "Abstraction",
+        "Substitution",
+        "Connector",
+        "CommunicationPath",
+        "Deployment",
+        "Manifestation",
+        "PackageImport",
+        "PackageMerge",
+        "ProfileApplication",
+        "Extension",
+        "Include",
+        "Extend",
+        "ControlFlow",
+        "ObjectFlow",
+        "Transition",
+        "SyncMessage",
+        "AsyncMessage",
+        "ReplyMessage",
+        "CreateMessage",
+        "DestroyMessage",
+        "Anchor",
+        "SequenceFlow",
+        "MessageFlow",
+        "DataAssociation"
+      ]
+    },
+    "accessType": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "Access",
+            "Read",
+            "Write",
+            "ReadWrite"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "viewType": {
+      "type": "string",
+      "enum": [
+        "ArchiMateLayered",
+        "ArchiMateApplication",
+        "ArchiMateBusiness",
+        "ArchiMateTechnology",
+        "ArchiMateStrategy",
+        "ArchiMateMotivation",
+        "ArchiMateImplementationMigration",
+        "UmlClass",
+        "UmlObject",
+        "UmlComponent",
+        "UmlCompositeStructure",
+        "UmlDeployment",
+        "UmlPackage",
+        "UmlProfile",
+        "UmlUseCase",
+        "UmlActivity",
+        "UmlStateMachine",
+        "UmlSequence",
+        "UmlCommunication",
+        "UmlInteractionOverview",
+        "UmlTiming",
+        "BpmnProcess",
+        "BpmnCollaboration"
+      ]
+    },
+    "bpmnEventDefinition": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "None",
+            "Message",
+            "Timer",
+            "Error",
+            "Escalation",
+            "Cancel",
+            "Compensation",
+            "Conditional",
+            "Link",
+            "Signal",
+            "Terminate",
+            "Multiple",
+            "ParallelMultiple"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "bpmnLoopCharacteristic": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "None",
+            "StandardLoop",
+            "MultiInstanceParallel",
+            "MultiInstanceSequential"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "elementTag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "externalEntityRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "elementType",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "elementType": {
+          "$ref": "#/$defs/elementType"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "nullableExternalEntityRef": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/externalEntityRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dataGovernance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "granularity": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "CoreBusinessObject",
+                "BusinessObject",
+                "InformationObject"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "classification": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Public",
+                "Internal",
+                "Confidential",
+                "Secret"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "containsPersonalData": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isSensitive": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sensitiveCategory": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "legalBasis": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Contract",
+                "LegalObligation",
+                "Consent",
+                "LegitimateInterest",
+                "VitalInterest",
+                "PublicTask"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retentionMonths": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retentionTrigger": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "deletionMechanism": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "residency": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "CH",
+                "EU_EEA",
+                "Global",
+                "Other"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "confidentiality": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Normal",
+                "High",
+                "VeryHigh"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "integrity": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Normal",
+                "High",
+                "VeryHigh"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "availability": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Normal",
+                "High",
+                "VeryHigh"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "systemOfRecordElementId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "elementType",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "elementType": {
+          "$ref": "#/$defs/elementType"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alias": {
+          "type": "string",
+          "default": ""
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "notes": {
+          "type": "string",
+          "default": ""
+        },
+        "externalUrl": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tags": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/elementTag"
+          }
+        },
+        "stereotype": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attributes": {
+          "oneOf": [
+            {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "operations": {
+          "oneOf": [
+            {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnEventDefinition": {
+          "$ref": "#/$defs/bpmnEventDefinition",
+          "default": null
+        },
+        "bpmnIsInterrupting": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnLoopCharacteristic": {
+          "$ref": "#/$defs/bpmnLoopCharacteristic",
+          "default": null
+        },
+        "bpmnIsForCompensation": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnIsAdHoc": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnIsExpanded": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnIsCollection": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bpmnDataState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vendorSupportEndDate": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "technologyStandardStatus": {
+          "$ref": "#/$defs/technologyStandardStatus",
+          "default": null
+        },
+        "technologyAnnualCost": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lastReviewedAt": {
+          "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "owner": {
+          "$ref": "#/$defs/nullableNameString",
+          "default": null
+        },
+        "ownerEmail": {
+          "$ref": "#/$defs/nullableEmailString",
+          "default": null
+        },
+        "dataStewardEmail": {
+          "$ref": "#/$defs/nullableEmailString",
+          "default": null
+        },
+        "lastReviewedByEmail": {
+          "$ref": "#/$defs/nullableEmailString",
+          "default": null
+        },
+        "dataGovernance": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/dataGovernance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "systemOfRecordRef": {
+          "$ref": "#/$defs/nullableExternalEntityRef",
+          "default": null
+        }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "sourceElementId",
+        "targetElementId",
+        "relationshipType"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "targetElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "relationshipType": {
+          "$ref": "#/$defs/relationshipType"
+        },
+        "name": {
+          "type": "string",
+          "default": ""
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "accessType": {
+          "$ref": "#/$defs/accessType",
+          "default": null
+        },
+        "influenceModifier": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 20
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isDirected": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sourceMultiplicity": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targetMultiplicity": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sourceRole": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "targetRole": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stereotype": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isDefaultFlow": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conditionExpression": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "crudFlags": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^C?R?U?D?$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isSystemOfRecord": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "exchangedObjects": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/externalEntityRef"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    "viewNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "elementId",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "elementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "parentNodeId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "edgeHandle": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "edgeWaypoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "viewEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "relationshipId",
+        "sourceNodeId",
+        "targetNodeId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "relationshipId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceNodeId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "targetNodeId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceHandle": {
+          "$ref": "#/$defs/edgeHandle",
+          "default": null
+        },
+        "targetHandle": {
+          "$ref": "#/$defs/edgeHandle",
+          "default": null
+        },
+        "waypoints": {
+          "type": "array",
+          "maxItems": 50,
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/edgeWaypoint"
+          }
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "viewType",
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "viewType": {
+          "$ref": "#/$defs/viewType"
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Draft",
+            "InReview",
+            "Approved",
+            "Deprecated"
+          ],
+          "default": "Draft"
+        },
+        "isLocked": {
+          "type": "boolean",
+          "default": false
+        },
+        "owner": {
+          "$ref": "#/$defs/nullableNameString",
+          "default": null
+        },
+        "ownerEmail": {
+          "$ref": "#/$defs/nullableEmailString",
+          "default": null
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/viewNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/viewEdge"
+          }
+        }
+      }
+    }
+  }
+}

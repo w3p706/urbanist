@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using EaTool.Api.Contracts;
 using EaTool.Api.Data;
 using EaTool.Api.Domain;
@@ -18,14 +16,6 @@ public sealed record ModelExportResult(
 
 public sealed class ModelExportService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
-
     private readonly EaToolDbContext _db;
     private readonly TimeProvider _timeProvider;
 
@@ -35,7 +25,13 @@ public sealed class ModelExportService
         _timeProvider = timeProvider;
     }
 
-    public async Task<ModelExportResult?> ExportAsync(Guid projectId, CancellationToken ct = default)
+    public Task<ModelExportResult?> ExportAsync(Guid projectId, CancellationToken ct = default) =>
+        ExportAsync(projectId, includeUserEmails: false, ct);
+
+    internal async Task<ModelExportResult?> ExportAsync(
+        Guid projectId,
+        bool includeUserEmails,
+        CancellationToken ct = default)
     {
         var project = await _db.Projects
             .AsNoTracking()
@@ -56,6 +52,7 @@ public sealed class ModelExportService
 
         var packages = await _db.Packages
             .AsNoTracking()
+            .Include(p => p.OwnerTeam)
             .Where(p => p.ProjectId == projectId)
             .OrderBy(p => p.SortOrder)
             .ThenBy(p => p.Name)
@@ -66,6 +63,8 @@ public sealed class ModelExportService
             .AsNoTracking()
             .Include(e => e.Tags)
             .Include(e => e.OwnerUser)
+            .Include(e => e.DataStewardUser)
+            .Include(e => e.LastReviewedByUser)
             .Where(e => e.ProjectId == projectId)
             .OrderBy(e => e.SortOrder)
             .ThenBy(e => e.Title)
@@ -74,6 +73,7 @@ public sealed class ModelExportService
 
         var relationships = await _db.ModelRelationships
             .AsNoTracking()
+            .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == projectId)
             .OrderBy(r => r.Id)
             .ToListAsync(ct);
@@ -83,6 +83,7 @@ public sealed class ModelExportService
             .AsSplitQuery()
             .Include(v => v.Nodes)
             .Include(v => v.Edges)
+            .Include(v => v.OwnerUser)
             .Where(v => v.ProjectId == projectId)
             .OrderBy(v => v.SortOrder)
             .ThenBy(v => v.Name)
@@ -442,124 +443,31 @@ public sealed class ModelExportService
                 ParentPackageId = pkg.ParentPackageId,
                 Name = pkg.Name,
                 Description = pkg.Description ?? string.Empty,
-                SortOrder = pkg.SortOrder
+                SortOrder = pkg.SortOrder,
+                OwnerTeamName = string.IsNullOrWhiteSpace(pkg.OwnerTeam?.Name) ? null : pkg.OwnerTeam.Name
             }).ToList(),
-            Elements = elements.Select(MapElement).ToList(),
-            Relationships = relationships.Select(MapRelationship).ToList(),
-            Views = views.Select(MapView).ToList(),
+            Elements = elements.Select(el => ModelExportMapper.MapElement(el, includeUserEmails)).ToList(),
+            Relationships = relationships.Select(ModelExportMapper.MapRelationship).ToList(),
+            Views = views.Select(v => MapView(v, includeUserEmails)).ToList(),
+            DefaultViewId = project.DefaultViewId.HasValue && views.Any(v => v.Id == project.DefaultViewId.Value)
+                ? project.DefaultViewId
+                : null,
             ApplicationPortfolio = portfolioExport,
             CapabilityPortfolio = capabilityPortfolioExport,
             SynchronizationPoints = syncPointExport.Count > 0 ? syncPointExport : null
         };
 
-        var json = JsonSerializer.Serialize(payload, SerializerOptions);
+        var json = JsonSerializer.Serialize(payload, ModelExportMapper.SerializerOptions);
         var bytes = Encoding.UTF8.GetBytes(json);
         var fileName = $"{SanitizeFileName(project.Name)}.v1.json";
 
         return new ModelExportResult(fileName, bytes, payload);
     }
 
-    private static ImportElement MapElement(ModelElement el)
-    {
-        var attributes = DtoMapper.DeserializeStringList(el.AttributesJson);
-        var operations = DtoMapper.DeserializeStringList(el.OperationsJson);
+    private static string? FormatIsoDate(DateOnly? date) => ModelExportMapper.FormatIsoDate(date);
 
-        return new ImportElement
-        {
-            Id = el.Id,
-            PackageId = el.PackageId,
-            ElementType = el.ElementType,
-            Title = el.Title,
-            Alias = el.Alias ?? string.Empty,
-            Description = el.Description ?? string.Empty,
-            Notes = el.Notes ?? string.Empty,
-            Tags = el.Tags
-                .Where(t => !string.IsNullOrWhiteSpace(t.Key))
-                .OrderBy(t => t.SortOrder)
-                .ThenBy(t => t.Key, StringComparer.Ordinal)
-                .Select(t => new ElementTagDto(t.Key, t.Value ?? string.Empty))
-                .ToList(),
-            Stereotype = string.IsNullOrWhiteSpace(el.Stereotype) ? null : el.Stereotype,
-            Attributes = attributes.Count > 0 ? attributes.ToList() : null,
-            Operations = operations.Count > 0 ? operations.ToList() : null,
-            BpmnEventDefinition = string.IsNullOrWhiteSpace(el.BpmnEventDefinition) ? null : el.BpmnEventDefinition,
-            BpmnIsInterrupting = el.BpmnIsInterrupting,
-            BpmnLoopCharacteristic = string.IsNullOrWhiteSpace(el.BpmnLoopCharacteristic) ? null : el.BpmnLoopCharacteristic,
-            BpmnIsForCompensation = el.BpmnIsForCompensation,
-            BpmnIsAdHoc = el.BpmnIsAdHoc,
-            BpmnIsExpanded = el.BpmnIsExpanded,
-            BpmnIsCollection = el.BpmnIsCollection,
-            BpmnDataState = string.IsNullOrWhiteSpace(el.BpmnDataState) ? null : el.BpmnDataState,
-            VendorSupportEndDate = TechnologyElementTypes.IsSupported(el.ElementType) ? FormatIsoDate(el.VendorSupportEndDate) : null,
-            TechnologyAnnualCost = TechnologyElementTypes.IsSupported(el.ElementType) ? el.TechnologyAnnualCost : null,
-            TechnologyStandardStatus = TechnologyElementTypes.IsSupported(el.ElementType) && !string.IsNullOrWhiteSpace(el.TechnologyStandardStatus)
-                ? el.TechnologyStandardStatus
-                : null,
-            LastReviewedAt = FormatIsoDate(el.LastReviewedAt),
-            DataGovernance = DataGovernanceElementTypes.IsSupported(el.ElementType) ? MapDataGovernance(el) : null
-        };
-    }
-
-    private static ImportDataGovernance? MapDataGovernance(ModelElement el)
-    {
-        var dg = new ImportDataGovernance
-        {
-            Granularity = el.DataGranularity,
-            Classification = el.DataClassification,
-            ContainsPersonalData = el.DataContainsPersonalData,
-            IsSensitive = el.DataIsSensitive,
-            SensitiveCategory = el.DataSensitiveCategory,
-            LegalBasis = el.DataLegalBasis,
-            RetentionMonths = el.DataRetentionMonths,
-            RetentionTrigger = el.DataRetentionTrigger,
-            DeletionMechanism = el.DataDeletionMechanism,
-            Residency = el.DataResidency,
-            Confidentiality = el.DataConfidentiality,
-            Integrity = el.DataIntegrity,
-            Availability = el.DataAvailability,
-            SystemOfRecordElementId = el.DataSystemOfRecordElementId
-        };
-
-        var isEmpty = dg.Granularity is null && dg.Classification is null && dg.ContainsPersonalData is null &&
-                      dg.IsSensitive is null && dg.SensitiveCategory is null && dg.LegalBasis is null &&
-                      dg.RetentionMonths is null && dg.RetentionTrigger is null && dg.DeletionMechanism is null &&
-                      dg.Residency is null && dg.Confidentiality is null && dg.Integrity is null &&
-                      dg.Availability is null && dg.SystemOfRecordElementId is null;
-        return isEmpty ? null : dg;
-    }
-
-    private static string? FormatIsoDate(DateOnly? date) =>
-        date.HasValue ? date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
-
-    private static ImportRelationship MapRelationship(ModelRelationship r) =>
+    private static ImportView MapView(DiagramView view, bool includeUserEmails) =>
         new()
-        {
-            Id = r.Id,
-            SourceElementId = r.SourceElementId,
-            TargetElementId = r.TargetElementId,
-            RelationshipType = r.RelationshipType,
-            Name = r.Name ?? string.Empty,
-            Description = r.Description ?? string.Empty,
-            AccessType = string.IsNullOrWhiteSpace(r.AccessType) ? null : r.AccessType,
-            InfluenceModifier = string.IsNullOrWhiteSpace(r.InfluenceModifier) ? null : r.InfluenceModifier,
-            IsDirected = r.IsDirected,
-            SourceMultiplicity = string.IsNullOrWhiteSpace(r.SourceMultiplicity) ? null : r.SourceMultiplicity,
-            TargetMultiplicity = string.IsNullOrWhiteSpace(r.TargetMultiplicity) ? null : r.TargetMultiplicity,
-            SourceRole = string.IsNullOrWhiteSpace(r.SourceRole) ? null : r.SourceRole,
-            TargetRole = string.IsNullOrWhiteSpace(r.TargetRole) ? null : r.TargetRole,
-            Stereotype = string.IsNullOrWhiteSpace(r.Stereotype) ? null : r.Stereotype,
-            IsDefaultFlow = r.IsDefaultFlow,
-            ConditionExpression = string.IsNullOrWhiteSpace(r.ConditionExpression) ? null : r.ConditionExpression,
-            CrudFlags = r.RelationshipType == RelationshipTypes.Access && !string.IsNullOrWhiteSpace(r.CrudFlags) ? r.CrudFlags : null,
-            IsSystemOfRecord = r.RelationshipType == RelationshipTypes.Access && r.IsSystemOfRecord ? true : null
-        };
-
-    private static ImportView MapView(DiagramView view)
-    {
-        var orderedNodes = OrderViewNodesTopologically(view.Nodes.OrderBy(n => n.Id).ToList());
-        var orderedEdges = view.Edges.OrderBy(e => e.Id).ToList();
-
-        return new ImportView
         {
             Id = view.Id,
             PackageId = view.PackageId,
@@ -568,32 +476,15 @@ public sealed class ModelExportService
             Description = view.Description ?? string.Empty,
             Status = string.IsNullOrWhiteSpace(view.Status) ? ViewStatuses.Draft : view.Status,
             IsLocked = view.IsLocked ? true : null,
-            Nodes = orderedNodes.Select(n => new ImportViewNode
-            {
-                Id = n.Id,
-                ElementId = n.ElementId,
-                ParentNodeId = n.ParentNodeId,
-                X = double.IsFinite(n.X) ? n.X : 0,
-                Y = double.IsFinite(n.Y) ? n.Y : 0,
-                Width = double.IsFinite(n.Width) && n.Width > 0 ? n.Width : 180,
-                Height = double.IsFinite(n.Height) && n.Height > 0 ? n.Height : 80
-            }).ToList(),
-            Edges = orderedEdges.Select(e =>
-            {
-                var waypoints = DtoMapper.DeserializeWaypoints(e.WaypointsJson);
-                return new ImportViewEdge
-                {
-                    Id = e.Id,
-                    RelationshipId = e.RelationshipId,
-                    SourceNodeId = e.SourceNodeId,
-                    TargetNodeId = e.TargetNodeId,
-                    SourceHandle = string.IsNullOrWhiteSpace(e.SourceHandle) ? null : e.SourceHandle,
-                    TargetHandle = string.IsNullOrWhiteSpace(e.TargetHandle) ? null : e.TargetHandle,
-                    Waypoints = waypoints.Count > 0 ? waypoints.ToList() : null
-                };
-            }).ToList()
+            Owner = view.OwnerUserId.HasValue && !string.IsNullOrWhiteSpace(view.OwnerUser?.DisplayName)
+                ? view.OwnerUser.DisplayName
+                : null,
+            OwnerEmail = includeUserEmails && view.OwnerUserId.HasValue && !string.IsNullOrWhiteSpace(view.OwnerUser?.Email)
+                ? view.OwnerUser.Email
+                : null,
+            Nodes = ModelExportMapper.MapViewNodes(view.Nodes),
+            Edges = ModelExportMapper.MapViewEdges(view.Edges)
         };
-    }
 
     private static List<Package> OrderPackagesTopologically(List<Package> packages)
     {
@@ -629,45 +520,11 @@ public sealed class ModelExportService
         return ordered;
     }
 
-    private static List<ViewNode> OrderViewNodesTopologically(List<ViewNode> nodes)
-    {
-        var nodeIds = nodes.Select(n => n.Id).ToHashSet();
-        var remaining = new Queue<ViewNode>(nodes);
-        var inserted = new HashSet<Guid>();
-        var ordered = new List<ViewNode>(nodes.Count);
-
-        var maxIterations = nodes.Count * nodes.Count + nodes.Count + 1;
-        var iterations = 0;
-
-        while (remaining.Count > 0 && iterations++ < maxIterations)
-        {
-            var node = remaining.Dequeue();
-            if (!node.ParentNodeId.HasValue ||
-                !nodeIds.Contains(node.ParentNodeId.Value) ||
-                inserted.Contains(node.ParentNodeId.Value))
-            {
-                ordered.Add(node);
-                inserted.Add(node.Id);
-            }
-            else
-            {
-                remaining.Enqueue(node);
-            }
-        }
-
-        while (remaining.Count > 0)
-        {
-            ordered.Add(remaining.Dequeue());
-        }
-
-        return ordered;
-    }
-
-    internal static string SanitizeFileName(string name)
+    internal static string SanitizeFileName(string name, string fallback = "ea-model")
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return "ea-model";
+            return fallback;
         }
 
         var sb = new StringBuilder(name.Length);
@@ -698,6 +555,6 @@ public sealed class ModelExportService
         }
 
         var result = sb.ToString().Trim('-', '.', '_');
-        return string.IsNullOrWhiteSpace(result) ? "ea-model" : result;
+        return string.IsNullOrWhiteSpace(result) ? fallback : result;
     }
 }

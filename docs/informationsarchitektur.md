@@ -77,9 +77,17 @@ Urbanist
 │   │   ├── Erwähnungen & Antworten
 │   │   └── Meine Abnahmen (Synchronisationspunkte)
 │   ├── Katalog                          /catalog
-│   └── Administration (nur Admins)      /admin
-│       ├── Mandant:  Teams · Mitglieder · Einladungen
-│       └── Plattform: Mandanten · Benutzer · KI-Anbieter · MCP-Tokens
+│   └── Mandanten-Einstellungen          /tenants/:tenantId/admin/:tab?  (REQ-IA-09)
+│       ├── Teams & Einladungen          …/teams
+│       ├── Mitglieder & Zugriff         …/members
+│       └── Allgemein & Daten            …/settings
+│
+├── System-Einstellungen (Super Admin)   /admin/:section?                 (REQ-IA-09)
+│   ├── Mandanten                        /admin/tenants  (+ Detail /admin/tenants/:tenantId/:tab?)
+│   ├── Benutzer                         /admin/users
+│   ├── KI-Anbieter & Modelle            /admin/ai
+│   └── MCP-Tokens                       /admin/mcp
+│   (`/admin` leitet rollenabhängig auf `/admin/tenants`, `/tenants/:tenantId/admin/teams` oder `/projects` weiter)
 │
 └── Workspace                            /projects/:projectId
     ├── Modell                           …/model[/views/:viewId]
@@ -120,14 +128,15 @@ Ersetzt den heutigen Studio-Header und den Kopf der Startseite durch eine einhei
 - Der **Pfad** ersetzt „Zurück zur Workspace-Übersicht“. Der Workspace-Teil ist ein Umschalter für zuletzt geöffnete Workspaces.
 - Der **Verbindungsstatus** wird zum kleinen Punkt an den Präsenz-Avataren. Text erscheint nur bei „Wird verbunden“ oder „Getrennt“.
 - **Rolle** („Commenter (Kommentieren)“) steht als Badge neben dem Workspace-Namen im Pfad.
-- **Eingang** sammelt, was heute nur per E-Mail-Digest kommt: Erwähnungen, Antworten in eigenen Threads, mir zugeordnete Abnahmekriterien, überfällige Reviews eigener Entitäten. Ein Eintrag öffnet den Deep-Link, den die Digest-E-Mail heute schon erzeugt.
+- **Mandanten- & System-Kontext (REQ-IA-09):** `Mandanten-Einstellungen` liegt unter `Mandant ▾ › Mandanten-Einstellungen` (erreichbar über das Mandant-Menü und das Benutzermenü). `System-Einstellungen` zeigt den Pfad `System-Einstellungen › <Bereich>` ohne Arbeits-Mandant; im Drill-down auf einen Mandanten ist `Mandanten` im Pfad direkt klickbar.
+- **Eingang** sammelt, was heute nur per E-Mail-Digest kommt: Erwähnungen, Antworten in eigenen Threads, mir zugeordnete Abnahmekriterien, überfällige Reviews eigener Entitäten. Ein Eintrag öffnet den Deep-Link, den die Digest-EMail heute schon erzeugt.
 
 ### 4.2 Start (Mandantenebene)
 
 - **Workspaces:** Liste wie heute. Das Karten-Menü behält „Bearbeiten“, „Team-Freigaben“, „JSON exportieren“ und „Löschen“ als Abkürzungen auf die Workspace-Einstellungen.
 - **Meine Arbeit:** heutiger Umschalter „Meine Entitäten“ plus Erwähnungen und Abnahmen. Damit hat jede Person einen persönlichen Arbeitsvorrat, unabhängig von einzelnen Workspaces.
 - **Katalog:** der Mandantenkatalog als eigene Seite (suchen, filtern, Verwendungsnachweis). „Übernehmen“ fragt nach dem Ziel-Workspace. Im Workspace bleibt „Aus Katalog platzieren“ als Kontextaktion.
-- **Administration:** zwei klar beschriftete Gruppen. Mandantenadmins sehen nur „Mandant“, Plattformadmins beide. Die Gruppenüberschrift macht sichtbar, warum Tabs fehlen.
+- **Mandanten-Einstellungen & System-Einstellungen:** Strikt getrennt nach Geltungsbereich ([REQ-IA-09 Mandanten-Einstellungen & System-Einstellungen](requirements/umgesetzt/REQ-IA-09-mandanten-und-systemeinstellungen.md)). Mandanten-Admins verwalten unter `/tenants/:tenantId/admin` Teams, Einladungen, Mitglieder und den JSON-Export ihres Mandanten; Super Admins verwalten unter `/admin/*` Mandanten, Benutzerkonten, KI-Anbieter und systemweite MCP-Tokens sowie beliebige Mandanten im Drill-down.
 
 ### 4.3 Workspace-Bereichsnavigation
 
@@ -189,15 +198,17 @@ Der **Konsistenz-Check** verlässt das Panel und wird Teil von *Qualität*. Der 
 
 Aufgeklappte Abschnitte werden pro Person und Elementtyp gemerkt.
 
-Details: [REQ-IA-02 Bereich „Modell“](requirements/REQ-IA-02-bereich-modell.md).
+Details: [REQ-IA-02 Bereich „Modell“](requirements/umgesetzt/REQ-IA-02-bereich-modell.md).
 
 ### 4.5 Bereich „Portfolio“
 
 Drei Unterseiten statt *Bewertung (TIME)* und *Datenpflege*:
 
 - **Übersicht:** KPI-Kacheln (zugleich Legende und Filter), Matrix und eine Kurzliste daneben
+- **Capabilities:** interaktive Capability-Landkarte, Bebauungsplan-Matrix und Capability-Liste
 - **Applikationen:** eine Liste mit Spaltenansichten (Bewertung, Lebenszyklus, Verknüpfungen, Pflegebedarf) statt zwei Tabellen derselben Applikationen
 - **Technologien:** Liste wie heute
+- **Daten:** Landkarte, CRUD-Matrix, Liste und die automatische **Informationsflussgrafik** (`dview=flow`, inkl. Hub- und Punkt-zu-Punkt-Diagnose sowie Übernahme als View ins Modell)
 
 Weitere Änderungen:
 
@@ -209,7 +220,7 @@ Weitere Änderungen:
 - Statt der Plateau-Leiste gibt es einen persönlichen Zielbild-Filter (Plateau + Status), vorbelegt mit dem aktiven Zielbild. Er ändert nichts für andere.
 - Exporte (PNG, PDF, CSV) bündeln sich in einem „Exportieren ▾“, wie in der Canvas-Toolbar.
 
-Details: [REQ-IA-08 Bereich „Portfolio“](requirements/REQ-IA-08-bereich-portfolio.md).
+Details: [REQ-IA-08 Bereich „Portfolio“](requirements/umgesetzt/REQ-IA-08-bereich-portfolio.md).
 
 ### 4.6 Bereich „Transformation“
 
@@ -223,7 +234,7 @@ Das Portfolio zeigt, wie jede Applikation heute dasteht. Transformation zeigt, w
 
 Später: Stichtag-Regler; Migrationsmuster, temporäre Brücken und Work Packages mit Abhängigkeiten (brauchen ein erweitertes Datenmodell).
 
-Details: [REQ-IA-06 Bereich „Transformation“](requirements/REQ-IA-06-transformation.md).
+Details: [REQ-IA-06 Bereich „Transformation“](requirements/umgesetzt/REQ-IA-06-transformation.md).
 
 ### 4.7 Bereich „Qualität“
 
@@ -241,7 +252,7 @@ Der heutige Drawer wird zur Seite (Filter: View/Workspace, Zieltyp, Status, Such
 
 ### 4.9 Bereich „Einstellungen“
 
-Sammelt verstreute Verwaltung an einem Ort. Nur für Editoren des Owner-Teams sichtbar; andere Rollen sehen eine schreibgeschützte Zusammenfassung von *Allgemein* und *Zugriff*.
+Sammelt verstreute Verwaltung an einem Ort (*Allgemein*, *Zugriff & Abteilungen*, *Portfolio & Zielbild*, *Daten*). Ausschliesslich für Bearbeitende des Owner-Teams (`canManageProject`) sichtbar; für andere Rollen ist der Bereich ausgeblendet (Details: [REQ-IA-03 Workspace-Bereichsnavigation](requirements/umgesetzt/REQ-IA-03-workspace-bereichsnavigation.md) und [REQ-IA-10 Layout Workspace-Einstellungen](requirements/REQ-IA-10-workspace-einstellungen-layout.md)).
 
 ---
 
@@ -273,9 +284,9 @@ Sammelt verstreute Verwaltung an einem Ort. Nur für Editoren des Owner-Teams si
 | --- | --- | --- | --- | --- | --- | --- |
 | Modell, Portfolio, Transformation, Qualität | lesen | lesen | bearbeiten | bearbeiten | – | – |
 | Kommentare (Bereich, Tab, Eingang) | **ausgeblendet** | ✓ | ✓ | ✓ | – | – |
-| Einstellungen | Zusammenfassung | Zusammenfassung | Zusammenfassung | ✓ | – | – |
-| Administration → Mandant | – | – | – | – | ✓ | ✓ |
-| Administration → Plattform | – | – | – | – | – | ✓ |
+| Einstellungen | **ausgeblendet** | **ausgeblendet** | **ausgeblendet** | ✓ | – | – |
+| Mandanten-Einstellungen | – | – | – | – | ✓ | ✓ |
+| System-Einstellungen | – | – | – | – | – | ✓ |
 
 Die Viewer-Regel aus `AGENTS.md` (kein Zugriff auf Kommentare, keine Erwähnungsvorschläge) gilt auch für den neuen Eingang: Er zeigt Viewern nur Reviews und Abnahmen.
 

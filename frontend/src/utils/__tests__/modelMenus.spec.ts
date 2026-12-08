@@ -56,6 +56,13 @@ describe('newMenuEntries (MO-02)', () => {
     expect(entry.disabled).toBe(true)
     expect(entry.reason).toBe(NEW_MENU_REASONS.needsPackageRight)
   })
+
+  it('includes View aus JSON importieren when a model root and editable package exist', () => {
+    const entries = newMenuEntries({ ...editor, hasEditablePackage: true })
+    expect(entries.map((e) => e.id)).toEqual(['model', 'package', 'view', 'element', 'catalog', 'import-view'])
+    expect(byId(entries, 'import-view').disabled).toBe(false)
+    expect(newMenuEntries({ ...editor, hasModelRoot: false, hasEditablePackage: true }).some((e) => e.id === 'import-view')).toBe(false)
+  })
 })
 
 describe('insertMenuEntries (MO-11)', () => {

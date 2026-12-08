@@ -521,16 +521,6 @@ function polylineLength(polyline: Point2D[]): number {
   return total
 }
 
-function pointAtFractionWithNormal(
-  polyline: Point2D[],
-  fraction: number,
-  normalOffset: number,
-): Point2D {
-  if (normalOffset === 0) return pointAtFraction(polyline, fraction)
-  const totalLen = polylineLength(polyline)
-  return pointAtDistanceWithOffset(polyline, Math.max(0, Math.min(1, fraction)) * totalLen, normalOffset)
-}
-
 function pointAtDistanceWithOffset(
   polyline: Point2D[],
   distanceFromStart: number,
@@ -701,17 +691,11 @@ function segmentIntersectsRect(a: Point2D, b: Point2D, r: Rect2D): boolean {
   return t0 < t1
 }
 
-function rectsOverlapArea(a: Rect2D, b: Rect2D): number {
-  const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left)
-  if (ox <= 0) return 0
-  const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
-  if (oy <= 0) return 0
-  return ox * oy
-}
-
-function polylineCollidesWithObstacles(
+function polylineCollidesWithObstaclesIndexed(
   pts: Point2D[],
   obstacles: Rect2D[],
+  srcBlockIdx: number,
+  tgtBlockIdx: number,
   srcRect: Rect2D | null,
   tgtRect: Rect2D | null,
 ): boolean {
@@ -719,6 +703,7 @@ function polylineCollidesWithObstacles(
     const a = pts[i]
     const b = pts[i + 1]
     for (let j = 0; j < obstacles.length; j++) {
+      if (j === srcBlockIdx || j === tgtBlockIdx) continue
       if (segmentIntersectsRect(a, b, obstacles[j])) return true
     }
     // Check interior segments so path doesn't double back through its own source/target node
@@ -871,51 +856,60 @@ function buildBaseVisibilityGrid(blockingNodes: NodeRoutingInfo[]): {
   return { baseXs: cx.vals, baseYs: cy.vals, midXs: cx.mids, midYs: cy.mids }
 }
 
-interface AStarHeapEntry {
-  key: number
-  f: number
-}
-
 class MinHeap {
-  private data: AStarHeapEntry[] = []
+  private keys: number[] = []
+  private fs: number[] = []
+  private _size = 0
 
   get size(): number {
-    return this.data.length
+    return this._size
   }
 
-  push(item: AStarHeapEntry): void {
-    const arr = this.data
-    arr.push(item)
-    let i = arr.length - 1
+  clear(): void {
+    this._size = 0
+  }
+
+  push(key: number, f: number): void {
+    const keys = this.keys
+    const fs = this.fs
+    let i = this._size++
+    keys[i] = key
+    fs[i] = f
     while (i > 0) {
       const p = (i - 1) >> 1
-      if (arr[p].f <= arr[i].f) break
-      const tmp = arr[p]
-      arr[p] = arr[i]
-      arr[i] = tmp
+      if (fs[p] <= fs[i]) break
+      const tk = keys[p]
+      const tf = fs[p]
+      keys[p] = keys[i]
+      fs[p] = fs[i]
+      keys[i] = tk
+      fs[i] = tf
       i = p
     }
   }
 
-  pop(): AStarHeapEntry | undefined {
-    const arr = this.data
-    if (arr.length === 0) return undefined
-    const top = arr[0]
-    const last = arr.pop()!
-    if (arr.length > 0) {
-      arr[0] = last
+  popKey(): number {
+    const keys = this.keys
+    const fs = this.fs
+    const top = keys[0]
+    const lastIdx = --this._size
+    if (lastIdx > 0) {
+      keys[0] = keys[lastIdx]
+      fs[0] = fs[lastIdx]
       let i = 0
-      const len = arr.length
       while (true) {
         const l = (i << 1) + 1
+        if (l >= lastIdx) break
         const r = l + 1
-        let smallest = i
-        if (l < len && arr[l].f < arr[smallest].f) smallest = l
-        if (r < len && arr[r].f < arr[smallest].f) smallest = r
-        if (smallest === i) break
-        const tmp = arr[i]
-        arr[i] = arr[smallest]
-        arr[smallest] = tmp
+        let smallest = l
+        if (r < lastIdx && fs[r] < fs[l]) smallest = r
+        if (fs[smallest] >= fs[i]) break
+        const tk = keys[i]
+        const tf = fs[i]
+        keys[i] = keys[smallest]
+        fs[i] = fs[smallest]
+        keys[smallest] = tk
+        fs[smallest] = tf
         i = smallest
       }
     }
@@ -923,14 +917,258 @@ class MinHeap {
   }
 }
 
+class AStarWorkspace {
+  gScore = new Float64Array(0)
+  cameFrom = new Int32Array(0)
+  closedStamp = new Uint32Array(0)
+  seenStamp = new Uint32Array(0)
+  visitStamp = 0
+  heap = new MinHeap()
+
+  prepare(totalStates: number): number {
+    if (this.gScore.length < totalStates) {
+      const cap = Math.max(totalStates, Math.ceil(totalStates * 1.25))
+      this.gScore = new Float64Array(cap)
+      this.cameFrom = new Int32Array(cap)
+      this.closedStamp = new Uint32Array(cap)
+      this.seenStamp = new Uint32Array(cap)
+    }
+    this.visitStamp++
+    if (this.visitStamp >= 0xffff_fffe) {
+      this.closedStamp.fill(0)
+      this.seenStamp.fill(0)
+      this.visitStamp = 1
+    }
+    this.heap.clear()
+    return this.visitStamp
+  }
+}
+
+function packCorridorKey(isVertical: boolean, bucket: number, segIdx: number): number {
+  return bucket * 131072 + (isVertical ? 65536 : 0) + (segIdx & 0xffff)
+}
+
+function upperBound(sorted: number[], value: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (sorted[mid] <= value) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+function lowerBound(sorted: number[], value: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (sorted[mid] < value) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+interface GridObstacleIndex {
+  rects: Rect2D[]
+  baseXs: number[]
+  baseYs: number[]
+  bnx: number
+  bny: number
+  hSegsPerRow: number
+  vSegsPerCol: number
+  hCount: Uint16Array
+  hId1: Int32Array
+  hId2: Int32Array
+  vCount: Uint16Array
+  vId1: Int32Array
+  vId2: Int32Array
+}
+
+function buildGridObstacleIndex(
+  blockingNodes: NodeRoutingInfo[],
+  baseXs: number[],
+  baseYs: number[],
+  margin: number,
+): GridObstacleIndex {
+  const m = blockingNodes.length
+  const rects = new Array<Rect2D>(m)
+  for (let i = 0; i < m; i++) {
+    rects[i] = inflateNode(blockingNodes[i], margin)
+  }
+
+  const bnx = baseXs.length
+  const bny = baseYs.length
+  const hSegsPerRow = Math.max(0, bnx - 1)
+  const vSegsPerCol = Math.max(0, bny - 1)
+
+  const hLen = bny * hSegsPerRow
+  const hCount = new Uint16Array(hLen)
+  const hId1 = new Int32Array(hLen)
+  const hId2 = new Int32Array(hLen)
+  hId1.fill(-1)
+  hId2.fill(-1)
+
+  const vLen = bnx * vSegsPerCol
+  const vCount = new Uint16Array(vLen)
+  const vId1 = new Int32Array(vLen)
+  const vId2 = new Int32Array(vLen)
+  vId1.fill(-1)
+  vId2.fill(-1)
+
+  if (bnx >= 2 && bny >= 2) {
+    for (let idx = 0; idx < m; idx++) {
+      const r = rects[idx]
+
+      // Horizontal segments along baseYs[byi] spanning [baseXs[bxi], baseXs[bxi + 1]]
+      const hByStart = upperBound(baseYs, r.top)
+      const hByEnd = lowerBound(baseYs, r.bottom)
+      const hBxStart = Math.max(0, upperBound(baseXs, r.left) - 1)
+      const hBxEnd = Math.min(hSegsPerRow, lowerBound(baseXs, r.right))
+      for (let byi = hByStart; byi < hByEnd; byi++) {
+        const rowOffset = byi * hSegsPerRow
+        for (let bxi = hBxStart; bxi < hBxEnd; bxi++) {
+          const cell = rowOffset + bxi
+          const c = hCount[cell]
+          if (c === 0) hId1[cell] = idx
+          else if (c === 1) hId2[cell] = idx
+          hCount[cell] = c + 1
+        }
+      }
+
+      // Vertical segments along baseXs[bxi] spanning [baseYs[byi], baseYs[byi + 1]]
+      const vBxStart = upperBound(baseXs, r.left)
+      const vBxEnd = lowerBound(baseXs, r.right)
+      const vByStart = Math.max(0, upperBound(baseYs, r.top) - 1)
+      const vByEnd = Math.min(vSegsPerCol, lowerBound(baseYs, r.bottom))
+      for (let bxi = vBxStart; bxi < vBxEnd; bxi++) {
+        const colOffset = bxi * vSegsPerCol
+        for (let byi = vByStart; byi < vByEnd; byi++) {
+          const cell = colOffset + byi
+          const c = vCount[cell]
+          if (c === 0) vId1[cell] = idx
+          else if (c === 1) vId2[cell] = idx
+          vCount[cell] = c + 1
+        }
+      }
+    }
+  }
+
+  return {
+    rects,
+    baseXs,
+    baseYs,
+    bnx,
+    bny,
+    hSegsPerRow,
+    vSegsPerCol,
+    hCount,
+    hId1,
+    hId2,
+    vCount,
+    vId1,
+    vId2,
+  }
+}
+
+class SpatialRectGrid {
+  private readonly cellSize: number
+  private readonly cells = new Map<number, number[]>()
+  private readonly rects: Rect2D[] = []
+  private seenStamp = new Uint32Array(0)
+  private stamp = 0
+
+  constructor(cellSize = 128) {
+    this.cellSize = cellSize
+  }
+
+  private cellKey(cx: number, cy: number): number {
+    return (cy + 65536) * 131072 + (cx + 65536)
+  }
+
+  add(rect: Rect2D): void {
+    const idx = this.rects.length
+    this.rects.push(rect)
+    if (this.seenStamp.length <= idx) {
+      const next = new Uint32Array(Math.max(64, this.rects.length * 2))
+      next.set(this.seenStamp)
+      this.seenStamp = next
+    }
+    const cs = this.cellSize
+    const x0 = Math.floor(rect.left / cs)
+    const x1 = Math.floor(rect.right / cs)
+    const y0 = Math.floor(rect.top / cs)
+    const y1 = Math.floor(rect.bottom / cs)
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const k = this.cellKey(cx, cy)
+        let bucket = this.cells.get(k)
+        if (!bucket) {
+          bucket = []
+          this.cells.set(k, bucket)
+        }
+        bucket.push(idx)
+      }
+    }
+  }
+
+  overlapPenalty(query: Rect2D, basePenalty: number, areaWeight: number): number {
+    if (this.rects.length === 0) return 0
+    let total = 0
+    let s = ++this.stamp
+    if (s >= 0xffff_fffe) {
+      this.seenStamp.fill(0)
+      s = 1
+      this.stamp = 1
+    }
+    const cs = this.cellSize
+    const x0 = Math.floor(query.left / cs)
+    const x1 = Math.floor(query.right / cs)
+    const y0 = Math.floor(query.top / cs)
+    const y1 = Math.floor(query.bottom / cs)
+    const rects = this.rects
+    const seen = this.seenStamp
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        const bucket = this.cells.get(this.cellKey(cx, cy))
+        if (!bucket) continue
+        for (let i = 0; i < bucket.length; i++) {
+          const idx = bucket[i]
+          if (seen[idx] === s) continue
+          seen[idx] = s
+          const r = rects[idx]
+          const ox = Math.min(query.right, r.right) - Math.max(query.left, r.left)
+          if (ox <= 0) continue
+          const oy = Math.min(query.bottom, r.bottom) - Math.max(query.top, r.top)
+          if (oy <= 0) continue
+          total += basePenalty + ox * oy * areaWeight
+        }
+      }
+    }
+    return total
+  }
+}
+
 function mergeSortedUnique(base: number[], extras: number[]): number[] {
-  const combined = [...base, ...extras].sort((a, b) => a - b)
+  const sortedExtras = [...extras].sort((a, b) => a - b)
   const out: number[] = []
-  for (const v of combined) {
+  const pushUnique = (v: number) => {
     if (out.length === 0 || Math.abs(v - out[out.length - 1]) >= 0.5) {
       out.push(v)
     }
   }
+  let bi = 0
+  let ei = 0
+  while (bi < base.length && ei < sortedExtras.length) {
+    if (base[bi] <= sortedExtras[ei]) {
+      pushUnique(base[bi++])
+    } else {
+      pushUnique(sortedExtras[ei++])
+    }
+  }
+  while (bi < base.length) pushUnique(base[bi++])
+  while (ei < sortedExtras.length) pushUnique(sortedExtras[ei++])
   return out
 }
 
@@ -948,26 +1186,65 @@ function findNearestIndex(sorted: number[], value: number): number {
   return lo
 }
 
+function mapCoordsToBase(
+  coords: number[],
+  base: number[],
+): { toBase: Int32Array; segBase: Int32Array; segExact: Uint8Array } {
+  const n = coords.length
+  const bn = base.length
+  const toBase = new Int32Array(n)
+  toBase.fill(-1)
+  let bi = 0
+  for (let i = 0; i < n; i++) {
+    const v = coords[i]
+    while (bi < bn && base[bi] < v) bi++
+    if (bi < bn && base[bi] === v) {
+      toBase[i] = bi
+    }
+  }
+
+  const segCount = Math.max(0, n - 1)
+  const segBase = new Int32Array(segCount)
+  const segExact = new Uint8Array(segCount)
+  segBase.fill(-1)
+  let segBi = 0
+  for (let i = 0; i < segCount; i++) {
+    const b0 = toBase[i]
+    if (b0 >= 0 && toBase[i + 1] === b0 + 1) {
+      segBase[i] = b0
+      segExact[i] = 1
+      segBi = b0
+    } else {
+      const c0 = coords[i]
+      const c1 = coords[i + 1]
+      while (segBi + 1 < bn && base[segBi + 1] < c1) segBi++
+      if (segBi + 1 < bn && base[segBi] <= c0 && c1 <= base[segBi + 1]) {
+        segBase[i] = segBi
+      } else if (segBi > 0 && base[segBi - 1] <= c0 && c1 <= base[segBi]) {
+        segBase[i] = segBi - 1
+      }
+    }
+  }
+  return { toBase, segBase, segExact }
+}
+
 function runOrthogonalAStar(
   start: Point2D,
   end: Point2D,
   srcHandle: EdgeHandleId,
   tgtHandle: EdgeHandleId,
-  baseXs: number[],
-  baseYs: number[],
+  gridIndex: GridObstacleIndex,
   midXs: Set<number>,
   midYs: Set<number>,
-  blockingNodes: NodeRoutingInfo[],
+  srcIdx: number,
+  tgtIdx: number,
   srcNode: NodeBounds,
   tgtNode: NodeBounds,
-  usedCorridors: Map<string, number>,
-  margin: number,
+  usedCorridors: Map<number, number>,
+  ws: AStarWorkspace,
 ): Point2D[] | null {
-  const obstacles: Rect2D[] = []
-  for (const n of blockingNodes) {
-    if (n.id === srcNode.id || n.id === tgtNode.id) continue
-    obstacles.push(inflateNode(n, margin))
-  }
+  const { rects, baseXs, baseYs, hSegsPerRow, vSegsPerCol, hCount, hId1, hId2, vCount, vId1, vId2 } =
+    gridIndex
   const srcInner = inflateNode(srcNode, -2)
   const tgtInner = inflateNode(tgtNode, -2)
 
@@ -975,9 +1252,15 @@ function runOrthogonalAStar(
   const pickStub = (anchor: Point2D, handle: EdgeHandleId): Point2D => {
     for (const d of [20, 12, 6]) {
       const cand = pushOutFromHandle(anchor, handle, d)
-      if (!obstacles.some((o) => pointInsideRect(cand, o))) {
-        return cand
+      let hit = false
+      for (let i = 0; i < rects.length; i++) {
+        if (i === srcIdx || i === tgtIdx) continue
+        if (pointInsideRect(cand, rects[i])) {
+          hit = true
+          break
+        }
       }
+      if (!hit) return cand
     }
     return pushOutFromHandle(anchor, handle, 4)
   }
@@ -999,80 +1282,223 @@ function runOrthogonalAStar(
   const srcPrefDir = srcHandle === 'left' || srcHandle === 'right' ? 1 : 2
   const tgtPrefDir = tgtHandle === 'left' || tgtHandle === 'right' ? 1 : 2
 
+  const xMap = mapCoordsToBase(xs, baseXs)
+  const yMap = mapCoordsToBase(ys, baseYs)
+  const xToBase = xMap.toBase
+  const xSegBase = xMap.segBase
+  const xSegExact = xMap.segExact
+  const yToBase = yMap.toBase
+  const ySegBase = yMap.segBase
+  const ySegExact = yMap.segExact
+
+  const rowRectCache = new Map<number, number[]>()
+  const colRectCache = new Map<number, number[]>()
+
+  const getRowRects = (yi: number, y: number): number[] => {
+    let list = rowRectCache.get(yi)
+    if (!list) {
+      list = []
+      for (let i = 0; i < rects.length; i++) {
+        if (i === srcIdx || i === tgtIdx) continue
+        const r = rects[i]
+        if (y > r.top && y < r.bottom) list.push(i)
+      }
+      rowRectCache.set(yi, list)
+    }
+    return list
+  }
+
+  const getColRects = (xi: number, x: number): number[] => {
+    let list = colRectCache.get(xi)
+    if (!list) {
+      list = []
+      for (let i = 0; i < rects.length; i++) {
+        if (i === srcIdx || i === tgtIdx) continue
+        const r = rects[i]
+        if (x > r.left && x < r.right) list.push(i)
+      }
+      colRectCache.set(xi, list)
+    }
+    return list
+  }
+
+  const isHorizontalBlocked = (xiMin: number, yi: number): boolean => {
+    const x0 = xs[xiMin]
+    const x1 = xs[xiMin + 1]
+    const y = ys[yi]
+    if (y > srcInner.top && y < srcInner.bottom && x1 > srcInner.left && x0 < srcInner.right) {
+      return true
+    }
+    if (y > tgtInner.top && y < tgtInner.bottom && x1 > tgtInner.left && x0 < tgtInner.right) {
+      return true
+    }
+
+    const byi = yToBase[yi]
+    if (byi >= 0) {
+      const bxi = xSegBase[xiMin]
+      if (bxi >= 0) {
+        const cell = byi * hSegsPerRow + bxi
+        const c = hCount[cell]
+        if (c === 0) return false
+        if (xSegExact[xiMin] === 1) {
+          if (c === 1) {
+            const id1 = hId1[cell]
+            return id1 !== srcIdx && id1 !== tgtIdx
+          }
+          if (c === 2) {
+            const id1 = hId1[cell]
+            const id2 = hId2[cell]
+            return (id1 !== srcIdx && id1 !== tgtIdx) || (id2 !== srcIdx && id2 !== tgtIdx)
+          }
+          return true
+        }
+        if (c <= 2) {
+          const id1 = hId1[cell]
+          if (id1 !== srcIdx && id1 !== tgtIdx) {
+            const r1 = rects[id1]
+            if (x1 > r1.left && x0 < r1.right) return true
+          }
+          if (c === 2) {
+            const id2 = hId2[cell]
+            if (id2 !== srcIdx && id2 !== tgtIdx) {
+              const r2 = rects[id2]
+              if (x1 > r2.left && x0 < r2.right) return true
+            }
+          }
+          return false
+        }
+      }
+    }
+
+    const list = getRowRects(yi, y)
+    for (let i = 0; i < list.length; i++) {
+      const r = rects[list[i]]
+      if (x1 > r.left && x0 < r.right) return true
+    }
+    return false
+  }
+
+  const isVerticalBlocked = (xi: number, yiMin: number): boolean => {
+    const x = xs[xi]
+    const y0 = ys[yiMin]
+    const y1 = ys[yiMin + 1]
+    if (x > srcInner.left && x < srcInner.right && y1 > srcInner.top && y0 < srcInner.bottom) {
+      return true
+    }
+    if (x > tgtInner.left && x < tgtInner.right && y1 > tgtInner.top && y0 < tgtInner.bottom) {
+      return true
+    }
+
+    const bxi = xToBase[xi]
+    if (bxi >= 0) {
+      const byi = ySegBase[yiMin]
+      if (byi >= 0) {
+        const cell = bxi * vSegsPerCol + byi
+        const c = vCount[cell]
+        if (c === 0) return false
+        if (ySegExact[yiMin] === 1) {
+          if (c === 1) {
+            const id1 = vId1[cell]
+            return id1 !== srcIdx && id1 !== tgtIdx
+          }
+          if (c === 2) {
+            const id1 = vId1[cell]
+            const id2 = vId2[cell]
+            return (id1 !== srcIdx && id1 !== tgtIdx) || (id2 !== srcIdx && id2 !== tgtIdx)
+          }
+          return true
+        }
+        if (c <= 2) {
+          const id1 = vId1[cell]
+          if (id1 !== srcIdx && id1 !== tgtIdx) {
+            const r1 = rects[id1]
+            if (y1 > r1.top && y0 < r1.bottom) return true
+          }
+          if (c === 2) {
+            const id2 = vId2[cell]
+            if (id2 !== srcIdx && id2 !== tgtIdx) {
+              const r2 = rects[id2]
+              if (y1 > r2.top && y0 < r2.bottom) return true
+            }
+          }
+          return false
+        }
+      }
+    }
+
+    const list = getColRects(xi, x)
+    for (let i = 0; i < list.length; i++) {
+      const r = rects[list[i]]
+      if (y1 > r.top && y0 < r.bottom) return true
+    }
+    return false
+  }
+
   // State index: ((yi * nx + xi) * 3 + dir), dir in {0: start, 1: horiz, 2: vert}
   const totalStates = nx * ny * 3
-  const gScore = new Float64Array(totalStates)
-  gScore.fill(Infinity)
-  const cameFrom = new Int32Array(totalStates)
-  cameFrom.fill(-1)
-  const closed = new Uint8Array(totalStates)
+  const stamp = ws.prepare(totalStates)
+  const { gScore, cameFrom, closedStamp, seenStamp, heap } = ws
 
   const encode = (xi: number, yi: number, dir: number) => (yi * nx + xi) * 3 + dir
   const goalX = xs[txi]
   const goalY = ys[tyi]
 
-  const heap = new MinHeap()
   const startKey = encode(sxi, syi, 0)
+  seenStamp[startKey] = stamp
   gScore[startKey] = 0
-  heap.push({ key: startKey, f: Math.abs(xs[sxi] - goalX) + Math.abs(ys[syi] - goalY) })
-
-  const segmentBlocked = (ax: number, ay: number, bx: number, by: number): boolean => {
-    const pa: Point2D = { x: ax, y: ay }
-    const pb: Point2D = { x: bx, y: by }
-    for (let i = 0; i < obstacles.length; i++) {
-      if (segmentIntersectsRect(pa, pb, obstacles[i])) return true
-    }
-    if (segmentIntersectsRect(pa, pb, srcInner)) return true
-    if (segmentIntersectsRect(pa, pb, tgtInner)) return true
-    return false
-  }
+  cameFrom[startKey] = -1
+  heap.push(startKey, Math.abs(xs[sxi] - goalX) + Math.abs(ys[syi] - goalY))
 
   let bestGoalKey = -1
   let expansions = 0
   const MAX_EXPANSIONS = 4800
 
-  const dirs: ReadonlyArray<[number, number, number]> = [
-    [1, 0, 1],
-    [-1, 0, 1],
-    [0, 1, 2],
-    [0, -1, 2],
-  ]
+  const dxStep = [1, -1, 0, 0]
+  const dyStep = [0, 0, 1, -1]
+  const dirStep = [1, 1, 2, 2]
 
   while (heap.size > 0 && expansions < MAX_EXPANSIONS) {
-    const cur = heap.pop()!
-    if (closed[cur.key]) continue
-    closed[cur.key] = 1
+    const curKey = heap.popKey()
+    if (closedStamp[curKey] === stamp) continue
+    closedStamp[curKey] = stamp
     expansions++
 
-    const curDir = cur.key % 3
-    const cell = (cur.key - curDir) / 3
+    const curDir = curKey % 3
+    const cell = (curKey - curDir) / 3
     const xi = cell % nx
     const yi = (cell - xi) / nx
 
     if (xi === txi && yi === tyi) {
-      bestGoalKey = cur.key
+      bestGoalKey = curKey
       break
     }
 
-    const curG = gScore[cur.key]
+    const curG = gScore[curKey]
     const cx = xs[xi]
     const cy = ys[yi]
+    const cyMidPenalty = !midYs.has(Math.round(cy)) ? 12 : 0
+    const cxMidPenalty = !midXs.has(Math.round(cx)) ? 12 : 0
+    const hBucket = Math.round(cy / 8)
+    const vBucket = Math.round(cx / 8)
 
     for (let d = 0; d < 4; d++) {
-      const [dxIdx, dyIdx, nextDir] = dirs[d]
-      const nxi = xi + dxIdx
-      const nyi = yi + dyIdx
+      const nxi = xi + dxStep[d]
+      const nyi = yi + dyStep[d]
       if (nxi < 0 || nxi >= nx || nyi < 0 || nyi >= ny) continue
 
+      const nextDir = dirStep[d]
       const nextKey = encode(nxi, nyi, nextDir)
-      if (closed[nextKey]) continue
+      if (closedStamp[nextKey] === stamp) continue
+
+      if (nextDir === 1) {
+        if (isHorizontalBlocked(xi < nxi ? xi : nxi, yi)) continue
+      } else {
+        if (isVerticalBlocked(xi, yi < nyi ? yi : nyi)) continue
+      }
 
       const nxCoord = xs[nxi]
       const nyCoord = ys[nyi]
-      if (segmentBlocked(cx, cy, nxCoord, nyCoord)) continue
-
-      const stepDist = Math.abs(nxCoord - cx) + Math.abs(nyCoord - cy)
-      let stepCost = stepDist
+      let stepCost = Math.abs(nxCoord - cx) + Math.abs(nyCoord - cy)
 
       // Strongly penalize bends so routes stay crisp & minimal
       if (curDir !== 0 && curDir !== nextDir) {
@@ -1087,28 +1513,30 @@ function runOrthogonalAStar(
       }
 
       // Slight preference for centered whitespace corridors over hugging obstacle edges
-      if (nextDir === 1 && !midYs.has(Math.round(cy))) {
-        stepCost += 12
-      } else if (nextDir === 2 && !midXs.has(Math.round(cx))) {
-        stepCost += 12
+      if (nextDir === 1) {
+        stepCost += cyMidPenalty
+      } else {
+        stepCost += cxMidPenalty
       }
 
       // Gently discourage reusing the exact same corridor segment when alternatives exist
       const corridorKey =
         nextDir === 1
-          ? `H:${Math.round(cy / 8)}:${Math.min(xi, nxi)}`
-          : `V:${Math.round(cx / 8)}:${Math.min(yi, nyi)}`
+          ? packCorridorKey(false, hBucket, xi < nxi ? xi : nxi)
+          : packCorridorKey(true, vBucket, yi < nyi ? yi : nyi)
       const usage = usedCorridors.get(corridorKey) ?? 0
       if (usage > 0) {
         stepCost += Math.min(180, usage * 42)
       }
 
       const tentativeG = curG + stepCost
-      if (tentativeG < gScore[nextKey]) {
+      const prevG = seenStamp[nextKey] === stamp ? gScore[nextKey] : Infinity
+      if (tentativeG < prevG) {
+        seenStamp[nextKey] = stamp
         gScore[nextKey] = tentativeG
-        cameFrom[nextKey] = cur.key
+        cameFrom[nextKey] = curKey
         const h = Math.abs(nxCoord - goalX) + Math.abs(nyCoord - goalY)
-        heap.push({ key: nextKey, f: tentativeG + h })
+        heap.push(nextKey, tentativeG + h)
       }
     }
   }
@@ -1136,7 +1564,7 @@ function runOrthogonalAStar(
       const xiA = findNearestIndex(xs, Math.min(a.x, b.x))
       const xiB = findNearestIndex(xs, Math.max(a.x, b.x))
       for (let xi = xiA; xi < xiB; xi++) {
-        const key = `H:${bucket}:${xi}`
+        const key = packCorridorKey(false, bucket, xi)
         usedCorridors.set(key, (usedCorridors.get(key) ?? 0) + 1)
       }
     } else if (Math.abs(a.x - b.x) < 0.5) {
@@ -1144,7 +1572,7 @@ function runOrthogonalAStar(
       const yiA = findNearestIndex(ys, Math.min(a.y, b.y))
       const yiB = findNearestIndex(ys, Math.max(a.y, b.y))
       for (let yi = yiA; yi < yiB; yi++) {
-        const key = `V:${bucket}:${yi}`
+        const key = packCorridorKey(true, bucket, yi)
         usedCorridors.set(key, (usedCorridors.get(key) ?? 0) + 1)
       }
     }
@@ -1162,9 +1590,12 @@ function separateSharedChannels(
   polylines: Map<string, Point2D[]>,
   eligibleIds: string[],
   blockingNodes: NodeRoutingInfo[],
+  modifiedIds?: Set<string>,
 ): void {
   const OBSTACLE_PAD = 9
   const LANE_GAP = 10
+  const nodesByX = [...blockingNodes].sort((a, b) => a.x - b.x)
+  const nodesByY = [...blockingNodes].sort((a, b) => a.y - b.y)
 
   interface SegRef {
     edgeId: string
@@ -1260,6 +1691,8 @@ function separateSharedChannels(
       }
     }
 
+    const sortedNodes = horizontal ? nodesByX : nodesByY
+
     for (const band of coordBands) {
       if (band.length < 2) continue
 
@@ -1295,16 +1728,26 @@ function separateSharedChannels(
         )
 
         const baseCoord = cluster.reduce((sum, s) => sum + s.coord, 0) / cluster.length
-        const spanStart = Math.min(...cluster.map((s) => s.minSpan))
-        const spanEnd = Math.max(...cluster.map((s) => s.maxSpan))
+        let spanStart = Infinity
+        let spanEnd = -Infinity
+        let stubMin = -Infinity
+        let stubMax = Infinity
+        for (const s of cluster) {
+          if (s.minSpan < spanStart) spanStart = s.minSpan
+          if (s.maxSpan > spanEnd) spanEnd = s.maxSpan
+          if (s.minLimit > stubMin) stubMin = s.minLimit
+          if (s.maxLimit < stubMax) stubMax = s.maxLimit
+        }
 
         // Find tightest collision-free bounds across obstacles in this span
         let safeMin = -Infinity
         let safeMax = Infinity
-        for (const n of blockingNodes) {
+        for (let ni = 0; ni < sortedNodes.length; ni++) {
+          const n = sortedNodes[ni]
           const nSpanMin = horizontal ? n.x : n.y
+          if (nSpanMin >= spanEnd + 4) break
           const nSpanMax = horizontal ? n.x + n.width : n.y + n.height
-          if (nSpanMax <= spanStart - 4 || nSpanMin >= spanEnd + 4) continue
+          if (nSpanMax <= spanStart - 4) continue
 
           const nCoordMin = horizontal ? n.y : n.x
           const nCoordMax = horizontal ? n.y + n.height : n.x + n.width
@@ -1313,14 +1756,6 @@ function separateSharedChannels(
           } else if (nCoordMin >= baseCoord - 2) {
             safeMax = Math.min(safeMax, nCoordMin - OBSTACLE_PAD)
           }
-        }
-
-        // Also respect stub limits of participating segments
-        let stubMin = -Infinity
-        let stubMax = Infinity
-        for (const s of cluster) {
-          stubMin = Math.max(stubMin, s.minLimit)
-          stubMax = Math.min(stubMax, s.maxLimit)
         }
 
         const lower = Math.max(safeMin, stubMin)
@@ -1350,9 +1785,15 @@ function separateSharedChannels(
           const pts = polylines.get(s.edgeId)
           if (!pts) continue
           if (horizontal) {
+            if (modifiedIds && Math.round(pts[s.segIdx].y) !== newCoord) {
+              modifiedIds.add(s.edgeId)
+            }
             pts[s.segIdx].y = newCoord
             pts[s.segIdx + 1].y = newCoord
           } else {
+            if (modifiedIds && Math.round(pts[s.segIdx].x) !== newCoord) {
+              modifiedIds.add(s.edgeId)
+            }
             pts[s.segIdx].x = newCoord
             pts[s.segIdx + 1].x = newCoord
           }
@@ -1856,37 +2297,42 @@ export function computeViewEdgeLayout(
   // 3. Initial routing (Fast-Path SmoothStep + Obstacle-Aware Orthogonal A*)
   // -------------------------------------------------------------------------
   const baseGrid = buildBaseVisibilityGrid(blockingNodes)
-  const usedCorridors = new Map<string, number>()
+  const blockingIndexById = new Map<string, number>()
+  const blockingRectsPad7: Rect2D[] = new Array(blockingNodes.length)
+  for (let i = 0; i < blockingNodes.length; i++) {
+    const n = blockingNodes[i]
+    blockingIndexById.set(n.id, i)
+    blockingRectsPad7[i] = inflateNode(n, 7)
+  }
+
+  let gridIndexMargin10: GridObstacleIndex | null = null
+  let gridIndexMargin2: GridObstacleIndex | null = null
+  const aStarWs = new AStarWorkspace()
+  const usedCorridors = new Map<number, number>()
 
   const polylinesByEdge = new Map<string, Point2D[]>()
   const wasCustomRouted = new Set<string>()
   const channelEligibleIds: string[] = []
 
   // Process shorter edges first so longer edges route cleanly around already-claimed corridors
-  const orderedEdges = [...edges].sort((a, b) => {
-    const aSrc = nodesById.get(a.sourceNodeId)
-    const aTgt = nodesById.get(a.targetNodeId)
-    const bSrc = nodesById.get(b.sourceNodeId)
-    const bTgt = nodesById.get(b.targetNodeId)
-    const aDist =
-      aSrc && aTgt
+  const orderedWithDist = edges.map((edge) => {
+    const src = nodesById.get(edge.sourceNodeId)
+    const tgt = nodesById.get(edge.targetNodeId)
+    const dist =
+      src && tgt
         ? Math.hypot(
-            aTgt.x + aTgt.width / 2 - (aSrc.x + aSrc.width / 2),
-            aTgt.y + aTgt.height / 2 - (aSrc.y + aSrc.height / 2),
+            tgt.x + tgt.width / 2 - (src.x + src.width / 2),
+            tgt.y + tgt.height / 2 - (src.y + src.height / 2),
           )
         : 0
-    const bDist =
-      bSrc && bTgt
-        ? Math.hypot(
-            bTgt.x + bTgt.width / 2 - (bSrc.x + bSrc.width / 2),
-            bTgt.y + bTgt.height / 2 - (bSrc.y + bSrc.height / 2),
-          )
-        : 0
-    if (Math.abs(aDist - bDist) > 1) return aDist - bDist
-    return a.id.localeCompare(b.id)
+    return { edge, dist }
+  })
+  orderedWithDist.sort((a, b) => {
+    if (Math.abs(a.dist - b.dist) > 1) return a.dist - b.dist
+    return a.edge.id.localeCompare(b.edge.id)
   })
 
-  for (const edge of orderedEdges) {
+  for (const { edge } of orderedWithDist) {
     const slot = parallelSlots.get(edge.id)
     if (!slot) continue
     const srcNode = nodesById.get(edge.sourceNodeId)
@@ -1992,53 +2438,63 @@ export function computeViewEdgeLayout(
 
     const smoothCorners = extractOrthogonalCornersFromSmoothStep(smoothPath)
 
-    // Collect blocking obstacles for this edge
-    const edgeObstacles: Rect2D[] = []
-    for (const n of blockingNodes) {
-      if (n.id === srcNode.id || n.id === tgtNode.id) continue
-      edgeObstacles.push(inflateNode(n, 7))
-    }
+    const srcBlockIdx = blockingIndexById.get(srcNode.id) ?? -1
+    const tgtBlockIdx = blockingIndexById.get(tgtNode.id) ?? -1
     const srcInner = srcNode.isContainer ? null : inflateNode(srcNode, -2)
     const tgtInner = tgtNode.isContainer ? null : inflateNode(tgtNode, -2)
 
-    const collides = polylineCollidesWithObstacles(smoothCorners, edgeObstacles, srcInner, tgtInner)
+    const collides = polylineCollidesWithObstaclesIndexed(
+      smoothCorners,
+      blockingRectsPad7,
+      srcBlockIdx,
+      tgtBlockIdx,
+      srcInner,
+      tgtInner,
+    )
 
     if (!collides) {
       polylinesByEdge.set(edge.id, smoothCorners)
       channelEligibleIds.push(edge.id)
     } else {
       // Obstacle detected -> run sparse orthogonal visibility-grid A*
-      const routed =
-        runOrthogonalAStar(
+      if (!gridIndexMargin10) {
+        gridIndexMargin10 = buildGridObstacleIndex(blockingNodes, baseGrid.baseXs, baseGrid.baseYs, 10)
+      }
+      let routed = runOrthogonalAStar(
+        start,
+        end,
+        slot.effectiveSourceHandle,
+        slot.effectiveTargetHandle,
+        gridIndexMargin10,
+        baseGrid.midXs,
+        baseGrid.midYs,
+        srcBlockIdx,
+        tgtBlockIdx,
+        srcNode,
+        tgtNode,
+        usedCorridors,
+        aStarWs,
+      )
+      if (!routed) {
+        if (!gridIndexMargin2) {
+          gridIndexMargin2 = buildGridObstacleIndex(blockingNodes, baseGrid.baseXs, baseGrid.baseYs, 2)
+        }
+        routed = runOrthogonalAStar(
           start,
           end,
           slot.effectiveSourceHandle,
           slot.effectiveTargetHandle,
-          baseGrid.baseXs,
-          baseGrid.baseYs,
+          gridIndexMargin2,
           baseGrid.midXs,
           baseGrid.midYs,
-          blockingNodes,
+          srcBlockIdx,
+          tgtBlockIdx,
           srcNode,
           tgtNode,
           usedCorridors,
-          10,
-        ) ??
-        runOrthogonalAStar(
-          start,
-          end,
-          slot.effectiveSourceHandle,
-          slot.effectiveTargetHandle,
-          baseGrid.baseXs,
-          baseGrid.baseYs,
-          baseGrid.midXs,
-          baseGrid.midYs,
-          blockingNodes,
-          srcNode,
-          tgtNode,
-          usedCorridors,
-          2,
+          aStarWs,
         )
+      }
 
       if (routed && routed.length >= 2) {
         polylinesByEdge.set(edge.id, routed)
@@ -2054,32 +2510,17 @@ export function computeViewEdgeLayout(
   // -------------------------------------------------------------------------
   // 4. Separate overlapping interior channels into distinct parallel tracks
   // -------------------------------------------------------------------------
-  // Snapshot before separation so we know which fast-path edges actually moved
-  const preSepSnapshots = new Map<string, string>()
-  for (const id of channelEligibleIds) {
-    const pts = polylinesByEdge.get(id)
-    if (pts) {
-      preSepSnapshots.set(id, pts.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';'))
-    }
-  }
-
-  separateSharedChannels(polylinesByEdge, channelEligibleIds, blockingNodes)
-
-  for (const id of channelEligibleIds) {
-    const pts = polylinesByEdge.get(id)
-    if (!pts) continue
-    const after = pts.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';')
-    if (after !== preSepSnapshots.get(id)) {
-      wasCustomRouted.add(id)
-    }
-  }
+  separateSharedChannels(polylinesByEdge, channelEligibleIds, blockingNodes, wasCustomRouted)
 
   // -------------------------------------------------------------------------
   // 5. Global Edge-Label Collision Avoidance
   // -------------------------------------------------------------------------
   const labelPositionByEdge = new Map<string, Point2D>()
-  const placedLabelRects: Rect2D[] = []
-  const nodeObstacleRects: Rect2D[] = blockingNodes.map((n) => inflateNode(n, 4))
+  const nodeGrid = new SpatialRectGrid(128)
+  for (let i = 0; i < blockingNodes.length; i++) {
+    nodeGrid.add(inflateNode(blockingNodes[i], 4))
+  }
+  const labelGrid = new SpatialRectGrid(128)
 
   // Place sequence message labels first (cleanly above each horizontal arrow)
   for (const edge of edges) {
@@ -2095,7 +2536,7 @@ export function computeViewEdgeLayout(
       pos = { x: (pts[0].x + pts[1].x) / 2, y: pts[0].y - 14 }
     }
     labelPositionByEdge.set(edge.id, pos)
-    placedLabelRects.push(makeCenteredRect(pos, w, h, 4))
+    labelGrid.add(makeCenteredRect(pos, w, h, 4))
   }
 
   // Place remaining labels (shortest edges first so tight spaces get first pick)
@@ -2107,6 +2548,8 @@ export function computeViewEdgeLayout(
     })
     .sort((a, b) => a.len - b.len || a.edge.id.localeCompare(b.edge.id))
 
+  const baseFractions = [0, 0.5, 0.42, 0.58, 0.34, 0.66, 0.25, 0.75, 0.18, 0.82]
+
   for (const { edge, pts, len } of labeledRegularEdges) {
     if (pts.length < 2 || !edge.label) continue
     const slot = parallelSlots.get(edge.id)
@@ -2115,7 +2558,43 @@ export function computeViewEdgeLayout(
 
     const startPt = pts[0]
     const endPt = pts[pts.length - 1]
-    const interiorCorners = pts.slice(1, -1)
+
+    // Precompute segment lengths once for all candidate evaluations on this polyline
+    const segCount = pts.length - 1
+    const segLens = new Float64Array(segCount)
+    for (let i = 0; i < segCount; i++) {
+      segLens[i] = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y)
+    }
+
+    const ptAtFrac = (fraction: number, normalOffset = 0): Point2D => {
+      if (len < 1e-6) return pts[0]
+      const targetDist = Math.max(0, Math.min(1, fraction)) * len
+      let acc = 0
+      for (let i = 0; i < segCount; i++) {
+        const segLen = segLens[i]
+        if (acc + segLen >= targetDist || i === segCount - 1) {
+          const localT = segLen > 1e-6 ? (targetDist - acc) / segLen : 0
+          const a = pts[i]
+          const b = pts[i + 1]
+          const dx = b.x - a.x
+          const dy = b.y - a.y
+          const px = a.x + dx * localT
+          const py = a.y + dy * localT
+          if (segLen > 1e-6 && normalOffset !== 0) {
+            let nx = -dy / segLen
+            let ny = dx / segLen
+            if (ny > 0.2) {
+              nx = -nx
+              ny = -ny
+            }
+            return { x: px + nx * normalOffset, y: py + ny * normalOffset }
+          }
+          return { x: px, y: py }
+        }
+        acc += segLen
+      }
+      return pts[segCount]
+    }
 
     // Gather candidate points along the polyline (fractions + straight-segment midpoints)
     interface LabelCandidate {
@@ -2125,16 +2604,17 @@ export function computeViewEdgeLayout(
     }
     const candidates: LabelCandidate[] = []
 
-    const baseFractions = [idealT, 0.5, 0.42, 0.58, 0.34, 0.66, 0.25, 0.75, 0.18, 0.82]
-    for (const f of baseFractions) {
-      candidates.push({ pt: pointAtFraction(pts, f), t: f, offLine: false })
+    baseFractions[0] = idealT
+    for (let fi = 0; fi < baseFractions.length; fi++) {
+      const f = baseFractions[fi]
+      candidates.push({ pt: ptAtFrac(f), t: f, offLine: false })
     }
 
     // Add midpoints of long straight segments (often the cleanest uncrowded spots!)
     if (len > 1) {
       let acc = 0
-      for (let i = 0; i < pts.length - 1; i++) {
-        const segLen = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y)
+      for (let i = 0; i < segCount; i++) {
+        const segLen = segLens[i]
         if (segLen >= 34) {
           const midT = (acc + segLen / 2) / len
           candidates.push({
@@ -2149,14 +2629,15 @@ export function computeViewEdgeLayout(
 
     // Add slight normal offsets for the primary fractions in case line is crowded
     for (const f of [idealT, 0.35, 0.65]) {
-      candidates.push({ pt: pointAtFractionWithNormal(pts, f, 15), t: f, offLine: true })
-      candidates.push({ pt: pointAtFractionWithNormal(pts, f, -15), t: f, offLine: true })
+      candidates.push({ pt: ptAtFrac(f, 15), t: f, offLine: true })
+      candidates.push({ pt: ptAtFrac(f, -15), t: f, offLine: true })
     }
 
     let bestPt = candidates[0].pt
     let bestScore = Infinity
 
-    for (const cand of candidates) {
+    for (let ci = 0; ci < candidates.length; ci++) {
+      const cand = candidates[ci]
       const rect = makeCenteredRect(cand.pt, w, h, 2)
       let score = Math.abs(cand.t - idealT) * 65 + (cand.offLine ? 24 : 0)
 
@@ -2165,28 +2646,17 @@ export function computeViewEdgeLayout(
       if (Math.hypot(cand.pt.x - endPt.x, cand.pt.y - endPt.y) < 26) score += 260
 
       // Prefer flat straight segments over sitting right on a 90° bend
-      for (const corner of interiorCorners) {
+      for (let k = 1; k < pts.length - 1; k++) {
+        const corner = pts[k]
         if (Math.hypot(cand.pt.x - corner.x, cand.pt.y - corner.y) < 16) {
           score += 85
           break
         }
       }
 
-      // Heavy penalty for overlapping any card
-      for (let i = 0; i < nodeObstacleRects.length; i++) {
-        const area = rectsOverlapArea(rect, nodeObstacleRects[i])
-        if (area > 0) {
-          score += 10_000 + area * 5
-        }
-      }
-
-      // Heavy penalty for overlapping another edge label
-      for (let i = 0; i < placedLabelRects.length; i++) {
-        const area = rectsOverlapArea(rect, placedLabelRects[i])
-        if (area > 0) {
-          score += 4_500 + area * 6
-        }
-      }
+      // Heavy penalty for overlapping any card or another edge label (via 128px spatial grid)
+      score += nodeGrid.overlapPenalty(rect, 10_000, 5)
+      score += labelGrid.overlapPenalty(rect, 4_500, 6)
 
       if (score < bestScore) {
         bestScore = score
@@ -2195,7 +2665,7 @@ export function computeViewEdgeLayout(
     }
 
     labelPositionByEdge.set(edge.id, bestPt)
-    placedLabelRects.push(makeCenteredRect(bestPt, w, h, 4))
+    labelGrid.add(makeCenteredRect(bestPt, w, h, 4))
   }
 
   // -------------------------------------------------------------------------

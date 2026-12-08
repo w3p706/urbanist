@@ -1,24 +1,33 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using EaTool.Api.Contracts;
 using EaTool.Api.Data;
 using EaTool.Api.Domain;
 using EaTool.Api.Services.Portfolio;
-using Json.Pointer;
 using Json.Schema;
 using Microsoft.EntityFrameworkCore;
 
 namespace EaTool.Api.Services;
+
+public sealed record ImportIdMaps(
+    IReadOnlyDictionary<Guid, Guid> ModelRootIds,
+    IReadOnlyDictionary<Guid, Guid> PackageIds,
+    IReadOnlyDictionary<Guid, Guid> ElementIds,
+    IReadOnlyDictionary<Guid, Guid> RelationshipIds,
+    IReadOnlyDictionary<Guid, Guid> ViewIds);
+
+public sealed record TenantImportContext(
+    bool IncludeInactiveUsers);
 
 public sealed class ImportOutcome
 {
     public int StatusCode { get; init; }
     public ImportResultDto? Result { get; init; }
     public ImportErrorResponse? Error { get; init; }
+    internal ImportIdMaps? IdMaps { get; init; }
 
-    public static ImportOutcome Ok(ImportResultDto result) =>
-        new() { StatusCode = StatusCodes.Status200OK, Result = result };
+    public static ImportOutcome Ok(ImportResultDto result, ImportIdMaps? idMaps = null) =>
+        new() { StatusCode = StatusCodes.Status200OK, Result = result, IdMaps = idMaps };
 
     public static ImportOutcome Fail(int statusCode, string message, IReadOnlyList<ImportErrorDto> errors) =>
         new() { StatusCode = statusCode, Error = new ImportErrorResponse(message, errors) };
@@ -26,12 +35,14 @@ public sealed class ImportOutcome
 
 public sealed class ModelImportService
 {
+    private const string SchemaFileName = "ea-model-v1.schema.json";
+
     private static readonly JsonSerializerOptions DeserializerOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    private static readonly Lazy<JsonSchema> CompiledSchema = new(LoadSchema);
+    private static readonly Lazy<JsonSchema> CompiledSchema = new(() => ImportSchemaHelper.LoadSchema(SchemaFileName));
 
     private readonly EaToolDbContext _db;
     private readonly CollaborationNotifier _notifier;
@@ -42,9 +53,112 @@ public sealed class ModelImportService
         _notifier = notifier;
     }
 
-    public async Task<ImportOutcome> ImportAsync(Guid projectId, string rawJson, CancellationToken ct = default)
+    public Task<ImportOutcome> ImportAsync(Guid projectId, string rawJson, CancellationToken ct = default) =>
+        ImportInternalAsync(projectId, rawJson, tenantContext: null, ct);
+
+    public async Task<ImportOutcome> ImportPayloadAsync(
+        Guid projectId,
+        ImportPayload payload,
+        CancellationToken ct = default)
     {
-        var projectExists = await _db.Projects.AnyAsync(p => p.Id == projectId, ct);
+        var preCheckError = await EnsureProjectExistsAndEmptyAsync(projectId, ct);
+        if (preCheckError is not null)
+        {
+            return preCheckError;
+        }
+
+        var semanticErrors = ValidateSemantics(payload);
+        if (semanticErrors.Count > 0)
+        {
+            return ImportOutcome.Fail(
+                StatusCodes.Status400BadRequest,
+                "Semantic and referential integrity validation failed.",
+                semanticErrors);
+        }
+
+        return await PersistValidatedAsync(projectId, payload, tenantContext: null, ct);
+    }
+
+    internal static List<ImportErrorDto> ValidatePayloadSemantics(ImportPayload payload) =>
+        ValidateSemantics(payload);
+
+    internal ImportOutcome ValidatePayload(string rawJson, out ImportPayload? payload)
+    {
+        payload = null;
+
+        JsonNode? jsonNode;
+        try
+        {
+            jsonNode = JsonNode.Parse(rawJson);
+        }
+        catch (JsonException ex)
+        {
+            return ImportOutcome.Fail(
+                StatusCodes.Status400BadRequest,
+                "Malformed JSON payload.",
+                [new ImportErrorDto("$", null, $"Invalid JSON syntax: {ex.Message}")]);
+        }
+
+        if (jsonNode is null)
+        {
+            return ImportOutcome.Fail(
+                StatusCodes.Status400BadRequest,
+                "Empty JSON payload.",
+                [new ImportErrorDto("$", null, "JSON body cannot be null or empty.")]);
+        }
+
+        if (!ImportSchemaHelper.EvaluateSchema(CompiledSchema.Value, jsonNode, SchemaFileName, out var schemaErrors))
+        {
+            return ImportOutcome.Fail(
+                StatusCodes.Status400BadRequest,
+                "JSON schema validation failed.",
+                schemaErrors);
+        }
+
+        try
+        {
+            payload = jsonNode.Deserialize<ImportPayload>(DeserializerOptions);
+        }
+        catch (JsonException ex)
+        {
+            return ImportOutcome.Fail(
+                StatusCodes.Status400BadRequest,
+                "Failed to deserialize validated payload.",
+                [new ImportErrorDto("$", null, ex.Message)]);
+        }
+
+        if (payload is null)
+        {
+            return ImportOutcome.Fail(
+                StatusCodes.Status400BadRequest,
+                "Deserialized payload was null.",
+                [new ImportErrorDto("$", null, "Payload could not be deserialized.")]);
+        }
+
+        var semanticErrors = ValidateSemantics(payload);
+        if (semanticErrors.Count > 0)
+        {
+            return ImportOutcome.Fail(
+                StatusCodes.Status400BadRequest,
+                "Semantic and referential integrity validation failed.",
+                semanticErrors);
+        }
+
+        return ImportOutcome.Ok(new ImportResultDto(0, 0, 0, 0, 0, 0, 0, []));
+    }
+
+    internal async Task<ImportOutcome> ImportValidatedForTenantAsync(
+        Guid projectId,
+        ImportPayload payload,
+        TenantImportContext tenantContext,
+        CancellationToken ct = default)
+    {
+        return await PersistValidatedAsync(projectId, payload, tenantContext, ct);
+    }
+
+    private async Task<ImportOutcome?> EnsureProjectExistsAndEmptyAsync(Guid projectId, CancellationToken ct)
+    {
+        var projectExists = await _db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Id == projectId, ct);
         if (!projectExists)
         {
             return ImportOutcome.Fail(
@@ -68,78 +182,37 @@ public sealed class ModelImportService
                 [new ImportErrorDto("$", projectId.ToString("D"), "Project is not empty. Create a new empty project before importing.")]);
         }
 
-        // 1. Parse raw JSON
-        JsonNode? jsonNode;
-        try
+        return null;
+    }
+
+    private async Task<ImportOutcome> ImportInternalAsync(
+        Guid projectId,
+        string rawJson,
+        TenantImportContext? tenantContext,
+        CancellationToken ct)
+    {
+        var preCheckError = await EnsureProjectExistsAndEmptyAsync(projectId, ct);
+        if (preCheckError is not null)
         {
-            jsonNode = JsonNode.Parse(rawJson);
-        }
-        catch (JsonException ex)
-        {
-            return ImportOutcome.Fail(
-                StatusCodes.Status400BadRequest,
-                "Malformed JSON payload.",
-                [new ImportErrorDto("$", null, $"Invalid JSON syntax: {ex.Message}")]);
+            return preCheckError;
         }
 
-        if (jsonNode is null)
+        var validationOutcome = ValidatePayload(rawJson, out var payload);
+        if (validationOutcome.Error is not null || payload is null)
         {
-            return ImportOutcome.Fail(
-                StatusCodes.Status400BadRequest,
-                "Empty JSON payload.",
-                [new ImportErrorDto("$", null, "JSON body cannot be null or empty.")]);
+            return validationOutcome;
         }
 
-        // 2. Validate against Draft 2020-12 JSON Schema
-        var schema = CompiledSchema.Value;
-        var evaluation = schema.Evaluate(jsonNode, new EvaluationOptions
-        {
-            OutputFormat = OutputFormat.List,
-            RequireFormatValidation = true
-        });
+        return await PersistValidatedAsync(projectId, payload, tenantContext, ct);
+    }
 
-        if (!evaluation.IsValid)
-        {
-            var schemaErrors = ExtractSchemaErrors(evaluation, jsonNode);
-            return ImportOutcome.Fail(
-                StatusCodes.Status400BadRequest,
-                "JSON schema validation failed.",
-                schemaErrors);
-        }
-
-        // 3. Deserialize strongly-typed payload
-        ImportPayload? payload;
-        try
-        {
-            payload = jsonNode.Deserialize<ImportPayload>(DeserializerOptions);
-        }
-        catch (JsonException ex)
-        {
-            return ImportOutcome.Fail(
-                StatusCodes.Status400BadRequest,
-                "Failed to deserialize validated payload.",
-                [new ImportErrorDto("$", null, ex.Message)]);
-        }
-
-        if (payload is null)
-        {
-            return ImportOutcome.Fail(
-                StatusCodes.Status400BadRequest,
-                "Deserialized payload was null.",
-                [new ImportErrorDto("$", null, "Payload could not be deserialized.")]);
-        }
-
-        // 4. Comprehensive semantic and referential integrity checks
-        var semanticErrors = ValidateSemantics(payload);
-        if (semanticErrors.Count > 0)
-        {
-            return ImportOutcome.Fail(
-                StatusCodes.Status400BadRequest,
-                "Semantic and referential integrity validation failed.",
-                semanticErrors);
-        }
-
-        // 5. Persist everything atomically in a single DB transaction.
+    private async Task<ImportOutcome> PersistValidatedAsync(
+        Guid projectId,
+        ImportPayload payload,
+        TenantImportContext? tenantContext,
+        CancellationToken ct)
+    {
+        // Persist everything atomically in a single DB transaction.
         // Preserve original UUIDs when unused in the database; if any ID already exists
         // (e.g. re-importing the same model into another project), consistently remap all IDs.
         // A tenant import owns the transaction and broadcasts after all workspaces commit.
@@ -152,6 +225,12 @@ public sealed class ModelImportService
                 : originalId;
 
             var now = DateTime.UtcNow;
+            var warnings = new List<string>();
+            var (workspaceUsers, workspaceTeams) = await ModelImportValidationHelper.LoadWorkspaceMembersAndTeamsAsync(
+                _db,
+                projectId,
+                includeInactiveUsers: tenantContext?.IncludeInactiveUsers == true,
+                ct);
 
             var modelRoots = payload.ModelRoots.Select(mr => new ModelRoot
             {
@@ -169,12 +248,16 @@ public sealed class ModelImportService
             var orderedPackages = OrderPackagesTopologically(payload.Packages);
             foreach (var pkg in orderedPackages)
             {
+                var ownerTeamId = ModelImportValidationHelper.ResolveTeamId(
+                    workspaceTeams, pkg.OwnerTeamName, $"Package „{pkg.Name}“", warnings);
+
                 _db.Packages.Add(new Package
                 {
                     Id = MapId(pkg.Id),
                     ProjectId = projectId,
                     ModelRootId = MapId(pkg.ModelRootId),
                     ParentPackageId = pkg.ParentPackageId.HasValue ? MapId(pkg.ParentPackageId.Value) : null,
+                    OwnerTeamId = ownerTeamId,
                     Name = pkg.Name,
                     Description = pkg.Description ?? string.Empty,
                     SortOrder = pkg.SortOrder
@@ -187,6 +270,35 @@ public sealed class ModelImportService
             foreach (var el in payload.Elements)
             {
                 var mappedElementId = MapId(el.Id);
+
+                Guid? ownerUserId = null;
+                if (!string.IsNullOrWhiteSpace(el.Owner) || !string.IsNullOrWhiteSpace(el.OwnerEmail))
+                {
+                    if (OwnerRelevantElementTypes.IsSupported(el.ElementType))
+                    {
+                        ownerUserId = ModelImportValidationHelper.ResolveUserId(
+                            workspaceUsers, el.OwnerEmail, el.Owner, $"Element „{el.Title}“ (Owner)", warnings);
+                    }
+                    else
+                    {
+                        warnings.Add($"Element „{el.Title}“ ({el.ElementType}): Persönlicher Owner wird für diesen Elementtyp nicht unterstützt.");
+                    }
+                }
+
+                Guid? dataStewardUserId = null;
+                if (!string.IsNullOrWhiteSpace(el.DataStewardEmail) && DataGovernanceElementTypes.IsSupported(el.ElementType))
+                {
+                    dataStewardUserId = ModelImportValidationHelper.ResolveUserId(
+                        workspaceUsers, el.DataStewardEmail, null, $"Element „{el.Title}“ (Data Steward)", warnings);
+                }
+
+                Guid? lastReviewedByUserId = null;
+                if (!string.IsNullOrWhiteSpace(el.LastReviewedByEmail))
+                {
+                    lastReviewedByUserId = ModelImportValidationHelper.ResolveUserId(
+                        workspaceUsers, el.LastReviewedByEmail, null, $"Element „{el.Title}“ (Review)", warnings);
+                }
+
                 elements.Add(new ModelElement
                 {
                     Id = mappedElementId,
@@ -197,6 +309,9 @@ public sealed class ModelImportService
                     Alias = el.Alias ?? string.Empty,
                     Description = el.Description ?? string.Empty,
                     Notes = el.Notes ?? string.Empty,
+                    ExternalUrl = ExternalUrlValidator.TryNormalize(el.ExternalUrl, out var normalizedExternalUrl, out _)
+                        ? normalizedExternalUrl
+                        : null,
                     Stereotype = string.IsNullOrWhiteSpace(el.Stereotype) ? null : el.Stereotype.Trim(),
                     AttributesJson = DtoMapper.SerializeStringList(el.Attributes),
                     OperationsJson = DtoMapper.SerializeStringList(el.Operations),
@@ -222,6 +337,9 @@ public sealed class ModelImportService
                     LastReviewedAt = PortfolioService.TryParseIsoDate(el.LastReviewedAt, "lastReviewedAt", out var parsedReviewedAt, out _)
                         ? parsedReviewedAt
                         : null,
+                    LastReviewedByUserId = lastReviewedByUserId,
+                    OwnerUserId = ownerUserId,
+                    DataStewardUserId = dataStewardUserId,
                     UpdatedAt = now
                 }.WithImportedDataGovernance(el));
 
@@ -269,29 +387,54 @@ public sealed class ModelImportService
                 await _db.SaveChangesAsync(ct);
             }
 
-            var relationships = payload.Relationships.Select(r => new ModelRelationship
+            var relationships = payload.Relationships.Select(r =>
             {
-                Id = MapId(r.Id),
-                ProjectId = projectId,
-                SourceElementId = MapId(r.SourceElementId),
-                TargetElementId = MapId(r.TargetElementId),
-                RelationshipType = r.RelationshipType,
-                Name = r.Name ?? string.Empty,
-                Description = r.Description ?? string.Empty,
-                AccessType = string.IsNullOrWhiteSpace(r.AccessType) ? null : r.AccessType.Trim(),
-                InfluenceModifier = string.IsNullOrWhiteSpace(r.InfluenceModifier) ? null : r.InfluenceModifier.Trim(),
-                IsDirected = r.IsDirected,
-                SourceMultiplicity = string.IsNullOrWhiteSpace(r.SourceMultiplicity) ? null : r.SourceMultiplicity.Trim(),
-                TargetMultiplicity = string.IsNullOrWhiteSpace(r.TargetMultiplicity) ? null : r.TargetMultiplicity.Trim(),
-                SourceRole = string.IsNullOrWhiteSpace(r.SourceRole) ? null : r.SourceRole.Trim(),
-                TargetRole = string.IsNullOrWhiteSpace(r.TargetRole) ? null : r.TargetRole.Trim(),
-                Stereotype = string.IsNullOrWhiteSpace(r.Stereotype) ? null : r.Stereotype.Trim(),
-                IsDefaultFlow = r.IsDefaultFlow,
-                ConditionExpression = string.IsNullOrWhiteSpace(r.ConditionExpression) ? null : r.ConditionExpression.Trim(),
-                CrudFlags = r.RelationshipType == RelationshipTypes.Access && !string.IsNullOrWhiteSpace(r.CrudFlags)
-                    ? CrudFlags.Normalize(r.CrudFlags) is { Length: > 0 } normalizedCrud ? normalizedCrud : null
-                    : null,
-                IsSystemOfRecord = r.RelationshipType == RelationshipTypes.Access && r.IsSystemOfRecord == true
+                var mappedRelId = MapId(r.Id);
+                var entity = new ModelRelationship
+                {
+                    Id = mappedRelId,
+                    ProjectId = projectId,
+                    SourceElementId = MapId(r.SourceElementId),
+                    TargetElementId = MapId(r.TargetElementId),
+                    RelationshipType = r.RelationshipType,
+                    Name = r.Name ?? string.Empty,
+                    Description = r.Description ?? string.Empty,
+                    AccessType = string.IsNullOrWhiteSpace(r.AccessType) ? null : r.AccessType.Trim(),
+                    InfluenceModifier = string.IsNullOrWhiteSpace(r.InfluenceModifier) ? null : r.InfluenceModifier.Trim(),
+                    IsDirected = r.IsDirected,
+                    SourceMultiplicity = string.IsNullOrWhiteSpace(r.SourceMultiplicity) ? null : r.SourceMultiplicity.Trim(),
+                    TargetMultiplicity = string.IsNullOrWhiteSpace(r.TargetMultiplicity) ? null : r.TargetMultiplicity.Trim(),
+                    SourceRole = string.IsNullOrWhiteSpace(r.SourceRole) ? null : r.SourceRole.Trim(),
+                    TargetRole = string.IsNullOrWhiteSpace(r.TargetRole) ? null : r.TargetRole.Trim(),
+                    Stereotype = string.IsNullOrWhiteSpace(r.Stereotype) ? null : r.Stereotype.Trim(),
+                    IsDefaultFlow = r.IsDefaultFlow,
+                    ConditionExpression = string.IsNullOrWhiteSpace(r.ConditionExpression) ? null : r.ConditionExpression.Trim(),
+                    CrudFlags = r.RelationshipType == RelationshipTypes.Access && !string.IsNullOrWhiteSpace(r.CrudFlags)
+                        ? CrudFlags.Normalize(r.CrudFlags) is { Length: > 0 } normalizedCrud ? normalizedCrud : null
+                        : null,
+                    IsSystemOfRecord = r.RelationshipType == RelationshipTypes.Access && r.IsSystemOfRecord == true
+                };
+
+                if (r.RelationshipType == RelationshipTypes.Flow && r.ExchangedObjectIds is { Count: > 0 })
+                {
+                    var seenObjIds = new HashSet<Guid>();
+                    var order = 0;
+                    foreach (var objId in r.ExchangedObjectIds)
+                    {
+                        var mappedObjId = MapId(objId);
+                        if (seenObjIds.Add(mappedObjId))
+                        {
+                            entity.ExchangedObjects.Add(new RelationshipExchangedObject
+                            {
+                                RelationshipId = mappedRelId,
+                                ElementId = mappedObjId,
+                                SortOrder = order++
+                            });
+                        }
+                    }
+                }
+
+                return entity;
             }).ToList();
 
             _db.ModelRelationships.AddRange(relationships);
@@ -309,6 +452,9 @@ public sealed class ModelImportService
                 var normalizedStatus = string.IsNullOrWhiteSpace(v.Status) || !ViewStatuses.IsValid(v.Status.Trim())
                     ? ViewStatuses.Draft
                     : v.Status.Trim();
+                var viewOwnerUserId = ModelImportValidationHelper.ResolveUserId(
+                    workspaceUsers, v.OwnerEmail, v.Owner, $"View „{v.Name}“ (Owner)", warnings);
+
                 views.Add(new DiagramView
                 {
                     Id = mappedViewId,
@@ -320,10 +466,11 @@ public sealed class ModelImportService
                     Description = v.Description ?? string.Empty,
                     Status = normalizedStatus,
                     IsLocked = v.IsLocked ?? false,
+                    OwnerUserId = viewOwnerUserId,
                     UpdatedAt = DateTime.UtcNow
                 });
 
-                var orderedNodes = OrderViewNodesTopologically(v.Nodes);
+                var orderedNodes = ModelImportValidationHelper.OrderViewNodesTopologically(v.Nodes);
                 foreach (var n in orderedNodes)
                 {
                     nodes.Add(new ViewNode
@@ -367,6 +514,13 @@ public sealed class ModelImportService
             if (edges.Count > 0)
             {
                 _db.ViewEdges.AddRange(edges);
+                await _db.SaveChangesAsync(ct);
+            }
+
+            if (payload.DefaultViewId.HasValue)
+            {
+                var project = await _db.Projects.IgnoreQueryFilters().SingleAsync(p => p.Id == projectId, ct);
+                project.DefaultViewId = MapId(payload.DefaultViewId.Value);
                 await _db.SaveChangesAsync(ct);
             }
 
@@ -592,11 +746,10 @@ public sealed class ModelImportService
                     var ownerTexts = importedAssessments.Where(a => !string.IsNullOrWhiteSpace(a.Owner)).ToList();
                     if (ownerTexts.Count > 0)
                     {
-                        var members = await new Governance.OwnershipService(_db).GetAssignableOwnersAsync(projectId, ct);
                         var elementsById = elements.ToDictionary(e => e.Id);
                         foreach (var a in ownerTexts)
                         {
-                            var matches = members
+                            var matches = workspaceUsers
                                 .Where(m => string.Equals(m.Email, a.Owner, StringComparison.OrdinalIgnoreCase) ||
                                             string.Equals(m.DisplayName, a.Owner, StringComparison.OrdinalIgnoreCase))
                                 .Select(m => m.UserId)
@@ -662,7 +815,7 @@ public sealed class ModelImportService
 
             if (payload.SynchronizationPoints is { Count: > 0 })
             {
-                await ImportSynchronizationPointsAsync(projectId, payload.SynchronizationPoints, MapId, now, ct);
+                await ImportSynchronizationPointsAsync(projectId, payload.SynchronizationPoints, MapId, workspaceUsers, workspaceTeams, now, ct);
             }
 
             if (payload.CapabilityPortfolio?.Assessments is { Count: > 0 })
@@ -672,6 +825,13 @@ public sealed class ModelImportService
 
             if (tx != null) await tx.CommitAsync(ct);
 
+            var idMaps = new ImportIdMaps(
+                ModelRootIds: payload.ModelRoots.ToDictionary(x => x.Id, x => MapId(x.Id)),
+                PackageIds: payload.Packages.ToDictionary(x => x.Id, x => MapId(x.Id)),
+                ElementIds: payload.Elements.ToDictionary(x => x.Id, x => MapId(x.Id)),
+                RelationshipIds: payload.Relationships.ToDictionary(x => x.Id, x => MapId(x.Id)),
+                ViewIds: payload.Views.ToDictionary(x => x.Id, x => MapId(x.Id)));
+
             var result = new ImportResultDto(
                 ModelRootsImported: modelRoots.Count,
                 PackagesImported: orderedPackages.Count,
@@ -679,11 +839,12 @@ public sealed class ModelImportService
                 RelationshipsImported: relationships.Count,
                 ViewsImported: views.Count,
                 NodesImported: nodes.Count,
-                EdgesImported: edges.Count);
+                EdgesImported: edges.Count,
+                Warnings: warnings);
 
             if (tx != null) await _notifier.ProjectImportedAsync(projectId, result, ct);
 
-            return ImportOutcome.Ok(result);
+            return ImportOutcome.Ok(result, idMaps);
         }
         catch (DbUpdateException ex)
         {
@@ -860,191 +1021,128 @@ public sealed class ModelImportService
 
         // Collect and validate Elements
         var elementsById = new Dictionary<Guid, ImportElement>();
+        var elementTypesById = new Dictionary<Guid, string>();
         for (var i = 0; i < payload.Elements.Count; i++)
         {
             var el = payload.Elements[i];
-            TrackId(el.Id, $"$.elements[{i}].id");
+            var path = $"$.elements[{i}]";
+            TrackId(el.Id, $"{path}.id");
             elementsById.TryAdd(el.Id, el);
+            elementTypesById.TryAdd(el.Id, el.ElementType);
 
             if (!packagesById.ContainsKey(el.PackageId))
             {
                 errors.Add(new ImportErrorDto(
-                    $"$.elements[{i}].packageId",
+                    $"{path}.packageId",
                     el.Id.ToString("D"),
                     $"Referenced packageId '{el.PackageId:D}' does not exist in packages."));
             }
 
-            if (!BpmnRelationshipMatrix.ValidateElementProperties(
-                    el.ElementType,
-                    string.IsNullOrWhiteSpace(el.BpmnEventDefinition) ? null : el.BpmnEventDefinition.Trim(),
-                    el.BpmnIsInterrupting,
-                    string.IsNullOrWhiteSpace(el.BpmnLoopCharacteristic) ? null : el.BpmnLoopCharacteristic.Trim(),
-                    el.BpmnIsForCompensation,
-                    el.BpmnIsAdHoc,
-                    el.BpmnIsExpanded,
-                    el.BpmnIsCollection,
-                    string.IsNullOrWhiteSpace(el.BpmnDataState) ? null : el.BpmnDataState.Trim(),
-                    out var bpmnElError))
-            {
-                errors.Add(new ImportErrorDto(
-                    $"$.elements[{i}]",
-                    el.Id.ToString("D"),
-                    bpmnElError ?? "Invalid BPMN element properties."));
-            }
-
-            if ((!string.IsNullOrWhiteSpace(el.VendorSupportEndDate) || !string.IsNullOrWhiteSpace(el.TechnologyStandardStatus) || el.TechnologyAnnualCost.HasValue) &&
-                !TechnologyElementTypes.IsSupported(el.ElementType))
-            {
-                errors.Add(new ImportErrorDto(
-                    $"$.elements[{i}]",
-                    el.Id.ToString("D"),
-                    $"vendorSupportEndDate, technologyStandardStatus and technologyAnnualCost are only allowed on ArchiMate_SystemSoftware, ArchiMate_Node, and ArchiMate_TechnologyService (found '{el.ElementType}')."));
-            }
-
-            if (el.TechnologyAnnualCost is < 0m)
-            {
-                errors.Add(new ImportErrorDto($"$.elements[{i}].technologyAnnualCost", el.Id.ToString("D"), "technologyAnnualCost must not be negative."));
-            }
-
-            if (!PortfolioService.TryParseIsoDate(el.VendorSupportEndDate, "vendorSupportEndDate", out _, out var supportEndErr))
-            {
-                errors.Add(new ImportErrorDto($"$.elements[{i}].vendorSupportEndDate", el.Id.ToString("D"), supportEndErr!));
-            }
-
-            if (!string.IsNullOrWhiteSpace(el.TechnologyStandardStatus) &&
-                !TechnologyStandardStatuses.IsValid(el.TechnologyStandardStatus.Trim()))
-            {
-                errors.Add(new ImportErrorDto(
-                    $"$.elements[{i}].technologyStandardStatus",
-                    el.Id.ToString("D"),
-                    $"Invalid technologyStandardStatus '{el.TechnologyStandardStatus}'."));
-            }
-
-            if (!PortfolioService.TryParseIsoDate(el.LastReviewedAt, "lastReviewedAt", out _, out var reviewedErr))
-            {
-                errors.Add(new ImportErrorDto($"$.elements[{i}].lastReviewedAt", el.Id.ToString("D"), reviewedErr!));
-            }
+            ModelImportValidationHelper.ValidateElementFields(
+                path,
+                el.Id,
+                el.ElementType,
+                el.BpmnEventDefinition,
+                el.BpmnIsInterrupting,
+                el.BpmnLoopCharacteristic,
+                el.BpmnIsForCompensation,
+                el.BpmnIsAdHoc,
+                el.BpmnIsExpanded,
+                el.BpmnIsCollection,
+                el.BpmnDataState,
+                el.VendorSupportEndDate,
+                el.TechnologyStandardStatus,
+                el.TechnologyAnnualCost,
+                el.LastReviewedAt,
+                el.ExternalUrl,
+                errors);
         }
 
         // Data-governance validation (needs the complete element index for system-of-record references)
         for (var i = 0; i < payload.Elements.Count; i++)
         {
             var el = payload.Elements[i];
-            var dg = el.DataGovernance;
-            if (dg is null) continue;
-
-            var entityId = el.Id.ToString("D");
-            void DgError(string field, string message) =>
-                errors.Add(new ImportErrorDto($"$.elements[{i}].dataGovernance.{field}", entityId, message));
-
-            if (!DataGovernanceElementTypes.IsSupported(el.ElementType))
-            {
-                errors.Add(new ImportErrorDto(
-                    $"$.elements[{i}].dataGovernance",
-                    entityId,
-                    $"dataGovernance is only allowed on ArchiMate_BusinessObject and ArchiMate_DataObject (found '{el.ElementType}')."));
-                continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(dg.Granularity) && !DataGranularities.IsValid(dg.Granularity.Trim()))
-                DgError("granularity", $"Invalid granularity '{dg.Granularity}'.");
-            if (!string.IsNullOrWhiteSpace(dg.Classification) && !DataClassifications.IsValid(dg.Classification.Trim()))
-                DgError("classification", $"Invalid classification '{dg.Classification}'.");
-            if (!string.IsNullOrWhiteSpace(dg.LegalBasis) && !DataLegalBases.IsValid(dg.LegalBasis.Trim()))
-                DgError("legalBasis", $"Invalid legalBasis '{dg.LegalBasis}'.");
-            if (!string.IsNullOrWhiteSpace(dg.Residency) && !DataResidencies.IsValid(dg.Residency.Trim()))
-                DgError("residency", $"Invalid residency '{dg.Residency}'.");
-            if (!string.IsNullOrWhiteSpace(dg.Confidentiality) && !ProtectionLevels.IsValid(dg.Confidentiality.Trim()))
-                DgError("confidentiality", $"Invalid confidentiality '{dg.Confidentiality}'.");
-            if (!string.IsNullOrWhiteSpace(dg.Integrity) && !ProtectionLevels.IsValid(dg.Integrity.Trim()))
-                DgError("integrity", $"Invalid integrity '{dg.Integrity}'.");
-            if (!string.IsNullOrWhiteSpace(dg.Availability) && !ProtectionLevels.IsValid(dg.Availability.Trim()))
-                DgError("availability", $"Invalid availability '{dg.Availability}'.");
-            if (dg.RetentionMonths is < 0 or > 1200)
-                DgError("retentionMonths", "retentionMonths must be between 0 and 1200.");
-            if (dg.SensitiveCategory?.Length > 200) DgError("sensitiveCategory", "sensitiveCategory must not exceed 200 characters.");
-            if (dg.RetentionTrigger?.Length > 300) DgError("retentionTrigger", "retentionTrigger must not exceed 300 characters.");
-            if (dg.DeletionMechanism?.Length > 500) DgError("deletionMechanism", "deletionMechanism must not exceed 500 characters.");
-
-            if (dg.SystemOfRecordElementId is Guid sorId)
-            {
-                if (!elementsById.TryGetValue(sorId, out var sorEl))
-                    DgError("systemOfRecordElementId", $"Referenced systemOfRecordElementId '{sorId:D}' does not exist in elements.");
-                else if (sorEl.ElementType != ElementTypes.ArchiMateApplicationComponent)
-                    DgError("systemOfRecordElementId", "systemOfRecordElementId must reference an ArchiMate_ApplicationComponent.");
-            }
+            ModelImportValidationHelper.ValidateDataGovernanceBlock(
+                $"$.elements[{i}]",
+                el.Id,
+                el.ElementType,
+                el.DataGovernance,
+                elementTypesById,
+                requireSystemOfRecordInPayload: true,
+                errors);
         }
 
         // Collect and validate Relationships
-        var relationshipsById = new Dictionary<Guid, ImportRelationship>();
+        var relEndpointsById = new Dictionary<Guid, (Guid SourceElementId, Guid TargetElementId)>();
         for (var i = 0; i < payload.Relationships.Count; i++)
         {
             var rel = payload.Relationships[i];
-            var entityId = rel.Id.ToString("D");
-            TrackId(rel.Id, $"$.relationships[{i}].id");
-            relationshipsById.TryAdd(rel.Id, rel);
+            var path = $"$.relationships[{i}]";
+            TrackId(rel.Id, $"{path}.id");
+            relEndpointsById.TryAdd(rel.Id, (rel.SourceElementId, rel.TargetElementId));
 
-            var hasSourceEl = elementsById.TryGetValue(rel.SourceElementId, out var sourceEl);
-            if (!hasSourceEl)
-            {
-                errors.Add(new ImportErrorDto(
-                    $"$.relationships[{i}].sourceElementId",
-                    entityId,
-                    $"Referenced sourceElementId '{rel.SourceElementId:D}' does not exist in elements."));
-            }
+            ModelImportValidationHelper.ValidateRelationshipFields(
+                path,
+                rel.Id,
+                rel.SourceElementId,
+                rel.TargetElementId,
+                rel.RelationshipType,
+                rel.AccessType,
+                rel.InfluenceModifier,
+                rel.IsDirected,
+                rel.SourceMultiplicity,
+                rel.TargetMultiplicity,
+                rel.SourceRole,
+                rel.TargetRole,
+                rel.Stereotype,
+                rel.IsDefaultFlow,
+                rel.ConditionExpression,
+                rel.CrudFlags,
+                rel.IsSystemOfRecord,
+                elementTypesById,
+                errors);
 
-            var hasTargetEl = elementsById.TryGetValue(rel.TargetElementId, out var targetEl);
-            if (!hasTargetEl)
+            if (rel.ExchangedObjectIds is { Count: > 0 })
             {
-                errors.Add(new ImportErrorDto(
-                    $"$.relationships[{i}].targetElementId",
-                    entityId,
-                    $"Referenced targetElementId '{rel.TargetElementId:D}' does not exist in elements."));
-            }
-
-            if (hasSourceEl && hasTargetEl)
-            {
-                var accessType = string.IsNullOrWhiteSpace(rel.AccessType) ? null : rel.AccessType.Trim();
-                var influenceModifier = string.IsNullOrWhiteSpace(rel.InfluenceModifier) ? null : rel.InfluenceModifier.Trim();
-                var sourceMultiplicity = string.IsNullOrWhiteSpace(rel.SourceMultiplicity) ? null : rel.SourceMultiplicity.Trim();
-                var targetMultiplicity = string.IsNullOrWhiteSpace(rel.TargetMultiplicity) ? null : rel.TargetMultiplicity.Trim();
-                var sourceRole = string.IsNullOrWhiteSpace(rel.SourceRole) ? null : rel.SourceRole.Trim();
-                var targetRole = string.IsNullOrWhiteSpace(rel.TargetRole) ? null : rel.TargetRole.Trim();
-                var stereotype = string.IsNullOrWhiteSpace(rel.Stereotype) ? null : rel.Stereotype.Trim();
-                var conditionExpression = string.IsNullOrWhiteSpace(rel.ConditionExpression) ? null : rel.ConditionExpression.Trim();
-                if (!ArchiMateRelationshipMatrix.ValidateRelationship(
-                        sourceEl!.ElementType,
-                        targetEl!.ElementType,
-                        rel.RelationshipType,
-                        accessType,
-                        influenceModifier,
-                        rel.IsDirected,
-                        out var relError,
-                        out _,
-                        sourceMultiplicity,
-                        targetMultiplicity,
-                        sourceRole,
-                        targetRole,
-                        stereotype,
-                        rel.IsDefaultFlow,
-                        conditionExpression,
-                        string.IsNullOrWhiteSpace(rel.CrudFlags) ? null : rel.CrudFlags.Trim(),
-                        rel.IsSystemOfRecord))
+                if (!string.Equals(rel.RelationshipType, RelationshipTypes.Flow, StringComparison.Ordinal))
                 {
                     errors.Add(new ImportErrorDto(
-                        $"$.relationships[{i}].relationshipType",
-                        entityId,
-                        relError ?? $"Relationship '{rel.RelationshipType}' is not allowed between '{sourceEl.ElementType}' and '{targetEl.ElementType}'."));
+                        $"{path}.exchangedObjectIds",
+                        rel.Id.ToString("D"),
+                        "exchangedObjectIds is only allowed on Flow relationships."));
+                }
+                else
+                {
+                    for (var j = 0; j < rel.ExchangedObjectIds.Count; j++)
+                    {
+                        var objId = rel.ExchangedObjectIds[j];
+                        if (!elementTypesById.TryGetValue(objId, out var objType))
+                        {
+                            errors.Add(new ImportErrorDto(
+                                $"{path}.exchangedObjectIds[{j}]",
+                                rel.Id.ToString("D"),
+                                $"Referenced exchangedObjectIds entry '{objId:D}' does not exist in elements."));
+                        }
+                        else if (!DataGovernanceElementTypes.IsSupported(objType))
+                        {
+                            errors.Add(new ImportErrorDto(
+                                $"{path}.exchangedObjectIds[{j}]",
+                                rel.Id.ToString("D"),
+                                $"Element '{objId:D}' has type '{objType}' and cannot be used as an exchanged object (expected ArchiMate_BusinessObject or ArchiMate_DataObject)."));
+                        }
+                    }
                 }
             }
         }
 
         // Collect and validate Views, Nodes, Edges
+        var viewIds = new HashSet<Guid>();
         for (var i = 0; i < payload.Views.Count; i++)
         {
             var view = payload.Views[i];
             var viewEntityId = view.Id.ToString("D");
             TrackId(view.Id, $"$.views[{i}].id");
+            viewIds.Add(view.Id);
 
             if (!packagesById.ContainsKey(view.PackageId))
             {
@@ -1054,126 +1152,23 @@ public sealed class ModelImportService
                     $"Referenced packageId '{view.PackageId:D}' does not exist in packages."));
             }
 
-            var viewNodesById = new Dictionary<Guid, ImportViewNode>();
-            for (var j = 0; j < view.Nodes.Count; j++)
-            {
-                var node = view.Nodes[j];
-                var nodeEntityId = node.Id.ToString("D");
-                TrackId(node.Id, $"$.views[{i}].nodes[{j}].id");
-                viewNodesById.TryAdd(node.Id, node);
+            ModelImportValidationHelper.ValidateViewNodesAndEdges(
+                $"$.views[{i}]",
+                view.Id,
+                view.Nodes,
+                view.Edges,
+                elementTypesById,
+                relEndpointsById,
+                TrackId,
+                errors);
+        }
 
-                if (!elementsById.ContainsKey(node.ElementId))
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].nodes[{j}].elementId",
-                        nodeEntityId,
-                        $"Referenced elementId '{node.ElementId:D}' does not exist in elements."));
-                }
-            }
-
-            // Validate ViewNode parentNodeId references, cycles & BPMN containment rules
-            for (var j = 0; j < view.Nodes.Count; j++)
-            {
-                var node = view.Nodes[j];
-                if (!node.ParentNodeId.HasValue) continue;
-
-                var nodeEntityId = node.Id.ToString("D");
-                var parentId = node.ParentNodeId.Value;
-
-                if (parentId == node.Id)
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].nodes[{j}].parentNodeId",
-                        nodeEntityId,
-                        $"Node '{node.Id:D}' cannot reference itself as parentNodeId."));
-                    continue;
-                }
-
-                if (!viewNodesById.TryGetValue(parentId, out var parentNode))
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].nodes[{j}].parentNodeId",
-                        nodeEntityId,
-                        $"Referenced parentNodeId '{parentId:D}' does not exist in view '{view.Id:D}' nodes."));
-                    continue;
-                }
-
-                // Cycle detection
-                var visited = new HashSet<Guid> { node.Id };
-                var cursor = node.ParentNodeId;
-                while (cursor.HasValue)
-                {
-                    if (!visited.Add(cursor.Value))
-                    {
-                        errors.Add(new ImportErrorDto(
-                            $"$.views[{i}].nodes[{j}].parentNodeId",
-                            nodeEntityId,
-                            $"Circular parentNodeId hierarchy detected involving node '{node.Id:D}'."));
-                        break;
-                    }
-                    cursor = viewNodesById.TryGetValue(cursor.Value, out var nextNode) ? nextNode.ParentNodeId : null;
-                }
-
-                if (elementsById.TryGetValue(parentNode.ElementId, out var parentEl) &&
-                    elementsById.TryGetValue(node.ElementId, out var childEl) &&
-                    !BpmnRelationshipMatrix.IsValidParentChild(parentEl.ElementType, childEl.ElementType, out var parentChildError))
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].nodes[{j}].parentNodeId",
-                        nodeEntityId,
-                        parentChildError ?? "Invalid parent-child node containment."));
-                }
-            }
-
-            for (var j = 0; j < view.Edges.Count; j++)
-            {
-                var edge = view.Edges[j];
-                var edgeEntityId = edge.Id.ToString("D");
-                TrackId(edge.Id, $"$.views[{i}].edges[{j}].id");
-
-                var hasRel = relationshipsById.TryGetValue(edge.RelationshipId, out var rel);
-                if (!hasRel)
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].edges[{j}].relationshipId",
-                        edgeEntityId,
-                        $"Referenced relationshipId '{edge.RelationshipId:D}' does not exist in relationships."));
-                }
-
-                var hasSource = viewNodesById.TryGetValue(edge.SourceNodeId, out var sourceNode);
-                if (!hasSource)
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].edges[{j}].sourceNodeId",
-                        edgeEntityId,
-                        $"Referenced sourceNodeId '{edge.SourceNodeId:D}' does not exist in view '{view.Id:D}' nodes."));
-                }
-
-                var hasTarget = viewNodesById.TryGetValue(edge.TargetNodeId, out var targetNode);
-                if (!hasTarget)
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].edges[{j}].targetNodeId",
-                        edgeEntityId,
-                        $"Referenced targetNodeId '{edge.TargetNodeId:D}' does not exist in view '{view.Id:D}' nodes."));
-                }
-
-                if (hasRel && hasSource && rel!.SourceElementId != sourceNode!.ElementId)
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].edges[{j}].sourceNodeId",
-                        edgeEntityId,
-                        $"Source node '{edge.SourceNodeId:D}' references element '{sourceNode.ElementId:D}', which does not match relationship sourceElementId '{rel.SourceElementId:D}'."));
-                }
-
-                if (hasRel && hasTarget && rel!.TargetElementId != targetNode!.ElementId)
-                {
-                    errors.Add(new ImportErrorDto(
-                        $"$.views[{i}].edges[{j}].targetNodeId",
-                        edgeEntityId,
-                        $"Target node '{edge.TargetNodeId:D}' references element '{targetNode.ElementId:D}', which does not match relationship targetElementId '{rel.TargetElementId:D}'."));
-                }
-            }
+        if (payload.DefaultViewId.HasValue && !viewIds.Contains(payload.DefaultViewId.Value))
+        {
+            errors.Add(new ImportErrorDto(
+                "$.defaultViewId",
+                payload.DefaultViewId.Value.ToString("D"),
+                $"Referenced defaultViewId '{payload.DefaultViewId.Value:D}' does not exist in views."));
         }
 
         // Validate optional applicationPortfolio block
@@ -1615,16 +1610,11 @@ public sealed class ModelImportService
         Guid projectId,
         IReadOnlyList<ImportSynchronizationPoint> items,
         Func<Guid, Guid> mapId,
+        IReadOnlyList<WorkspaceUserRef> members,
+        IReadOnlyList<WorkspaceTeamRef> teams,
         DateTime now,
         CancellationToken ct)
     {
-        var members = await new Governance.OwnershipService(_db).GetAssignableOwnersAsync(projectId, ct);
-        var teamIds = await new ProjectAccessService(_db).GetParticipatingTeamIdsAsync(projectId, ct);
-        var teams = await _db.Teams.AsNoTracking()
-            .Where(t => teamIds.Contains(t.Id))
-            .Select(t => new { t.Id, t.Name })
-            .ToListAsync(ct);
-
         Guid? MatchMember(string? text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
@@ -1642,7 +1632,7 @@ public sealed class ModelImportService
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
             var matches = teams.Where(x => string.Equals(x.Name, text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-            return matches.Count == 1 ? matches[0].Id : null;
+            return matches.Count == 1 ? matches[0].TeamId : null;
         }
 
         foreach (var sp in items)
@@ -1878,170 +1868,6 @@ public sealed class ModelImportService
         }
 
         return ordered;
-    }
-
-    private static List<ImportViewNode> OrderViewNodesTopologically(List<ImportViewNode> nodes)
-    {
-        var remaining = new Queue<ImportViewNode>(nodes);
-        var inserted = new HashSet<Guid>();
-        var ordered = new List<ImportViewNode>(nodes.Count);
-
-        var maxIterations = nodes.Count * nodes.Count + nodes.Count + 1;
-        var iterations = 0;
-
-        while (remaining.Count > 0 && iterations++ < maxIterations)
-        {
-            var node = remaining.Dequeue();
-            if (!node.ParentNodeId.HasValue || inserted.Contains(node.ParentNodeId.Value))
-            {
-                ordered.Add(node);
-                inserted.Add(node.Id);
-            }
-            else
-            {
-                remaining.Enqueue(node);
-            }
-        }
-
-        while (remaining.Count > 0)
-        {
-            ordered.Add(remaining.Dequeue());
-        }
-
-        return ordered;
-    }
-
-    private static List<ImportErrorDto> ExtractSchemaErrors(EvaluationResults evaluation, JsonNode rootNode)
-    {
-        var result = new List<ImportErrorDto>();
-        var seen = new HashSet<(string Path, string Message)>();
-
-        void Collect(EvaluationResults node)
-        {
-            if (node.Errors is { Count: > 0 })
-            {
-                var jsonPath = PointerToJsonPath(node.InstanceLocation);
-                var entityId = TryFindNearestEntityId(rootNode, node.InstanceLocation);
-
-                foreach (var (keyword, message) in node.Errors)
-                {
-                    var formattedMessage = string.IsNullOrWhiteSpace(keyword)
-                        ? message
-                        : $"{keyword}: {message}";
-
-                    if (seen.Add((jsonPath, formattedMessage)))
-                    {
-                        result.Add(new ImportErrorDto(jsonPath, entityId, formattedMessage));
-                    }
-                }
-            }
-
-            if (node.Details is not null)
-            {
-                foreach (var child in node.Details)
-                {
-                    Collect(child);
-                }
-            }
-        }
-
-        Collect(evaluation);
-
-        if (result.Count == 0)
-        {
-            result.Add(new ImportErrorDto("$", null, "JSON document does not conform to ea-model-v1.schema.json."));
-        }
-
-        return result;
-    }
-
-    private static string PointerToJsonPath(JsonPointer pointer)
-    {
-        if (pointer.Count == 0)
-        {
-            return "$";
-        }
-
-        var sb = new StringBuilder("$");
-        foreach (var text in pointer)
-        {
-            if (text.Length > 0 && text.All(char.IsDigit))
-            {
-                sb.Append('[').Append(text).Append(']');
-            }
-            else
-            {
-                sb.Append('.').Append(text);
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private static string? TryFindNearestEntityId(JsonNode rootNode, JsonPointer pointer)
-    {
-        // Collect nodes along the pointer path and walk backwards to the nearest object with an "id" string property
-        var pathNodes = new List<JsonNode>(pointer.Count);
-        JsonNode? current = rootNode;
-
-        foreach (var segment in pointer)
-        {
-            if (current is JsonObject obj && obj.TryGetPropertyValue(segment, out var nextObjNode) && nextObjNode is not null)
-            {
-                current = nextObjNode;
-                pathNodes.Add(current);
-            }
-            else if (current is JsonArray arr && int.TryParse(segment, out var idx) && idx >= 0 && idx < arr.Count && arr[idx] is not null)
-            {
-                current = arr[idx]!;
-                pathNodes.Add(current);
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        for (var i = pathNodes.Count - 1; i >= 0; i--)
-        {
-            if (pathNodes[i] is JsonObject obj &&
-                obj.TryGetPropertyValue("id", out var idNode) &&
-                idNode is JsonValue idVal &&
-                idVal.TryGetValue<string>(out var idStr))
-            {
-                return idStr;
-            }
-        }
-
-        return null;
-    }
-
-    private static JsonSchema LoadSchema()
-    {
-        var candidatePaths = new List<string>
-        {
-            Path.Combine(AppContext.BaseDirectory, "schemas", "ea-model-v1.schema.json"),
-            Path.Combine(Directory.GetCurrentDirectory(), "schemas", "ea-model-v1.schema.json")
-        };
-
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            candidatePaths.Add(Path.Combine(dir.FullName, "schemas", "ea-model-v1.schema.json"));
-            dir = dir.Parent;
-        }
-
-        foreach (var path in candidatePaths.Distinct(StringComparer.Ordinal))
-        {
-            if (File.Exists(path))
-            {
-                var text = File.ReadAllText(path);
-                return JsonSchema.FromText(text);
-            }
-        }
-
-        throw new FileNotFoundException(
-            "Could not locate schemas/ea-model-v1.schema.json in application base directory or parent directories.");
     }
 }
 

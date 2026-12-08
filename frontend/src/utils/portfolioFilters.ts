@@ -68,13 +68,19 @@ export const CAPABILITY_SUBVIEW_MODES: readonly CapabilitySubViewMode[] = ['heat
 export const CAPABILITY_HEATMAP_OVERLAYS: readonly CapabilityHeatmapOverlay[] = ['gap', 'coverage', 'cost', 'sourcing']
 export const CAPABILITY_MATRIX_AXES: readonly CapabilityMatrixAxis[] = ['org', 'valuestream', 'plateau']
 
-export type DataSubViewMode = 'map' | 'crud' | 'list'
+export type DataSubViewMode = 'map' | 'crud' | 'list' | 'flow'
 export type DataHeatOverlay = 'classification' | 'protection' | 'personal' | 'conflicts'
+export type InformationFlowSourceFilter = 'flow' | 'iface' | 'crud'
+export type InformationFlowDiagFilter = 'all' | 'hubs' | 'p2p' | 'risks'
+export type InformationFlowLayoutMode = 'lr' | 'hub'
 
-export const DATA_SUBVIEW_MODES: readonly DataSubViewMode[] = ['map', 'crud', 'list']
+export const DATA_SUBVIEW_MODES: readonly DataSubViewMode[] = ['map', 'crud', 'list', 'flow']
 export const DATA_HEAT_OVERLAYS: readonly DataHeatOverlay[] = ['classification', 'protection', 'personal', 'conflicts']
 export const DATA_LEVELS: readonly DataLevel[] = ['BO', 'DO']
 export const DATA_AXES: readonly DataAxis[] = ['applications', 'processes']
+export const INFORMATION_FLOW_SOURCES: readonly InformationFlowSourceFilter[] = ['flow', 'iface', 'crud']
+export const INFORMATION_FLOW_DIAG_FILTERS: readonly InformationFlowDiagFilter[] = ['all', 'hubs', 'p2p', 'risks']
+export const INFORMATION_FLOW_LAYOUTS: readonly InformationFlowLayoutMode[] = ['lr', 'hub']
 
 export interface PortfolioFilterState {
   q: string
@@ -109,6 +115,13 @@ export interface PortfolioFilterState {
   dclass: DataClassification | null
   personal: boolean
   conflicts: boolean
+  // Information flow (Portfolio › Daten › Informationsfluss)
+  ifsrc: InformationFlowSourceFilter[]
+  ifdiag: InformationFlowDiagFilter
+  iflife: boolean
+  iflinked: boolean
+  iflayout: InformationFlowLayoutMode
+  focus: string | null
   /** Sort of the list as `field:asc|desc`; empty = default sort. */
   sort: string
 }
@@ -140,6 +153,12 @@ export function createPortfolioFilterState(): PortfolioFilterState {
     dclass: null,
     personal: false,
     conflicts: false,
+    ifsrc: [...INFORMATION_FLOW_SOURCES],
+    ifdiag: 'all',
+    iflife: false,
+    iflinked: false,
+    iflayout: 'lr',
+    focus: null,
     sort: '',
   }
 }
@@ -219,6 +238,29 @@ export function parsePortfolioFilters(query: RawQuery): PortfolioFilterState {
   const conflicts = one(query.conflicts)
   state.conflicts = conflicts === '1' || conflicts === 'true'
 
+  const ifsrcRaw = one(query.ifsrc).trim()
+  if (ifsrcRaw === 'none') {
+    state.ifsrc = []
+  } else if (ifsrcRaw) {
+    const parsedSrc = ifsrcRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s): s is InformationFlowSourceFilter => isOneOf(s, INFORMATION_FLOW_SOURCES))
+    if (parsedSrc.length > 0) {
+      state.ifsrc = INFORMATION_FLOW_SOURCES.filter((s) => parsedSrc.includes(s))
+    }
+  }
+  const ifdiag = one(query.ifdiag)
+  if (isOneOf(ifdiag, INFORMATION_FLOW_DIAG_FILTERS)) state.ifdiag = ifdiag
+  const iflife = one(query.iflife)
+  state.iflife = iflife === '1' || iflife === 'true'
+  const iflinked = one(query.iflinked)
+  state.iflinked = iflinked === '1' || iflinked === 'true'
+  const iflayout = one(query.iflayout)
+  if (isOneOf(iflayout, INFORMATION_FLOW_LAYOUTS)) state.iflayout = iflayout
+  const focus = one(query.focus).trim()
+  state.focus = focus || null
+
   const sort = one(query.sort)
   state.sort = /^[A-Za-z]+:(asc|desc)$/.test(sort) ? sort : ''
   return state
@@ -252,6 +294,17 @@ export function serializePortfolioFilters(state: PortfolioFilterState): Record<s
   if (state.dclass) query.class = state.dclass
   if (state.personal) query.personal = '1'
   if (state.conflicts) query.conflicts = '1'
+  const canonicalIfsrc = INFORMATION_FLOW_SOURCES.filter((s) => state.ifsrc.includes(s))
+  if (canonicalIfsrc.length === 0) {
+    query.ifsrc = 'none'
+  } else if (canonicalIfsrc.length < INFORMATION_FLOW_SOURCES.length) {
+    query.ifsrc = canonicalIfsrc.join(',')
+  }
+  if (state.ifdiag !== 'all') query.ifdiag = state.ifdiag
+  if (state.iflife) query.iflife = '1'
+  if (state.iflinked) query.iflinked = '1'
+  if (state.iflayout !== 'lr') query.iflayout = state.iflayout
+  if (state.focus) query.focus = state.focus
   if (state.sort) query.sort = state.sort
   return query
 }
@@ -283,6 +336,12 @@ export const PORTFOLIO_FILTER_QUERY_KEYS = [
   'class',
   'personal',
   'conflicts',
+  'ifsrc',
+  'ifdiag',
+  'iflife',
+  'iflinked',
+  'iflayout',
+  'focus',
   'sort',
 ] as const
 

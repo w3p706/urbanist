@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { Loader2 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import {
+  isArchiMateElement,
   isDataElementType,
   isTechnologyElementType,
   type CommentTargetType,
@@ -19,6 +21,7 @@ import ElementInspector from '@/components/ElementInspector.vue'
 import CreateModelRootModal from '@/components/modals/CreateModelRootModal.vue'
 import CreatePackageModal from '@/components/modals/CreatePackageModal.vue'
 import CreateViewModal from '@/components/modals/CreateViewModal.vue'
+import ViewJsonImportModal from '@/components/modals/ViewJsonImportModal.vue'
 import CreateElementModal from '@/components/modals/CreateElementModal.vue'
 import PlaceExistingElementModal from '@/components/modals/PlaceExistingElementModal.vue'
 import CreateRelationshipModal from '@/components/modals/CreateRelationshipModal.vue'
@@ -28,6 +31,7 @@ import { useWorkspaceNavigation } from '@/composables/useWorkspaceNavigation'
 import { useDisconnectedNotice } from '@/composables/useDisconnectedNotice'
 import { useDiagramFullscreen } from '@/composables/useDiagramFullscreen'
 import { useRegisterCommands, type CommandAction } from '@/composables/useCommandRegistry'
+import { exportProjectAsArchiMate, formatArchiMateExportToast } from '@/utils/archimateExport'
 import { exportProjectAsJson } from '@/utils/projectJsonExport'
 import { undoShortcutLabel } from '@/utils/undoHelpers'
 import {
@@ -83,6 +87,7 @@ const toast = useToastStore()
 const showCreateModelRoot = ref(false)
 const createPackageCtx = ref<{ modelRootId: string; parentPackageId?: string | null } | null>(null)
 const createViewCtx = ref<{ packageId?: string | null } | null>(null)
+const viewImportCtx = ref<{ packageId?: string | null } | null>(null)
 const createElementCtx = ref<{ placeInActiveView: boolean; defaultPackageId?: string | null } | null>(
   null,
 )
@@ -432,6 +437,22 @@ useRegisterCommands((): CommandAction[] => {
       },
     },
     {
+      id: 'view.import-json',
+      label: 'View aus JSON importieren …',
+      keywords: ['json', 'view', 'import', 'laden', 'hochladen'],
+      group: 'View',
+      available: () =>
+        workspace.canEdit &&
+        workspace.modelRoots.length > 0 &&
+        workspace.packages.some((p) => workspace.canEditPackage(p.id)),
+      run: () => {
+        const activePkgId = workspace.activeView?.packageId
+        viewImportCtx.value = {
+          packageId: activePkgId && workspace.canEditPackage(activePkgId) ? activePkgId : null,
+        }
+      },
+    },
+    {
       id: 'create.package',
       label: 'Neues Package …',
       keywords: ['erstellen', 'anlegen', 'neu', 'package', 'ordner'],
@@ -500,12 +521,34 @@ useRegisterCommands((): CommandAction[] => {
       },
     },
     {
+      id: 'workspace.export-archimate',
+      label: 'Workspace als ArchiMate-XML exportieren',
+      keywords: ['archimate', 'ameff', 'xml', 'export', 'archi', 'sparx', 'bizzdesign'],
+      group: 'Workspace',
+      available: () =>
+        Boolean(workspace.project) && workspace.elements.some((el) => isArchiMateElement(el.elementType)),
+      run: async () => {
+        const project = workspace.project
+        if (!project) return
+        const outcome = await exportProjectAsArchiMate(project.id, project.name)
+        return formatArchiMateExportToast('Workspace', outcome)
+      },
+    },
+    {
       id: 'workspace.import-json',
       label: 'JSON importieren …',
       keywords: ['json', 'import', 'laden', 'hochladen'],
       group: 'Workspace',
       available: () => workspace.canEdit && workspace.canManageProject,
-      run: () => openArea('settings', { tab: 'data' }),
+      run: () => openArea('settings', { tab: 'data', query: { format: 'json' } }),
+    },
+    {
+      id: 'workspace.import-archimate',
+      label: 'ArchiMate-XML importieren …',
+      keywords: ['archimate', 'ameff', 'xml', 'import', 'archi', 'sparx', 'bizzdesign', 'laden', 'hochladen'],
+      group: 'Workspace',
+      available: () => workspace.canEdit && workspace.canManageProject,
+      run: () => openArea('settings', { tab: 'data', query: { format: 'archimate' } }),
     },
     {
       id: 'workspace.ai-chat',
@@ -787,6 +830,7 @@ const railTabs = computed(() => ({
   transformation: workspace.areaState.transformation.tab,
   quality: workspace.areaState.quality.tab,
   portfolio: workspace.areaState.portfolio.lastSubpage,
+  settings: workspace.areaState.settings.tab,
 }))
 
 function areaTab(area: WorkspaceArea): { tab?: string | null } {
@@ -883,8 +927,21 @@ watch(
   },
 )
 
+// Leaving the workspace saves pending inspector input; if that fails, the navigation stops and the input stays
+onBeforeRouteLeave(() => workspace.flushInspector())
+onBeforeRouteUpdate((to, from) => (to.params.projectId !== from.params.projectId ? workspace.flushInspector() : true))
+
+/** Reload / closing the tab cannot wait for a save: the browser asks instead. */
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (!workspace.inspectorDirty && !workspace.elementEditorDirty) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('beforeunload', onBeforeUnload)
   void workspace.unloadProject()
 })
 
@@ -899,8 +956,11 @@ async function goBackToProjects() {
     <GlobalBar v-show="!focusMode" @open-quick-search="showQuickSearch = true" />
 
     <!-- Main 3-Pane Studio -->
-    <div v-if="workspace.loading" class="loading-workspace">
-      Workspace wird geladen …
+    <div v-if="workspace.loading" class="loading-workspace" role="status" aria-live="polite">
+      <div class="loading-workspace-spinner-wrap" aria-hidden="true">
+        <Loader2 :size="24" class="loading-workspace-spinner" />
+      </div>
+      <span>Workspace wird geladen …</span>
     </div>
 
     <div v-else-if="workspace.error" class="error-workspace">
@@ -927,6 +987,7 @@ async function goBackToProjects() {
         @create-model-root="showCreateModelRoot = true"
         @create-package="createPackageCtx = $event"
         @create-view="createViewCtx = { packageId: $event }"
+        @import-view="viewImportCtx = { packageId: $event ?? null }"
         @create-element="
           createElementCtx = { placeInActiveView: false, defaultPackageId: $event }
         "
@@ -1052,6 +1113,12 @@ async function goBackToProjects() {
       v-if="workspace.canEdit && createViewCtx"
       :package-id="createViewCtx.packageId"
       @close="createViewCtx = null"
+    />
+
+    <ViewJsonImportModal
+      v-if="workspace.canEdit && viewImportCtx"
+      :default-package-id="viewImportCtx.packageId"
+      @close="viewImportCtx = null"
     />
 
     <CreateElementModal
@@ -1201,5 +1268,37 @@ async function goBackToProjects() {
   gap: 12px;
   padding: 24px;
   color: var(--text-secondary);
+}
+
+.loading-workspace-spinner-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loading-workspace-spinner {
+  will-change: transform;
+  transform: translateZ(0);
+  animation: workspace-spin 0.85s linear infinite;
+}
+
+@keyframes workspace-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-workspace-spinner {
+    animation: none;
+  }
 }
 </style>

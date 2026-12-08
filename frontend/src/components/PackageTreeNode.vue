@@ -15,12 +15,15 @@ import {
   MessageSquare,
   Star,
   Copy,
+  FileJson,
   Lock,
+  Loader2,
 } from 'lucide-vue-next'
 import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import { buildViewShareUrl, copyTextToClipboard } from '@/utils/viewShare'
+import { exportViewAsJson } from '@/utils/projectJsonExport'
 import { viewMatchesExplorerFilters } from '@/utils/explorerTree'
 import {
   ELEMENT_TYPE_META,
@@ -45,6 +48,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'create-package': [payload: { modelRootId: string; parentPackageId: string }]
   'create-view': [packageId: string]
+  'import-view': [packageId: string]
   'create-element': [packageId: string]
 }>()
 
@@ -132,6 +136,16 @@ async function handleDuplicateView(view: DiagramViewDto) {
     toast.success(`View „${copy.name}“ als Kopie angelegt.`)
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'View konnte nicht dupliziert werden.')
+  }
+}
+
+async function handleExportViewJson(view: DiagramViewDto) {
+  if (!workspace.project) return
+  try {
+    const filename = await exportViewAsJson(workspace.project.id, view.id, view.name)
+    toast.success(`View als „${filename}“ exportiert.`)
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'JSON-Export der View fehlgeschlagen.')
   }
 }
 
@@ -580,6 +594,17 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
         <button
           class="mini-action"
           type="button"
+          title="View aus JSON importieren"
+          @click="
+            workspace.setPackageExpanded(pkg.id, true);
+            emit('import-view', pkg.id)
+          "
+        >
+          <FileJson :size="12" />
+        </button>
+        <button
+          class="mini-action"
+          type="button"
           title="Element anlegen"
           @click="
             workspace.setPackageExpanded(pkg.id, true);
@@ -606,13 +631,17 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
         :key="view.id"
         class="tree-row view-row"
         :class="{
-          active: workspace.activeViewId === view.id,
+          active: workspace.viewSwitchingToId
+            ? workspace.viewSwitchingToId === view.id
+            : workspace.activeViewId === view.id,
+          'is-loading': workspace.viewSwitchingToId === view.id,
           'is-draggable': workspace.canEdit,
           'is-dragging': workspace.draggingTreeItem?.type === 'View' && workspace.draggingTreeItem.id === view.id,
           'drop-before': viewDropTarget?.id === view.id && viewDropTarget.zone === 'before',
           'drop-after': viewDropTarget?.id === view.id && viewDropTarget.zone === 'after',
           'is-revealed': highlightedKey === `View:${view.id}`,
         }"
+        :aria-busy="workspace.viewSwitchingToId === view.id ? 'true' : undefined"
         :data-tree-item="`View:${view.id}`"
         :draggable="workspace.canEdit"
         :style="{ paddingLeft: `${26 + depth * 14}px` }"
@@ -629,11 +658,22 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
           class="drag-grip"
           aria-hidden="true"
         />
-        <LayoutGrid
-          :size="13"
-          class="view-icon"
-          :class="isArchiMateViewType(view.viewType) ? 'is-archi' : 'is-uml'"
-        />
+        <span class="view-icon-slot">
+          <LayoutGrid
+            :size="13"
+            class="view-icon"
+            :class="[
+              isArchiMateViewType(view.viewType) ? 'is-archi' : 'is-uml',
+              { 'is-loading-fade-out': workspace.viewSwitchingToId === view.id },
+            ]"
+          />
+          <Loader2
+            v-if="workspace.viewSwitchingToId === view.id"
+            :size="13"
+            class="view-icon view-loading-spinner"
+            aria-hidden="true"
+          />
+        </span>
         <span class="row-label" :title="`${view.name} · Status: ${viewStatusLabel(view.status)}`">
           {{ view.name }}
         </span>
@@ -690,6 +730,15 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
             @click="handleDuplicateView(view)"
           >
             <Copy :size="12" />
+          </button>
+          <button
+            class="mini-action"
+            type="button"
+            title="Als JSON exportieren"
+            aria-label="Als JSON exportieren"
+            @click="handleExportViewJson(view)"
+          >
+            <FileJson :size="12" />
           </button>
           <button
             v-if="view.shortCode"
@@ -801,6 +850,7 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
         :highlighted-key="highlightedKey"
         @create-package="emit('create-package', $event)"
         @create-view="emit('create-view', $event)"
+        @import-view="emit('import-view', $event)"
         @create-element="emit('create-element', $event)"
       />
     </div>
@@ -942,6 +992,16 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
   flex-shrink: 0;
 }
 
+.view-icon-slot {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .view-icon.is-archi {
   color: #0284c7;
   flex-shrink: 0;
@@ -950,6 +1010,57 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
 .view-icon.is-uml {
   color: #6366f1;
   flex-shrink: 0;
+}
+
+.view-icon-slot .view-icon.is-loading-fade-out {
+  will-change: opacity;
+  animation: tree-icon-hide-delayed 1.16s linear 0ms 1 both;
+}
+
+.view-icon-slot .view-loading-spinner {
+  position: absolute;
+  inset: 0;
+  color: var(--accent);
+  will-change: opacity, transform;
+  transform: translateZ(0);
+  animation:
+    tree-spinner-reveal-delayed 1.16s linear 0ms 1 both,
+    tree-spinner-spin 0.85s linear infinite;
+}
+
+@keyframes tree-icon-hide-delayed {
+  0%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.001;
+  }
+}
+
+@keyframes tree-spinner-reveal-delayed {
+  0%,
+  86% {
+    opacity: 0.001;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes tree-spinner-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-icon-slot .view-loading-spinner {
+    animation: tree-spinner-reveal-delayed 1.16s linear 0ms 1 both;
+  }
 }
 
 .el-icon-chip {

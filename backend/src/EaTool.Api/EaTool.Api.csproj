@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\..\..\schemas\ea-model-v1.schema.json" Link="schemas\ea-model-v1.schema.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\..\..\schemas\ea-model-v1.schema.json')" />
+    <Content Include="..\..\..\schemas\*.schema.json" Link="schemas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\..\LICENSE" Pack="true" PackagePath="" Condition="Exists('..\..\..\LICENSE')" />
   </ItemGroup>
 

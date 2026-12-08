@@ -1099,8 +1099,129 @@
   cursor: pointer;
 }
 
+.flow-exchanged-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.flow-exchanged-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+.flow-obj-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.flow-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.flow-obj-candidates {
+  margin-top: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-obj-candidate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.flow-obj-candidate:last-child {
+  border-bottom: none;
+}
+
+.flow-obj-candidate:hover {
+  background: var(--bg-subtle);
+}
+
+.flow-cand-title {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.flow-cand-path {
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-usage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flow-usage-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flow-usage-btn:hover {
+  border-color: var(--accent);
+}
+
 .crud-fieldset .form-hint {
   margin: 4px 0 8px;
   font-size: 11.5px;
   color: var(--text-tertiary);
+}
+
+/* Unsaved input: the sticky save bar stands out so it is not overlooked */
+.inspector-save-bar.is-dirty {
+  border-top-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.tab-dot.tab-dot-unsaved {
+  background: var(--warning);
 }

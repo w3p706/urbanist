@@ -6,7 +6,9 @@ import type {
   AdminPersonalAccessTokenDto,
   AdminTeamDto,
   AdminTeamMemberDto,
+  AdminTenantSummaryDto,
   AdminUserDto,
+  TenantMemberDto,
   AiAudience,
   AiChatJobStatusResponse,
   AssignableOwnerDto,
@@ -21,6 +23,9 @@ import type {
   ApplicationPortfolioItemDto,
   ApplyAiDiagramRequest,
   ApplyAiDiagramResponse,
+  ArchiMateConflictPolicy,
+  ArchiMateImportMode,
+  ArchiMateImportResultDto,
   AuthResponse,
   BatchUpdateViewLayoutRequest,
   BpmnEventDefinition,
@@ -45,6 +50,7 @@ import type {
   CreateElementAndNodeResponse,
   CreatePersonalAccessTokenRequest,
   CreatePersonalAccessTokenResponse,
+  CreateProjectFromImportResultDto,
   CreateRelationshipResponse,
   DiagramViewDto,
   EdgeHandleId,
@@ -54,6 +60,7 @@ import type {
   GenerateAiDiagramRequest,
   ImpactAnalysisDirection,
   ImpactAnalysisResponseDto,
+  InformationFlowResponseDto,
   ImportErrorDto,
   InboxPageDto,
   InboxSummaryDto,
@@ -87,10 +94,16 @@ import type {
   RelationshipType,
   ResolvedViewLinkDto,
   ResetPasswordPreviewDto,
+  SaveInformationFlowViewRequest,
+  SaveInformationFlowViewResponseDto,
   SendAiChatMessageRequest,
   SetApplicationPlateauStatusRequest,
   TeamRole,
   TechnologyPortfolioItemDto,
+  TenantArchiMateImportResultDto,
+  TenantArchiMateWorkspaceMode,
+  TenantImportResultDto,
+  TenantMissingUsersPolicy,
   TreeItemType,
   TreeReorderedEventDto,
   UpdateActivePlateauRequest,
@@ -99,6 +112,8 @@ import type {
   UpdatePortfolioConfigRequest,
   UserDto,
   ViewEdgeDto,
+  ViewImportElementMatchMode,
+  ViewImportResultDto,
   ViewNodeDto,
   ViewStatus,
   ViewType,
@@ -296,10 +311,6 @@ async function request<T>(
     headers.set('Content-Type', 'application/json')
   }
 
-  const tenantId = sessionStorage.getItem('ea_management_tenant_id') || sessionStorage.getItem('ea_active_tenant_id')
-  if (tenantId && /^\/admin\/(teams|invitations)(\/|$)/.test(path)) {
-    path = path.replace('/admin', `/tenants/${encodeURIComponent(tenantId)}`)
-  }
   const response = await executeAuthenticatedFetch(
     `/api${path}`,
     {
@@ -373,6 +384,76 @@ export interface PublicationState {
   visibleWorkspaces: { name: string; views: { name: string; shortCode: string }[] }[]
 }
 
+export interface BlobExportResponse {
+  blob: Blob
+  filename: string | null
+  skipped: {
+    elements: number
+    relationships: number
+    views: number
+  }
+}
+
+async function fetchExportBlob(path: string, accept: string): Promise<BlobExportResponse> {
+  const headers = new Headers({ Accept: accept })
+  const response = await executeAuthenticatedFetch(
+    `/api${path}`,
+    { method: 'GET' },
+    headers,
+    true,
+  )
+
+  if (!response.ok) {
+    const text = await response.text()
+    let message = `Export fehlgeschlagen (HTTP ${response.status})`
+    if (text) {
+      try {
+        const parsed = JSON.parse(text) as { message?: string; detail?: string; title?: string }
+        message = parsed.message || parsed.detail || parsed.title || message
+      } catch {
+        if (text.length < 300) message = text
+      }
+    }
+    throw new ApiError(message, response.status)
+  }
+
+  const disposition = response.headers.get('Content-Disposition')
+  let filename: string | null = null
+  if (disposition) {
+    const utf8Match = /filename\*=UTF-8''([^;\n]+)/i.exec(disposition)
+    if (utf8Match?.[1]) {
+      try {
+        filename = decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''))
+      } catch {
+        filename = utf8Match[1].trim().replace(/^"|"$/g, '')
+      }
+    } else {
+      const plainMatch = /filename="?([^";\n]+)"?/i.exec(disposition)
+      if (plainMatch?.[1]) {
+        filename = plainMatch[1].trim()
+      }
+    }
+  }
+
+  const parseCount = (headerName: string) => {
+    const raw = response.headers.get(headerName)
+    if (!raw) return 0
+    const parsed = Number.parseInt(raw, 10)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  }
+
+  const blob = await response.blob()
+  return {
+    blob,
+    filename,
+    skipped: {
+      elements: parseCount('X-Export-Skipped-Elements'),
+      relationships: parseCount('X-Export-Skipped-Relationships'),
+      views: parseCount('X-Export-Skipped-Views'),
+    },
+  }
+}
+
 /** Base path of the AI chat: workspace chat in the studio, tenant chat (`null`) on the home page. */
 export function aiChatBase(projectId: string | null): string {
   return projectId ? `/projects/${projectId}/ai/chat` : '/me/ai/chat'
@@ -394,19 +475,67 @@ export const api = {
     request<{ element: ModelElementDto; node: ViewNodeDto }>(`/projects/${projectId}/catalog-references`, { method: 'POST', body: JSON.stringify({ entryId, packageId, viewId, ...coords }) }),
   releaseReference: (projectId: string, id: string) =>
     request<void>(`/projects/${projectId}/catalog-references/${id}`, { method: 'DELETE' }),
-  tenantMembers: (id: string) => request<{ id: string; displayName: string; email: string; isTenantAdmin: boolean }[]>(`/tenants/${id}/members`),
-  removeTenantMember: (id: string, userId: string) => request<void>(`/tenants/${id}/members/${userId}`, { method: 'DELETE' }),
-  listAllTenants: () => request<{ id: string; name: string; isActive: boolean }[]>('/admin/tenants'),
+  getTenantSummary: (tenantId: string) =>
+    request<AdminTenantSummaryDto>(`/tenants/${encodeURIComponent(tenantId)}/summary`),
+  tenantMembers: (tenantId: string) =>
+    request<TenantMemberDto[]>(`/tenants/${encodeURIComponent(tenantId)}/members`),
+  removeTenantMember: (tenantId: string, userId: string) =>
+    request<void>(`/tenants/${encodeURIComponent(tenantId)}/members/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    }),
+  listAllTenants: () => request<AdminTenantSummaryDto[]>('/admin/tenants'),
   updateTenant: (id: string, changes: { name?: string; isActive?: boolean }) =>
-    request<void>(`/admin/tenants/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
-  deleteTenant: (id: string) => request<void>(`/admin/tenants/${id}`, { method: 'DELETE' }),
-  importTenant: (rawJson: string) =>
-    request<{ id: string; name: string }>('/admin/tenants/import', { method: 'POST' }, rawJson),
-  exportTenant: (id: string) => request<unknown>(`/admin/tenants/${id}/export`),
+    request<void>(`/admin/tenants/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteTenant: (id: string) => request<void>(`/admin/tenants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  importTenant: (
+    rawJson: string,
+    options?: { missingUsersPolicy?: TenantMissingUsersPolicy; targetTenantName?: string | null },
+  ) => {
+    const params = new URLSearchParams()
+    if (options?.missingUsersPolicy) params.set('missingUsersPolicy', options.missingUsersPolicy)
+    const trimmedName = options?.targetTenantName?.trim()
+    if (trimmedName) params.set('targetTenantName', trimmedName)
+    const query = params.toString()
+    return request<TenantImportResultDto>(
+      `/admin/tenants/import${query ? `?${query}` : ''}`,
+      { method: 'POST' },
+      rawJson,
+    )
+  },
+  exportTenant: (tenantId: string): Promise<BlobExportResponse> =>
+    fetchExportBlob(`/tenants/${encodeURIComponent(tenantId)}/export`, 'application/json'),
+  exportTenantArchiMate: (tenantId: string) =>
+    fetchExportBlob(`/tenants/${encodeURIComponent(tenantId)}/export/archimate`, 'application/xml'),
+  importTenantArchiMate: (
+    tenantId: string,
+    rawXml: string,
+    options: {
+      teamId: string
+      workspaceMode?: TenantArchiMateWorkspaceMode
+      strict?: boolean
+      dryRun?: boolean
+    },
+  ): Promise<TenantArchiMateImportResultDto> => {
+    const params = new URLSearchParams({ teamId: options.teamId })
+    if (options.workspaceMode) params.set('workspaceMode', options.workspaceMode)
+    if (options.strict !== undefined) params.set('strict', String(options.strict))
+    if (options.dryRun !== undefined) params.set('dryRun', String(options.dryRun))
+    return request<TenantArchiMateImportResultDto>(
+      `/tenants/${encodeURIComponent(tenantId)}/import/archimate?${params.toString()}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+        body: rawXml,
+      },
+    )
+  },
   createTenant: (name: string, administratorUserId: string) =>
     request<{ id: string; name: string }>('/tenants', { method: 'POST', body: JSON.stringify({ name, administratorUserId }) }),
   setTenantAdmin: (tenantId: string, userId: string, isTenantAdmin: boolean) =>
-    request<void>(`/tenants/${tenantId}/administrators/${userId}`, { method: 'PUT', body: JSON.stringify({ isTenantAdmin }) }),
+    request<void>(`/tenants/${encodeURIComponent(tenantId)}/administrators/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ isTenantAdmin }),
+    }),
   getTenants: () => request<{ id: string; name: string; teamIds: string[]; isTenantAdmin: boolean }[]>('/tenants'),
   // Auth
   login(email: string, password: string): Promise<AuthResponse> {
@@ -494,67 +623,87 @@ export const api = {
     })
   },
 
-  // Super Admin Provisioning
-  adminGetTeams(): Promise<AdminTeamDto[]> {
-    return request<AdminTeamDto[]>('/admin/teams')
+  // Tenant Administration (explicit tenantId, REQ-IA-09 AD-13)
+  getTenantTeams(tenantId: string): Promise<AdminTeamDto[]> {
+    return request<AdminTeamDto[]>(`/tenants/${encodeURIComponent(tenantId)}/teams`)
   },
 
-  adminCreateTeam(payload: { name: string; description?: string }): Promise<AdminTeamDto> {
-    return request<AdminTeamDto>('/admin/teams', {
+  createTenantTeam(tenantId: string, payload: { name: string; description?: string }): Promise<AdminTeamDto> {
+    return request<AdminTeamDto>(`/tenants/${encodeURIComponent(tenantId)}/teams`, {
       method: 'POST',
       body: JSON.stringify(payload),
     })
   },
 
-  adminUpdateTeam(
+  updateTenantTeam(
+    tenantId: string,
     teamId: string,
     payload: { name?: string; description?: string },
   ): Promise<AdminTeamDto> {
-    return request<AdminTeamDto>(`/admin/teams/${teamId}`, {
+    return request<AdminTeamDto>(`/tenants/${encodeURIComponent(tenantId)}/teams/${encodeURIComponent(teamId)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     })
   },
 
-  adminDeleteTeam(teamId: string): Promise<void> {
-    return request<void>(`/admin/teams/${teamId}`, { method: 'DELETE' })
+  deleteTenantTeam(tenantId: string, teamId: string): Promise<void> {
+    return request<void>(`/tenants/${encodeURIComponent(tenantId)}/teams/${encodeURIComponent(teamId)}`, {
+      method: 'DELETE',
+    })
   },
 
-  adminGetTeamMembers(teamId: string): Promise<AdminTeamMemberDto[]> {
-    return request<AdminTeamMemberDto[]>(`/admin/teams/${teamId}/members`)
+  getTenantTeamMembers(tenantId: string, teamId: string): Promise<AdminTeamMemberDto[]> {
+    return request<AdminTeamMemberDto[]>(
+      `/tenants/${encodeURIComponent(tenantId)}/teams/${encodeURIComponent(teamId)}/members`,
+    )
   },
 
-  adminUpsertTeamMember(
+  upsertTenantTeamMember(
+    tenantId: string,
     teamId: string,
     userId: string,
     role: TeamRole,
   ): Promise<AdminTeamMemberDto> {
-    return request<AdminTeamMemberDto>(`/admin/teams/${teamId}/members/${userId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ role }),
-    })
+    return request<AdminTeamMemberDto>(
+      `/tenants/${encodeURIComponent(tenantId)}/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ role }),
+      },
+    )
   },
 
-  adminRemoveTeamMember(teamId: string, userId: string): Promise<void> {
-    return request<void>(`/admin/teams/${teamId}/members/${userId}`, { method: 'DELETE' })
+  removeTenantTeamMember(tenantId: string, teamId: string, userId: string): Promise<void> {
+    return request<void>(
+      `/tenants/${encodeURIComponent(tenantId)}/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' },
+    )
   },
 
-  adminGetTeamInvitations(teamId: string): Promise<AdminInvitationDto[]> {
-    return request<AdminInvitationDto[]>(`/admin/teams/${teamId}/invitations`)
+  getTenantTeamInvitations(tenantId: string, teamId: string): Promise<AdminInvitationDto[]> {
+    return request<AdminInvitationDto[]>(
+      `/tenants/${encodeURIComponent(tenantId)}/teams/${encodeURIComponent(teamId)}/invitations`,
+    )
   },
 
-  adminCreateTeamInvitation(
+  createTenantTeamInvitation(
+    tenantId: string,
     teamId: string,
     payload: { email: string; role: TeamRole; expiresInDays?: number },
   ): Promise<AdminInvitationDto> {
-    return request<AdminInvitationDto>(`/admin/teams/${teamId}/invitations`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
+    return request<AdminInvitationDto>(
+      `/tenants/${encodeURIComponent(tenantId)}/teams/${encodeURIComponent(teamId)}/invitations`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    )
   },
 
-  adminRevokeInvitation(invitationId: string): Promise<void> {
-    return request<void>(`/admin/invitations/${invitationId}`, { method: 'DELETE' })
+  revokeTenantInvitation(tenantId: string, invitationId: string): Promise<void> {
+    return request<void>(`/tenants/${encodeURIComponent(tenantId)}/invitations/${encodeURIComponent(invitationId)}`, {
+      method: 'DELETE',
+    })
   },
 
   adminGetUsers(): Promise<AdminUserDto[]> {
@@ -805,6 +954,7 @@ export const api = {
       alias?: string
       description?: string
       notes?: string
+      externalUrl?: string | null
       tags?: ElementTagDto[]
       stereotype?: string | null
       attributes?: string[]
@@ -834,6 +984,8 @@ export const api = {
       alias?: string
       description?: string
       notes?: string
+      /** Explicit null clears the external link. */
+      externalUrl?: string | null
       packageId?: string
       elementType?: ElementType
       tags?: ElementTagDto[]
@@ -891,6 +1043,7 @@ export const api = {
       conditionExpression?: string | null
       crudFlags?: string | null
       isSystemOfRecord?: boolean | null
+      exchangedObjectIds?: string[] | null
     },
   ): Promise<CreateRelationshipResponse> {
     return request<CreateRelationshipResponse>(`/projects/${projectId}/relationships`, {
@@ -918,6 +1071,7 @@ export const api = {
       conditionExpression?: string | null
       crudFlags?: string | null
       isSystemOfRecord?: boolean | null
+      exchangedObjectIds?: string[] | null
     },
   ): Promise<ModelRelationshipDto> {
     return request<ModelRelationshipDto>(
@@ -1020,6 +1174,7 @@ export const api = {
       alias?: string
       description?: string
       notes?: string
+      externalUrl?: string | null
       tags?: ElementTagDto[]
       stereotype?: string | null
       attributes?: string[]
@@ -1145,49 +1300,78 @@ export const api = {
     )
   },
 
-  async exportProjectJson(projectId: string): Promise<{ blob: Blob; filename: string | null }> {
-    const headers = new Headers({ Accept: 'application/json' })
-    const response = await executeAuthenticatedFetch(
-      `/api/projects/${projectId}/export`,
-      { method: 'GET' },
-      headers,
-      true,
+  createProjectFromJson(payload: {
+    name: string
+    description?: string | null
+    teamId: string
+    model: unknown
+  }): Promise<CreateProjectFromImportResultDto> {
+    return request<CreateProjectFromImportResultDto>('/projects/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  exportProjectJson(projectId: string): Promise<BlobExportResponse> {
+    return fetchExportBlob(`/projects/${projectId}/export`, 'application/json')
+  },
+
+  exportViewJson(projectId: string, viewId: string): Promise<BlobExportResponse> {
+    return fetchExportBlob(`/projects/${projectId}/views/${viewId}/export`, 'application/json')
+  },
+
+  importViewJson(
+    projectId: string,
+    options: {
+      targetPackageId: string
+      viewName?: string | null
+      elementMatchMode?: ViewImportElementMatchMode
+    },
+    rawJson: string,
+  ): Promise<ViewImportResultDto> {
+    const params = new URLSearchParams({ targetPackageId: options.targetPackageId })
+    const trimmedViewName = options.viewName?.trim()
+    if (trimmedViewName) params.set('viewName', trimmedViewName)
+    if (options.elementMatchMode) params.set('elementMatchMode', options.elementMatchMode)
+    return request<ViewImportResultDto>(
+      `/projects/${projectId}/views/import?${params.toString()}`,
+      { method: 'POST' },
+      rawJson,
     )
+  },
 
-    if (!response.ok) {
-      const text = await response.text()
-      let message = `Export fehlgeschlagen (HTTP ${response.status})`
-      if (text) {
-        try {
-          const parsed = JSON.parse(text) as { message?: string; detail?: string; title?: string }
-          message = parsed.message || parsed.detail || parsed.title || message
-        } catch {
-          if (text.length < 300) message = text
-        }
-      }
-      throw new ApiError(message, response.status)
-    }
+  exportProjectArchiMate(projectId: string): Promise<BlobExportResponse> {
+    return fetchExportBlob(`/projects/${projectId}/export/archimate`, 'application/xml')
+  },
 
-    const disposition = response.headers.get('Content-Disposition')
-    let filename: string | null = null
-    if (disposition) {
-      const utf8Match = /filename\*=UTF-8''([^;\n]+)/i.exec(disposition)
-      if (utf8Match?.[1]) {
-        try {
-          filename = decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''))
-        } catch {
-          filename = utf8Match[1].trim().replace(/^"|"$/g, '')
-        }
-      } else {
-        const plainMatch = /filename="?([^";\n]+)"?/i.exec(disposition)
-        if (plainMatch?.[1]) {
-          filename = plainMatch[1].trim()
-        }
-      }
-    }
+  exportViewArchiMate(projectId: string, viewId: string): Promise<BlobExportResponse> {
+    return fetchExportBlob(`/projects/${projectId}/views/${viewId}/export/archimate`, 'application/xml')
+  },
 
-    const blob = await response.blob()
-    return { blob, filename }
+  importProjectArchiMate(
+    projectId: string,
+    rawXml: string,
+    options?: {
+      mode?: ArchiMateImportMode
+      conflictPolicy?: ArchiMateConflictPolicy
+      strict?: boolean
+      dryRun?: boolean
+    },
+  ): Promise<ArchiMateImportResultDto> {
+    const params = new URLSearchParams()
+    if (options?.mode) params.set('mode', options.mode)
+    if (options?.conflictPolicy) params.set('conflictPolicy', options.conflictPolicy)
+    if (options?.strict !== undefined) params.set('strict', String(options.strict))
+    if (options?.dryRun !== undefined) params.set('dryRun', String(options.dryRun))
+    const query = params.toString()
+    return request<ArchiMateImportResultDto>(
+      `/projects/${projectId}/import/archimate${query ? `?${query}` : ''}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+        body: rawXml,
+      },
+    )
   },
 
   // AI Text-to-Diagram
@@ -1785,6 +1969,57 @@ export const api = {
     const q = sp.toString()
     return request<ConsistencyCheckResponseDto>(
       `/projects/${projectId}/analysis/consistency${q ? `?${q}` : ''}`,
+    )
+  },
+
+  getInformationFlow(
+    projectId: string,
+    params?: {
+      includeFlow?: boolean
+      includeInterfacesAndServices?: boolean
+      includeCrudDerived?: boolean
+      includeCollaborations?: boolean
+      onlyActiveLifecycle?: boolean
+      includeLinkedWorkspaces?: boolean
+      minHubPartners?: number
+      minHubBetweenness?: number
+      focusElementId?: string | null
+      hops?: number
+    },
+  ): Promise<InformationFlowResponseDto> {
+    const sp = new URLSearchParams()
+    if (params?.includeFlow !== undefined) sp.set('includeFlow', String(params.includeFlow))
+    if (params?.includeInterfacesAndServices !== undefined) {
+      sp.set('includeInterfacesAndServices', String(params.includeInterfacesAndServices))
+    }
+    if (params?.includeCrudDerived !== undefined) sp.set('includeCrudDerived', String(params.includeCrudDerived))
+    if (params?.includeCollaborations !== undefined) {
+      sp.set('includeCollaborations', String(params.includeCollaborations))
+    }
+    if (params?.onlyActiveLifecycle !== undefined) sp.set('onlyActiveLifecycle', String(params.onlyActiveLifecycle))
+    if (params?.includeLinkedWorkspaces !== undefined) {
+      sp.set('includeLinkedWorkspaces', String(params.includeLinkedWorkspaces))
+    }
+    if (params?.minHubPartners !== undefined) sp.set('minHubPartners', String(params.minHubPartners))
+    if (params?.minHubBetweenness !== undefined) sp.set('minHubBetweenness', String(params.minHubBetweenness))
+    if (params?.focusElementId) sp.set('focusElementId', params.focusElementId)
+    if (params?.hops !== undefined) sp.set('hops', String(params.hops))
+    const q = sp.toString()
+    return request<InformationFlowResponseDto>(
+      `/projects/${projectId}/analysis/information-flow${q ? `?${q}` : ''}`,
+    )
+  },
+
+  saveInformationFlowView(
+    projectId: string,
+    payload: SaveInformationFlowViewRequest,
+  ): Promise<SaveInformationFlowViewResponseDto> {
+    return request<SaveInformationFlowViewResponseDto>(
+      `/projects/${projectId}/analysis/information-flow/save-view`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
     )
   },
 

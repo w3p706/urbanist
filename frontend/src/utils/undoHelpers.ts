@@ -95,6 +95,7 @@ export interface UpdateElementPayload {
   alias?: string
   description?: string
   notes?: string
+  externalUrl?: string | null
   packageId?: string
   elementType?: ElementType
   tags?: ElementTagDto[]
@@ -154,6 +155,10 @@ export function buildElementInversePatch(
   if ('notes' in patch && patch.notes !== undefined) {
     inverse.notes = prev.notes ?? ''
     if (patch.notes !== (prev.notes ?? '')) changed = true
+  }
+  if ('externalUrl' in patch) {
+    inverse.externalUrl = prev.externalUrl ?? null
+    if ((patch.externalUrl ?? null) !== (prev.externalUrl ?? null)) changed = true
   }
   if ('packageId' in patch && patch.packageId !== undefined) {
     inverse.packageId = prev.packageId
@@ -252,6 +257,7 @@ export interface UpdateRelationshipPayload {
   conditionExpression?: string | null
   crudFlags?: string | null
   isSystemOfRecord?: boolean | null
+  exchangedObjectIds?: string[] | null
 }
 
 export function buildRelationshipInversePatch(
@@ -320,6 +326,24 @@ export function buildRelationshipInversePatch(
   if ('isSystemOfRecord' in patch) {
     inverse.isSystemOfRecord = prev.isSystemOfRecord ?? false
     if (Boolean(patch.isSystemOfRecord) !== Boolean(prev.isSystemOfRecord)) changed = true
+  }
+  const prevExchanged = prev.exchangedObjectIds ?? []
+  const typeChangedFromFlow =
+    'relationshipType' in patch &&
+    patch.relationshipType !== undefined &&
+    patch.relationshipType !== 'Flow' &&
+    prev.relationshipType === 'Flow' &&
+    prevExchanged.length > 0
+  if ('exchangedObjectIds' in patch || typeChangedFromFlow) {
+    if (prev.relationshipType === 'Flow') {
+      inverse.exchangedObjectIds = [...prevExchanged]
+    } else if ('exchangedObjectIds' in patch) {
+      inverse.exchangedObjectIds = []
+    }
+    const nextExchanged = patch.exchangedObjectIds ?? []
+    if (typeChangedFromFlow || ('exchangedObjectIds' in patch && !sameStringArray(nextExchanged, prevExchanged))) {
+      changed = true
+    }
   }
 
   return changed ? inverse : null

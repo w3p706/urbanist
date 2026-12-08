@@ -262,6 +262,41 @@ export interface AdminTeamMemberDto {
   createdAt: string
 }
 
+export interface AdminTenantSummaryDto {
+  id: string
+  name: string
+  isActive: boolean
+  teamCount: number
+  memberCount: number
+  workspaceCount: number
+  adminCount: number
+}
+
+export interface TenantMemberDto {
+  id: string
+  displayName: string
+  email: string
+  isTenantAdmin: boolean
+  isActive?: boolean
+}
+
+export interface AdminUserTenantDto {
+  tenantId: string
+  tenantName: string
+  isTenantAdmin: boolean
+}
+
+export interface AdminUserTeamMembershipDto {
+  teamId: string
+  teamName: string
+  role: TeamRole
+  tenantId: string
+  tenantName: string
+}
+
+export type TenantAdminTab = 'teams' | 'members' | 'settings'
+export type PlatformAdminSection = 'tenants' | 'users' | 'ai' | 'mcp'
+
 export interface AdminUserDto {
   id: string
   email: string
@@ -270,6 +305,8 @@ export interface AdminUserDto {
   isActive: boolean
   createdAt: string
   memberships: UserTeamMembershipDto[]
+  tenants?: AdminUserTenantDto[]
+  teamMemberships?: AdminUserTeamMembershipDto[]
 }
 
 export interface AdminInvitationDto {
@@ -431,6 +468,7 @@ export interface ModelElementDto {
   alias: string
   description: string
   notes?: string
+  externalUrl?: string | null
   tags: ElementTagDto[]
   updatedAt: string
   stereotype?: string | null
@@ -479,6 +517,8 @@ export interface ModelRelationshipDto {
   crudFlags?: string | null
   /** Marks an Access relationship as the leading source (system of record) of the data object. */
   isSystemOfRecord?: boolean
+  /** Optional Business/Data Objects explicitly exchanged over a Flow relationship. */
+  exchangedObjectIds?: string[]
 }
 
 export interface ViewNodeDto {
@@ -632,6 +672,89 @@ export interface ImportResultDto {
   viewsImported: number
   nodesImported: number
   edgesImported: number
+  warnings?: string[] | null
+}
+
+export type ViewImportElementMatchMode = 'reuseById' | 'alwaysCreateNew'
+
+export interface ViewImportResultDto {
+  viewId: string
+  viewName: string
+  elementsReused: number
+  elementsCreated: number
+  relationshipsReused: number
+  relationshipsCreated: number
+  nodesImported: number
+  edgesImported: number
+  warnings: string[]
+}
+
+export interface CreateProjectFromImportResultDto {
+  project: ProjectSummaryDto
+  importResult: ImportResultDto
+}
+
+export type TenantMissingUsersPolicy = 'fail' | 'createDisabled'
+
+export interface TenantImportResultDto {
+  id: string
+  name: string
+  teamsImported: number
+  membersImported: number
+  disabledUsersCreated: number
+  disabledUserEmails: string[]
+  workspacesImported: number
+  catalogEntriesImported: number
+  catalogReferencesRestored: number
+  warnings: string[]
+}
+
+export type ArchiMateImportMode = 'empty' | 'merge'
+export type ArchiMateConflictPolicy = 'keep' | 'update'
+export type TenantArchiMateWorkspaceMode = 'split' | 'single'
+
+export interface ImportWarningDto {
+  code: string
+  xPath: string | null
+  externalId: string | null
+  message: string
+}
+
+export interface ArchiMateImportResultDto {
+  modelRootsImported: number
+  packagesImported: number
+  elementsImported: number
+  relationshipsImported: number
+  viewsImported: number
+  nodesImported: number
+  edgesImported: number
+  packagesReused: number
+  elementsMatched: number
+  elementsUpdated: number
+  relationshipsMatched: number
+  viewsUpdated: number
+  skippedElements: number
+  skippedRelationships: number
+  skippedViews: number
+  skippedNodes: number
+  skippedEdges: number
+  dryRun: boolean
+  warnings: ImportWarningDto[]
+}
+
+export interface TenantImportedWorkspaceDto {
+  projectId: string
+  name: string
+  result: ArchiMateImportResultDto
+}
+
+export interface TenantArchiMateImportResultDto {
+  dryRun: boolean
+  tenantId: string
+  teamId: string
+  workspaceMode: TenantArchiMateWorkspaceMode | string
+  workspacesCreated: TenantImportedWorkspaceDto[]
+  warnings: ImportWarningDto[]
 }
 
 // ---------------------------------------------------------------------------
@@ -1879,6 +2002,8 @@ export interface PersonalAccessTokenDto {
   lastUsedAt?: string | null
   revokedAt?: string | null
   status: McpTokenStatus
+  tenantId?: string
+  tenantName?: string
 }
 
 export interface PersonalAccessTokensOverviewDto {
@@ -1914,6 +2039,8 @@ export interface AdminPersonalAccessTokenDto {
   lastUsedAt?: string | null
   revokedAt?: string | null
   status: McpTokenStatus
+  tenantId?: string
+  tenantName?: string
 }
 
 export interface McpViewExportSnapshotDto {
@@ -3708,4 +3835,177 @@ export interface DashboardBriefingDto {
   markdown: string
   generatedAt: string
   model: string
+}
+
+// =========================================================================
+// Automatic Information Flow Graph (REQ-AN-01)
+// =========================================================================
+
+export type InformationFlowCouplingType =
+  | 'ViaPlatform'
+  | 'ViaService'
+  | 'ViaInterface'
+  | 'DirectPointToPoint'
+  | 'DerivedFromCrud'
+
+export type InformationFlowSource = 'ExplicitFlow' | 'InterfaceOrService' | 'CrudDerived'
+
+export type InformationFlowHubClassification =
+  | 'DeclaredHub'
+  | 'HiddenHub'
+  | 'HighFanInSink'
+  | 'HighFanOutSource'
+  | 'None'
+
+export type InformationFlowSeverity = 'None' | 'Info' | 'Warning' | 'Error'
+
+export type InformationFlowP2pReasonCode =
+  | 'BIDIRECTIONAL_P2P'
+  | 'RETIRING_ENDPOINT_P2P'
+  | 'SENSITIVE_UNMANAGED_P2P'
+  | 'HIGH_P2P_MESH'
+  | 'UNDOCUMENTED_DIRECT_FLOW'
+
+export type InformationFlowDerivationKind =
+  | 'ExplicitFlowObject'
+  | 'CrudAccess'
+  | 'RealizedBusinessObject'
+
+export type InformationFlowTargetKind = 'Node' | 'Edge' | 'DataObject'
+
+export interface InformationFlowParametersDto {
+  includeFlow: boolean
+  includeInterfacesAndServices: boolean
+  includeCrudDerived: boolean
+  includeCollaborations: boolean
+  onlyActiveLifecycle: boolean
+  includeLinkedWorkspaces: boolean
+  minHubPartners: number
+  minHubBetweenness: number
+  focusElementId: string | null
+  hops: number
+}
+
+export interface InformationFlowSummaryDto {
+  applicationCount: number
+  edgeCount: number
+  exchangedObjectCount: number
+  declaredHubCount: number
+  hiddenHubCount: number
+  fragileP2pCount: number
+  p2pEdgeCount: number
+  p2pRatioPercent: number
+  decouplingRatioPercent: number
+}
+
+export interface InformationFlowNodeDto {
+  elementId: string
+  title: string
+  alias: string
+  elementType: ElementType
+  packageId: string
+  packagePath: string
+  workspaceId: string
+  workspaceName: string
+  isExternalWorkspace: boolean
+  isDeclaredIntegrationPlatform: boolean
+  hubClassification: InformationFlowHubClassification
+  hubSeverity: InformationFlowSeverity
+  hubReasons: string[]
+  incomingFlowCount: number
+  outgoingFlowCount: number
+  distinctPartnerCount: number
+  p2pPartnerCount: number
+  betweennessCentrality: number
+  effectiveRecommendation: PortfolioRecommendation | null
+  businessCriticality: PortfolioCriticality | null
+  lifecycleStatus: PortfolioLifecycleStatus | null
+  endOfLifeDate: string | null
+  organizationalUnit: string | null
+  applicationCategory: string | null
+  ownerDisplayName: string | null
+  viewIds: ImpactViewRefDto[]
+}
+
+export interface InformationFlowMediatedViaDto {
+  elementId: string
+  title: string
+  elementType: ElementType
+  workspaceId: string
+}
+
+export interface InformationFlowObjectRefDto {
+  elementId: string
+  title: string
+  elementType: ElementType
+  realizedBusinessObjectIds: string[]
+  classification: DataClassification | null
+  containsPersonalData: boolean | null
+  isSensitive: boolean | null
+  systemOfRecordElementId: string | null
+  systemOfRecordTitle: string | null
+  hasConflicts: boolean
+  derivationKind: InformationFlowDerivationKind
+}
+
+export interface InformationFlowEdgeDto {
+  edgeKey: string
+  sourceElementId: string
+  targetElementId: string
+  couplingType: InformationFlowCouplingType
+  sources: InformationFlowSource[]
+  isBidirectional: boolean
+  isFragileP2p: boolean
+  p2pSeverity: InformationFlowSeverity
+  p2pReasons: InformationFlowP2pReasonCode[] | string[]
+  relationshipCount: number
+  relationshipIds: string[]
+  mediatedVia: InformationFlowMediatedViaDto[]
+  exchangedObjects: InformationFlowObjectRefDto[]
+  titleMatchHints?: string[] | null
+}
+
+export interface InformationFlowFindingDto {
+  code: string
+  severity: InformationFlowSeverity
+  title: string
+  message: string
+  recommendation: string
+  targetKind: InformationFlowTargetKind
+  elementId?: string | null
+  sourceElementId?: string | null
+  targetElementId?: string | null
+  affectedObjectIds?: string[] | null
+}
+
+export interface InformationFlowResponseDto {
+  projectId: string
+  generatedAtUtc: string
+  parameters: InformationFlowParametersDto
+  summary: InformationFlowSummaryDto
+  nodes: InformationFlowNodeDto[]
+  edges: InformationFlowEdgeDto[]
+  findings: InformationFlowFindingDto[]
+}
+
+export interface SaveInformationFlowViewRequest {
+  name: string
+  targetPackageId: string
+  includeIntermediates?: boolean
+  includeFlow?: boolean
+  includeInterfacesAndServices?: boolean
+  includeCrudDerived?: boolean
+  includeCollaborations?: boolean
+  onlyActiveLifecycle?: boolean
+  focusElementId?: string | null
+  hops?: number
+  filterElementIds?: string[] | null
+}
+
+export interface SaveInformationFlowViewResponseDto {
+  view: DiagramViewDto
+  placedNodeCount: number
+  placedEdgeCount: number
+  skippedExternalNodeCount: number
+  warnings: string[]
 }

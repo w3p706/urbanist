@@ -24,6 +24,9 @@ import {
   computeRowAlignedLayout,
   projectSemanticGridLayout,
 } from '@/utils/diagramAutoLayout'
+import { canYieldToPaint, shouldDeferViewSwitch, waitForNextPaint } from '@/utils/viewLoading'
+import { viewEdgeRoutingCache } from '@/utils/edgeRoutingCache'
+import type { SettingsTab } from '@/utils/workspaceAreas'
 import { allocateTechnologyCosts } from '@/utils/technologyCostAllocation'
 import {
   computeVisiblePackageIds,
@@ -122,6 +125,8 @@ import {
   type ProjectTeamShareDto,
   type ProjectUpdatedEventDto,
   type RelationshipType,
+  type SaveInformationFlowViewRequest,
+  type SaveInformationFlowViewResponseDto,
   type SetApplicationPlateauStatusRequest,
   type SetCapabilityPlateauDecisionRequest,
   type TechnologyPortfolioItemDto,
@@ -211,6 +216,10 @@ export interface AreaState {
     status: 'open' | 'resolved' | 'all'
     searchQuery: string
   }
+  settings: {
+    /** Last selected tab; the rail link of the area reopens it (REQ-IA-10 WS-06). */
+    tab: SettingsTab
+  }
 }
 
 export function createAreaState(): AreaState {
@@ -237,6 +246,7 @@ export function createAreaState(): AreaState {
       consistency: { scope: 'project' },
     },
     comments: { scope: null, type: 'all', status: 'open', searchQuery: '' },
+    settings: { tab: 'general' },
   }
 }
 
@@ -260,6 +270,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const ownedByMeFilter = ref(false)
   /** Bumped whenever ownership/quality relevant data changes so the owner cockpit can refresh. */
   const ownershipRevision = ref(0)
+  /** Bumped whenever model elements, relationships, portfolio assessments, catalog, or imports change. */
+  const informationFlowRevision = ref(0)
   const departmentFilter = ref<string>('all') // 'all' | 'mine' | teamId
   const viewStatusFilter = ref<'all' | ViewStatus>('all')
 
@@ -882,6 +894,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       criteria: evt.config.criteria.map((c) => ({ ...c })),
     }
     portfolioLoadedProjectId.value = evt.projectId
+    informationFlowRevision.value++
   }
 
   function applyPortfolioAssessmentUpdated(evt: PortfolioAssessmentUpdatedEventDto) {
@@ -931,6 +944,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             : existing?.predecessors ?? [],
       },
     }
+    informationFlowRevision.value++
   }
 
   function applyPortfolioTechnologyUpdated(evt: PortfolioTechnologyUpdatedEventDto) {
@@ -1040,6 +1054,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (evt.item) applyDataItem(evt.item)
     // Matrix cells, conflicts and the summary depend on other rows → refetch (debounced).
     scheduleDataPortfolioRefresh()
+    informationFlowRevision.value++
   }
 
   async function patchDataGovernance(
@@ -1864,6 +1879,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   const activeViewId = ref<string | null>(null)
+  const viewSwitchingToId = ref<string | null>(null)
+  const canvasMounted = ref(false)
+  let viewSwitchSeq = 0
   const catalogRevision = ref(0)
   const selectedElementId = ref<string | null>(null)
   const selectedNodeId = ref<string | null>(null)
@@ -1960,6 +1978,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const accessRevoked = ref(false)
   /** True while the element/view/relationship inspector holds unsaved input (guards tenant/workspace switches). */
   const inspectorDirty = ref(false)
+  let inspectorFlushHandler: (() => Promise<boolean>) | null = null
+  /** The mounted inspector registers how to save its pending input; returns the unregister function. */
+  function registerInspectorFlush(handler: () => Promise<boolean>): () => void {
+    inspectorFlushHandler = handler
+    return () => {
+      if (inspectorFlushHandler === handler) inspectorFlushHandler = null
+    }
+  }
+  /**
+   * Saves pending inspector input before leaving the workspace. The input is taken synchronously, so callers may clear
+   * state right after starting this. Resolves false if a save failed (the input is then still in the inspector).
+   */
+  function flushInspector(): Promise<boolean> {
+    if (!inspectorDirty.value || !inspectorFlushHandler || accessRevoked.value) return Promise.resolve(true)
+    return inspectorFlushHandler()
+  }
 
   const canEdit = computed(() => project.value?.currentUserRole === 'Editor')
   const canManageProject = computed(() => Boolean(project.value?.canManageProject))
@@ -2535,6 +2569,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return viewById.value.get(activeViewId.value) ?? null
   })
 
+  const activeViewNodeById = computed(() => {
+    const map = new Map<string, ViewNodeDto>()
+    const view = activeView.value
+    if (!view) return map
+    for (const node of view.nodes) {
+      map.set(node.id, node)
+    }
+    return map
+  })
+
   function getAiDraftNodeStatus(nodeId: string): 'existing' | 'new' | null {
     const meta = stagedAiDraft.value?.nodeMetaById[nodeId]
     if (!meta) return null
@@ -2547,8 +2591,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   })
 
   const selectedNode = computed<ViewNodeDto | null>(() => {
-    if (!activeView.value || !selectedNodeId.value) return null
-    return activeView.value.nodes.find((n) => n.id === selectedNodeId.value) ?? null
+    if (!selectedNodeId.value) return null
+    return activeViewNodeById.value.get(selectedNodeId.value) ?? null
   })
 
   const selectedEdge = computed<ViewEdgeDto | null>(() => {
@@ -2905,6 +2949,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       sortOrder: element.sortOrder ?? 0,
     }
     ownershipRevision.value++
+    informationFlowRevision.value++
     const idx = elements.value.findIndex((e) => e.id === element.id)
     if (idx >= 0) {
       // Update semantic element in-place without touching any ViewNode coordinates
@@ -2922,6 +2967,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function removeElementLocal(elementId: string) {
     ownershipRevision.value++
+    informationFlowRevision.value++
     scheduleDataPortfolioRefresh()
     elements.value = elements.value.filter((e) => e.id !== elementId)
     cleanupSynchronizationPointsForElements(new Set([elementId]))
@@ -2930,7 +2976,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         .filter((r) => r.sourceElementId === elementId || r.targetElementId === elementId)
         .map((r) => r.id),
     )
-    relationships.value = relationships.value.filter((r) => !removedRelIds.has(r.id))
+    relationships.value = relationships.value
+      .filter((r) => !removedRelIds.has(r.id))
+      .map((r) =>
+        r.exchangedObjectIds?.includes(elementId)
+          ? { ...r, exchangedObjectIds: r.exchangedObjectIds.filter((id) => id !== elementId) }
+          : r,
+      )
     for (const v of views.value) {
       const removedNodeIds = new Set(
         v.nodes.filter((n) => n.elementId === elementId).map((n) => n.id),
@@ -2973,14 +3025,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function upsertRelationship(rel: ModelRelationshipDto) {
     ownershipRevision.value++
+    informationFlowRevision.value++
     const idx = relationships.value.findIndex((r) => r.id === rel.id)
-    if (idx >= 0) relationships.value[idx] = rel
-    else relationships.value.push(rel)
+    if (idx >= 0) {
+      const existing = relationships.value[idx]
+      // Spread-first so future DTO fields are never silently dropped
+      relationships.value[idx] = {
+        ...existing,
+        ...rel,
+        exchangedObjectIds:
+          rel.exchangedObjectIds !== undefined
+            ? [...rel.exchangedObjectIds]
+            : [...(existing.exchangedObjectIds ?? [])],
+      }
+    } else {
+      relationships.value.push({
+        ...rel,
+        exchangedObjectIds: [...(rel.exchangedObjectIds ?? [])],
+      })
+    }
     schedulePortfolioRefresh()
   }
 
   function removeRelationshipLocal(relationshipId: string) {
     ownershipRevision.value++
+    informationFlowRevision.value++
     relationships.value = relationships.value.filter((r) => r.id !== relationshipId)
     comments.value = comments.value.filter(
       (c) => !(c.targetType === 'Relationship' && c.targetId === relationshipId),
@@ -3352,8 +3421,50 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   // Selection & navigation helpers
+  function registerCanvasMounted(mounted: boolean) {
+    canvasMounted.value = mounted
+    if (!mounted) {
+      viewSwitchSeq++
+      viewSwitchingToId.value = null
+    }
+  }
+
+  function beginViewLoading(viewId: string | null) {
+    viewSwitchingToId.value = viewId
+  }
+
+  function finishViewSwitch(viewId?: string | null) {
+    if (viewId === undefined || viewId === null || viewSwitchingToId.value === viewId) {
+      viewSwitchingToId.value = null
+    }
+  }
+
   async function setActiveView(viewId: string | null) {
+    const seq = ++viewSwitchSeq
     elementFocus.value = null
+    if (viewId === activeViewId.value) {
+      viewSwitchingToId.value = null
+      if (stagedAiDraft.value && viewId !== stagedAiDraft.value.stagedViewId) {
+        stagedAiDraft.value = null
+      }
+      return
+    }
+
+    const targetView = viewId ? viewById.value.get(viewId) : null
+    const shouldDefer =
+      Boolean(viewId) &&
+      canvasMounted.value &&
+      canYieldToPaint() &&
+      shouldDeferViewSwitch(targetView, activeView.value)
+
+    if (shouldDefer) {
+      viewSwitchingToId.value = viewId
+      await waitForNextPaint()
+      if (seq !== viewSwitchSeq) return
+    } else {
+      viewSwitchingToId.value = null
+    }
+
     if (stagedAiDraft.value && viewId !== stagedAiDraft.value.stagedViewId) {
       stagedAiDraft.value = null
     }
@@ -3362,8 +3473,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     selectedRelationshipId.value = null
     if (viewId && selectedElementId.value) {
       const view = viewById.value.get(viewId)
-      const matchingNode = view?.nodes.find((n) => n.elementId === selectedElementId.value)
-      selectedNodeId.value = matchingNode?.id ?? null
+      const keepSelectedNode =
+        selectedNodeId.value &&
+        view?.nodes.some((n) => n.id === selectedNodeId.value && n.elementId === selectedElementId.value)
+      if (!keepSelectedNode) {
+        const matchingNode = view?.nodes.find((n) => n.elementId === selectedElementId.value)
+        selectedNodeId.value = matchingNode?.id ?? null
+      }
     } else {
       selectedNodeId.value = null
     }
@@ -3743,7 +3859,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         }
       },
       onTreeReordered: (evt) => applyTreeReordered(evt),
-      onCatalogChanged: () => { catalogRevision.value++ },
+      onCatalogChanged: () => {
+        catalogRevision.value++
+        informationFlowRevision.value++
+      },
       onProjectImported: async (importedProjectId) => {
         if (project.value?.id === importedProjectId) {
           undo.clear()
@@ -3752,6 +3871,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           if (portfolioLoadedProjectId.value === importedProjectId) {
             await ensurePortfolioLoaded(true).catch(() => {})
           }
+          informationFlowRevision.value++
         }
       },
       onAccessRevoked: (revokedProjectId) => {
@@ -3930,7 +4050,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function unloadProject() {
+    // Safety net for every way out of a workspace: pending inspector input is saved, never dropped
+    await flushInspector()
     undo.clear()
+    viewEdgeRoutingCache.clear()
     await collaborationClient.disconnect()
     resetAreaState()
     project.value = null
@@ -3945,6 +4068,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     synchronizationPoints.value = []
     ownedByMeFilter.value = false
     ownershipOverview.value = null
+    viewSwitchSeq++
+    viewSwitchingToId.value = null
     activeViewId.value = null
     elementFocus.value = null
     selectedElementId.value = null
@@ -3987,6 +4112,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       clearTimeout(dataPortfolioRefreshTimer)
       dataPortfolioRefreshTimer = null
     }
+    impactRequestSeq++
     impactAnalysis.value = null
     impactLoading.value = false
     impactFocusTargetId.value = null
@@ -4100,6 +4226,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     alias?: string
     description?: string
     notes?: string
+    externalUrl?: string | null
     tags?: ElementTagDto[]
     stereotype?: string | null
     attributes?: string[]
@@ -4126,6 +4253,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       alias?: string
       description?: string
       notes?: string
+      externalUrl?: string | null
       packageId?: string
       elementType?: ElementType
       tags?: ElementTagDto[]
@@ -4195,6 +4323,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     conditionExpression?: string | null
     crudFlags?: string | null
     isSystemOfRecord?: boolean | null
+    exchangedObjectIds?: string[] | null
   }) {
     const res = await api.createRelationship(requireProjectId(), payload)
     upsertRelationship(res.relationship)
@@ -4222,6 +4351,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       conditionExpression?: string | null
       crudFlags?: string | null
       isSystemOfRecord?: boolean | null
+      exchangedObjectIds?: string[] | null
     },
   ): Promise<ModelRelationshipDto> {
     const pid = requireProjectId()
@@ -4263,6 +4393,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     upsertView(created)
     await setActiveView(created.id)
     return created
+  }
+
+  async function saveInformationFlowView(
+    payload: SaveInformationFlowViewRequest,
+  ): Promise<SaveInformationFlowViewResponseDto> {
+    const res = await api.saveInformationFlowView(requireProjectId(), payload)
+    upsertView(res.view)
+    informationFlowRevision.value++
+    return res
   }
 
   async function updateView(
@@ -4471,6 +4610,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     alias?: string
     description?: string
     notes?: string
+    externalUrl?: string | null
     tags?: ElementTagDto[]
     stereotype?: string | null
     attributes?: string[]
@@ -4500,6 +4640,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       alias: payload.alias,
       description: payload.description,
       notes: payload.notes,
+      externalUrl: payload.externalUrl,
       tags: payload.tags,
       stereotype: payload.stereotype,
       attributes: payload.attributes,
@@ -5979,6 +6120,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const impactAnalysis = ref<ImpactAnalysisResponseDto | null>(null)
   const impactLoading = ref(false)
   const impactFocusTargetId = ref<string | null>(null)
+  // Incremented per impact request and on reset; stale responses are discarded (see runImpactAnalysis)
+  let impactRequestSeq = 0
   const consistencyReport = ref<ConsistencyCheckResponseDto | null>(null)
   const consistencyLoading = ref(false)
 
@@ -6043,14 +6186,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     onlyActiveLifecycle?: boolean
   }): Promise<ImpactAnalysisResponseDto> {
     const pid = requireProjectId()
+    // Only the latest request may update the overlay; a slower earlier response must not
+    // overwrite the result of a newer one (e.g. after quickly switching start element or options).
+    const seq = ++impactRequestSeq
     impactLoading.value = true
     try {
       const res = await api.getImpactAnalysis(pid, params)
-      impactAnalysis.value = res
-      impactFocusTargetId.value = params.targetElementId ?? null
+      if (seq === impactRequestSeq) {
+        impactAnalysis.value = res
+        impactFocusTargetId.value = params.targetElementId ?? null
+      }
       return res
     } finally {
-      impactLoading.value = false
+      if (seq === impactRequestSeq) {
+        impactLoading.value = false
+      }
     }
   }
 
@@ -6059,6 +6209,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function clearImpactAnalysis() {
+    impactRequestSeq++
+    impactLoading.value = false
     impactAnalysis.value = null
     impactFocusTargetId.value = null
   }
@@ -6177,6 +6329,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     deleteSynchronizationPointCriterion,
     ownedByMeFilter,
     ownershipRevision,
+    informationFlowRevision,
     ownershipOverview,
     ownershipLoading,
     ownershipError,
@@ -6194,6 +6347,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     departmentFilter,
     viewStatusFilter,
     activeViewId,
+    viewSwitchingToId,
     selectedElementId,
     selectedNodeId,
     elementFocus,
@@ -6220,6 +6374,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     error,
     accessRevoked,
     inspectorDirty,
+    registerInspectorFlush,
+    flushInspector,
     canEdit,
     canManageProject,
     editableTeamIdSet,
@@ -6254,6 +6410,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     relationshipById,
     viewById,
     activeView,
+    activeViewNodeById,
     selectedElement,
     selectedNode,
     selectedEdge,
@@ -6275,6 +6432,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     hasCrossNotationLinks,
     nextPlacementCoords,
     setActiveView,
+    registerCanvasMounted,
+    beginViewLoading,
+    finishViewSwitch,
     selectElement,
     selectEdge,
     selectRelationship,
@@ -6332,6 +6492,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     updateRelationship,
     deleteRelationship,
     createView,
+    saveInformationFlowView,
     updateView,
     duplicateView,
     reorderTreeItems,

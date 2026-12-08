@@ -1,6 +1,6 @@
 import { api } from '@/services/api'
 
-function sanitizeFileName(name: string): string {
+export function sanitizeExportFileName(name: string): string {
   const cleaned = name
     .trim()
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
@@ -26,7 +26,31 @@ export async function exportProjectAsJson(
   projectName?: string,
 ): Promise<string> {
   const { blob, filename } = await api.exportProjectJson(projectId)
-  const resolvedName = filename || `${sanitizeFileName(projectName || 'ea-model')}.v1.json`
+  const resolvedName = filename || `${sanitizeExportFileName(projectName || 'ea-model')}.v1.json`
+  triggerDownload(blob, resolvedName)
+  return resolvedName
+}
+
+export async function exportViewAsJson(
+  projectId: string,
+  viewId: string,
+  viewName?: string,
+): Promise<string> {
+  const { blob, filename } = await api.exportViewJson(projectId, viewId)
+  const resolvedName = filename || `${sanitizeExportFileName(viewName || 'view')}.view.v1.json`
+  triggerDownload(blob, resolvedName)
+  return resolvedName
+}
+
+export async function exportTenantAsJson(
+  tenantId: string,
+  tenantName?: string,
+): Promise<string> {
+  const { blob, filename } = await api.exportTenant(tenantId)
+  const fallback = tenantName
+    ? `mandant-${sanitizeExportFileName(tenantName)}.tenant.v1.json`
+    : `mandant-${tenantId}.tenant.v1.json`
+  const resolvedName = filename || fallback
   triggerDownload(blob, resolvedName)
   return resolvedName
 }

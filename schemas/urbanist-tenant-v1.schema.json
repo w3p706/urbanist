@@ -1,0 +1,583 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ea-tool.local/schemas/urbanist-tenant-v1.schema.json",
+  "title": "Urbanist Tenant Archive (v1.0)",
+  "description": "Tenant-level JSON interchange format for lossless backup and migration of Urbanist tenants, teams, workspaces, package ownerships and tenant catalog.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "tenant",
+    "teams",
+    "members",
+    "teamMembers",
+    "shares",
+    "workspaces"
+  ],
+  "properties": {
+    "format": {
+      "const": "urbanist-tenant-v1",
+      "description": "Format identifier. Must be 'urbanist-tenant-v1'."
+    },
+    "schemaVersion": {
+      "const": "1.0",
+      "description": "Optional for legacy exports; emitted as '1.0' on export."
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sourceSystem": {
+          "type": "string"
+        },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "tenant": {
+      "$ref": "#/$defs/tenantHeader"
+    },
+    "teams": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/team"
+      }
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/member"
+      }
+    },
+    "teamMembers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/teamMember"
+      }
+    },
+    "shares": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/share"
+      }
+    },
+    "workspaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/workspace"
+      }
+    },
+    "catalogEntries": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/catalogEntry"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": []
+    },
+    "catalogReferences": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/catalogReference"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": []
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "nullableUuid": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "teamRole": {
+      "type": "string",
+      "enum": [
+        "Editor",
+        "Commenter",
+        "Viewer"
+      ]
+    },
+    "tenantHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "isActive"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "isActive": {
+          "type": "boolean"
+        }
+      }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "email",
+        "isTenantAdmin"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "displayName": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "isTenantAdmin": {
+          "type": "boolean"
+        }
+      }
+    },
+    "teamMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "teamId",
+        "userId",
+        "role"
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "userId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "role": {
+          "$ref": "#/$defs/teamRole"
+        }
+      }
+    },
+    "share": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "teamId",
+        "role"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "teamId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "role": {
+          "$ref": "#/$defs/teamRole"
+        }
+      }
+    },
+    "packageOwnership": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "packageId",
+        "teamId"
+      ],
+      "properties": {
+        "packageId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "teamId": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "teamId",
+        "name",
+        "model"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "teamId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "defaultViewId": {
+          "$ref": "#/$defs/nullableUuid",
+          "default": null
+        },
+        "packageOwnerships": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/packageOwnership"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model": {
+          "description": "Validated separately against ea-model-v1.schema.json to avoid double memory allocation on large archives.",
+          "type": "object"
+        }
+      }
+    },
+    "nullableCodeString": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 32
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "catalogVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "title",
+        "publisher",
+        "publishedAt"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "alias": {
+          "type": "string",
+          "maxLength": 150,
+          "default": ""
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "publishedByEmail": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "owner": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "standardStatus": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "strategicRecommendation": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "capabilityDomainRole": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "capabilityDifferentiation": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "capabilityStrategicImportance": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataClassification": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "dataContainsPersonalData": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataGranularity": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        }
+      }
+    },
+    "catalogEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "projectId",
+        "sourceElementId",
+        "category",
+        "elementType",
+        "deprecated",
+        "version",
+        "versions"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "projectId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "elementType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "glossaryKey": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/catalogVersion"
+          }
+        }
+      }
+    },
+    "catalogReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "elementId",
+        "catalogEntryId",
+        "catalogVersion",
+        "catalogDeprecated",
+        "catalogPublisher"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "elementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "catalogEntryId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "catalogVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "catalogDeprecated": {
+          "type": "boolean"
+        },
+        "catalogPublisher": {
+          "type": "string"
+        },
+        "catalogOwner": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "catalogStandardStatus": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "catalogStrategicRecommendation": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "catalogCapabilityDomainRole": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "catalogCapabilityDifferentiation": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "catalogCapabilityStrategicImportance": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "catalogDataClassification": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        },
+        "catalogDataContainsPersonalData": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "catalogDataGranularity": {
+          "$ref": "#/$defs/nullableCodeString",
+          "default": null
+        }
+      }
+    }
+  }
+}

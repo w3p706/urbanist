@@ -8,11 +8,13 @@ import {
   ExternalLink,
   Info,
   Loader2,
+  Network,
   RefreshCw,
   XCircle,
 } from 'lucide-vue-next'
 import { useWorkspaceStore } from '@/stores/workspace'
 import type { ConsistencyFindingDto } from '@/types/models'
+import { PORTFOLIO_ROUTE_NAMES } from '@/utils/portfolioRoutes'
 
 /**
  * Consistency check as a full-page panel of the area "Qualität" (REQ-IA-03 BN-40). Extracted from the former
@@ -116,6 +118,22 @@ async function startImpactFromFinding(finding: ConsistencyFindingDto) {
     consistencyError.value =
       err instanceof Error ? err.message : 'Auswirkung konnte nicht berechnet werden.'
   }
+}
+
+function openInInformationFlow(finding: ConsistencyFindingDto) {
+  const pid = workspace.project?.id
+  if (!pid) return
+  const query: Record<string, string> = { dview: 'flow' }
+  if (finding.elementId) {
+    query.focus = finding.elementId
+  } else if (finding.code === 'P2P_SPAGHETTI_LANDSCAPE') {
+    query.ifdiag = 'p2p'
+  }
+  void router.push({
+    name: PORTFOLIO_ROUTE_NAMES.data,
+    params: { projectId: pid },
+    query,
+  })
 }
 
 onMounted(() => {
@@ -263,6 +281,15 @@ onMounted(() => {
                   >
                     <Activity :size="11" />
                     Auswirkung
+                  </button>
+                  <button
+                    v-if="rule.ruleId === 'integration-and-information-flow'"
+                    type="button"
+                    class="btn btn-xs btn-secondary"
+                    @click="openInInformationFlow(f)"
+                  >
+                    <Network :size="11" />
+                    Im Informationsfluss öffnen
                   </button>
                 </div>
               </div>

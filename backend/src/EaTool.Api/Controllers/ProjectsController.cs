@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using EaTool.Api.Contracts;
 using EaTool.Api.Data;
 using EaTool.Api.Domain;
@@ -183,6 +184,122 @@ public sealed class ProjectsController : ControllerBase
         return StatusCode(result.StatusCode, result.Project);
     }
 
+    [HttpPost("import")]
+    [RequestSizeLimit(50 * 1024 * 1024)]
+    public async Task<ActionResult<CreateProjectFromImportResultDto>> CreateProjectFromImport(
+        [FromBody] CreateProjectFromImportRequest request,
+        [FromServices] ModelImportService modelImport,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == Guid.Empty)
+        {
+            return Unauthorized();
+        }
+
+        var trimmedName = request.Name?.Trim() ?? string.Empty;
+        if (trimmedName.Length is 0 or > 200)
+        {
+            return BadRequest(new ImportErrorResponse(
+                "Der Workspace-Name muss zwischen 1 und 200 Zeichen lang sein.",
+                [new ImportErrorDto("$.name", null, "Der Workspace-Name muss zwischen 1 und 200 Zeichen lang sein.")]));
+        }
+
+        var trimmedDescription = request.Description?.Trim() ?? string.Empty;
+        if (trimmedDescription.Length > 2000)
+        {
+            return BadRequest(new ImportErrorResponse(
+                "Die Beschreibung darf höchstens 2000 Zeichen lang sein.",
+                [new ImportErrorDto("$.description", null, "Die Beschreibung darf höchstens 2000 Zeichen lang sein.")]));
+        }
+
+        if (request.Model.ValueKind != JsonValueKind.Object)
+        {
+            return BadRequest(new ImportErrorResponse(
+                "Bitte wähle eine gültige JSON-Datei im Format ea-model-v1 aus.",
+                [new ImportErrorDto("$.model", null, "Das Modell muss ein JSON-Objekt sein.")]));
+        }
+
+        var targetMembership = await _db.TeamMembers
+            .AsNoTracking()
+            .Include(m => m.Team)
+            .SingleOrDefaultAsync(m => m.UserId == userId && m.TeamId == request.TeamId, ct);
+
+        if (targetMembership is null || targetMembership.Team is null)
+        {
+            return NotFound(new { message = "Team nicht gefunden." });
+        }
+
+        if (!TeamRoles.CanEdit(targetMembership.Role))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                message = "Zum Anlegen eines Workspaces ist die Rolle Bearbeiten im Zielteam erforderlich."
+            });
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+        var project = new Project
+        {
+            Id = Guid.NewGuid(),
+            TenantId = targetMembership.Team.TenantId,
+            TeamId = targetMembership.TeamId,
+            Name = trimmedName,
+            Description = trimmedDescription,
+            CreatedAt = DateTime.UtcNow,
+            CreatedByUserId = userId
+        };
+
+        _db.Projects.Add(project);
+        await _db.SaveChangesAsync(ct);
+
+        var importOutcome = await modelImport.ImportAsync(project.Id, request.Model.GetRawText(), ct);
+        if (importOutcome.Result is null)
+        {
+            await tx.RollbackAsync(ct);
+            return StatusCode(importOutcome.StatusCode, importOutcome.Error);
+        }
+
+        await _db.Entry(project).ReloadAsync(ct);
+        await tx.CommitAsync(ct);
+
+        var importResult = importOutcome.Result;
+        var isEmpty =
+            importResult.ModelRootsImported == 0 &&
+            importResult.PackagesImported == 0 &&
+            importResult.ElementsImported == 0 &&
+            importResult.RelationshipsImported == 0 &&
+            importResult.ViewsImported == 0;
+
+        var projectDto = new ProjectSummaryDto(
+            project.Id,
+            project.TeamId,
+            targetMembership.Team.Name,
+            targetMembership.Role,
+            project.Name,
+            project.Description,
+            project.CreatedAt,
+            project.CreatedByUserId,
+            isEmpty,
+            importResult.ElementsImported,
+            importResult.ViewsImported,
+            project.DefaultViewId,
+            CanManageProject: true,
+            EditableTeamIds: [project.TeamId],
+            SharedTeamCount: 0);
+
+        await _notifier.ProjectUpdatedAsync(
+            project.Id,
+            new ProjectUpdatedEventDto(project.Id, project.Name, project.Description, project.DefaultViewId),
+            ct);
+        await _notifier.ProjectImportedAsync(project.Id, importResult, ct);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            new CreateProjectFromImportResultDto(projectDto, importResult));
+    }
+
     [HttpPatch("{projectId:guid}")]
     [RequireProjectAccess(ProjectAccessLevel.Edit)]
     public async Task<ActionResult<ProjectSummaryDto>> PatchProject(
@@ -358,6 +475,7 @@ public sealed class ProjectsController : ControllerBase
 
         var relationships = await _db.ModelRelationships
             .AsNoTracking()
+            .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == projectId)
             .OrderBy(r => r.Id)
             .ToListAsync(ct);

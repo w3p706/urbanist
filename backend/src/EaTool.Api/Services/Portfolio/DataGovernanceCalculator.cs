@@ -42,6 +42,78 @@ public sealed class DataGovernanceAnalysis
 }
 
 /// <summary>
+/// Resolves intermediate ArchiMate application-layer elements (interfaces, functions, processes,
+/// interactions, services) to their owning <c>ArchiMate_ApplicationComponent</c> elements.
+/// Shared by <see cref="DataGovernanceCalculator"/> and <c>InformationFlowCalculator</c>.
+/// </summary>
+public sealed class ApplicationOwnerLookup
+{
+    private readonly IReadOnlyDictionary<Guid, List<Guid>> _interfaceOwners;
+    private readonly IReadOnlyDictionary<Guid, List<Guid>> _behaviorOwners;
+    private readonly IReadOnlyDictionary<Guid, List<Guid>> _serviceDirectOwners;
+    private readonly IReadOnlyDictionary<Guid, List<Guid>> _behaviorsRealizingService;
+
+    internal ApplicationOwnerLookup(
+        IReadOnlyDictionary<Guid, List<Guid>> interfaceOwners,
+        IReadOnlyDictionary<Guid, List<Guid>> behaviorOwners,
+        IReadOnlyDictionary<Guid, List<Guid>> serviceDirectOwners,
+        IReadOnlyDictionary<Guid, List<Guid>> behaviorsRealizingService)
+    {
+        _interfaceOwners = interfaceOwners;
+        _behaviorOwners = behaviorOwners;
+        _serviceDirectOwners = serviceDirectOwners;
+        _behaviorsRealizingService = behaviorsRealizingService;
+    }
+
+    public IReadOnlyList<Guid> ResolveOwningApplicationIds(ModelElement element) =>
+        ResolveOwningApplicationIds(element.Id, element.ElementType);
+
+    public IReadOnlyList<Guid> ResolveOwningApplicationIds(Guid elementId, string? elementType)
+    {
+        if (string.Equals(elementType, ElementTypes.ArchiMateApplicationComponent, StringComparison.Ordinal))
+        {
+            return [elementId];
+        }
+
+        if (string.Equals(elementType, ElementTypes.ArchiMateApplicationInterface, StringComparison.Ordinal))
+        {
+            return _interfaceOwners.TryGetValue(elementId, out var owners)
+                ? owners.Distinct().ToList()
+                : Array.Empty<Guid>();
+        }
+
+        if (DataGovernanceCalculator.IsApplicationBehaviorType(elementType))
+        {
+            return _behaviorOwners.TryGetValue(elementId, out var owners)
+                ? owners.Distinct().ToList()
+                : Array.Empty<Guid>();
+        }
+
+        if (string.Equals(elementType, ElementTypes.ArchiMateApplicationService, StringComparison.Ordinal))
+        {
+            var result = new HashSet<Guid>();
+            if (_serviceDirectOwners.TryGetValue(elementId, out var direct))
+            {
+                result.UnionWith(direct);
+            }
+            if (_behaviorsRealizingService.TryGetValue(elementId, out var realizing))
+            {
+                foreach (var b in realizing)
+                {
+                    if (_behaviorOwners.TryGetValue(b, out var viaBehavior))
+                    {
+                        result.UnionWith(viaBehavior);
+                    }
+                }
+            }
+            return result.Count == 0 ? Array.Empty<Guid>() : result.ToList();
+        }
+
+        return Array.Empty<Guid>();
+    }
+}
+
+/// <summary>
 /// Pure, static data-governance logic shared by the data portfolio, the quality score, the consistency check
 /// and the AI/MCP tools. It never touches the database so that no service cycle can arise.
 /// </summary>
@@ -55,6 +127,9 @@ public static class DataGovernanceCalculator
         ElementTypes.ArchiMateApplicationProcess,
         ElementTypes.ArchiMateApplicationInteraction
     };
+
+    public static bool IsApplicationBehaviorType(string? elementType) =>
+        elementType is not null && ApplicationBehaviorTypes.Contains(elementType);
 
     private static readonly IReadOnlySet<string> BusinessColumnTypes = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -77,6 +152,67 @@ public static class DataGovernanceCalculator
     public static string EffectiveFlags(ModelRelationship relationship) =>
         CrudFlags.Effective(relationship.CrudFlags, relationship.AccessType);
 
+    /// <summary>
+    /// Builds a lookup resolving <c>ApplicationInterface</c>, <c>ApplicationFunction</c>,
+    /// <c>ApplicationProcess</c>, <c>ApplicationInteraction</c>, and <c>ApplicationService</c> elements
+    /// to their owning <c>ArchiMate_ApplicationComponent</c> IDs.
+    /// </summary>
+    public static ApplicationOwnerLookup BuildApplicationOwnerLookup(
+        IReadOnlyDictionary<Guid, ModelElement> elementsById,
+        IReadOnlyCollection<ModelRelationship> relationships)
+    {
+        var interfaceOwners = new Dictionary<Guid, List<Guid>>();
+        var behaviorOwners = new Dictionary<Guid, List<Guid>>();
+        var serviceDirectOwners = new Dictionary<Guid, List<Guid>>();
+        var behaviorsRealizingService = new Dictionary<Guid, List<Guid>>();
+
+        static void AddEntry(Dictionary<Guid, List<Guid>> map, Guid key, Guid value)
+        {
+            if (!map.TryGetValue(key, out var list))
+            {
+                list = new List<Guid>();
+                map[key] = list;
+            }
+            list.Add(value);
+        }
+
+        foreach (var rel in relationships)
+        {
+            if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
+                !elementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            {
+                continue;
+            }
+
+            if (src.ElementType == ElementTypes.ArchiMateApplicationComponent)
+            {
+                if (tgt.ElementType == ElementTypes.ArchiMateApplicationInterface &&
+                    rel.RelationshipType is RelationshipTypes.Composition or RelationshipTypes.Aggregation or RelationshipTypes.Assignment)
+                {
+                    AddEntry(interfaceOwners, tgt.Id, src.Id);
+                }
+                else if (ApplicationBehaviorTypes.Contains(tgt.ElementType) &&
+                         rel.RelationshipType == RelationshipTypes.Assignment)
+                {
+                    AddEntry(behaviorOwners, tgt.Id, src.Id);
+                }
+                else if (tgt.ElementType == ElementTypes.ArchiMateApplicationService &&
+                         rel.RelationshipType is RelationshipTypes.Assignment or RelationshipTypes.Realization)
+                {
+                    AddEntry(serviceDirectOwners, tgt.Id, src.Id);
+                }
+            }
+            else if (ApplicationBehaviorTypes.Contains(src.ElementType) &&
+                     tgt.ElementType == ElementTypes.ArchiMateApplicationService &&
+                     rel.RelationshipType == RelationshipTypes.Realization)
+            {
+                AddEntry(behaviorsRealizingService, tgt.Id, src.Id);
+            }
+        }
+
+        return new ApplicationOwnerLookup(interfaceOwners, behaviorOwners, serviceDirectOwners, behaviorsRealizingService);
+    }
+
     public static DataGovernanceAnalysis Analyze(
         IReadOnlyCollection<ModelElement> elements,
         IReadOnlyCollection<ModelRelationship> relationships,
@@ -90,11 +226,11 @@ public static class DataGovernanceCalculator
         var dataIds = dataElements.Select(e => e.Id).ToHashSet();
 
         // --- structure maps ---------------------------------------------------
-        var componentsAssignedTo = new Dictionary<Guid, List<Guid>>();
-        var behaviorsRealizingService = new Dictionary<Guid, List<Guid>>();
+        var ownerLookup = BuildApplicationOwnerLookup(elementsById, relationships);
         var businessObjectsByDataObject = new Dictionary<Guid, List<Guid>>();
         var dataObjectsByBusinessObject = new Dictionary<Guid, List<Guid>>();
         var accessRelationships = new List<ModelRelationship>();
+        var flowRelationships = new List<ModelRelationship>();
 
         foreach (var rel in relationships)
         {
@@ -109,24 +245,8 @@ public static class DataGovernanceCalculator
                 case RelationshipTypes.Access when dataIds.Contains(tgt.Id):
                     accessRelationships.Add(rel);
                     break;
-                case RelationshipTypes.Assignment
-                    when src.ElementType == ElementTypes.ArchiMateApplicationComponent:
-                    if (!componentsAssignedTo.TryGetValue(tgt.Id, out var comps))
-                    {
-                        comps = new List<Guid>();
-                        componentsAssignedTo[tgt.Id] = comps;
-                    }
-                    comps.Add(src.Id);
-                    break;
-                case RelationshipTypes.Realization
-                    when tgt.ElementType == ElementTypes.ArchiMateApplicationService &&
-                         ApplicationBehaviorTypes.Contains(src.ElementType):
-                    if (!behaviorsRealizingService.TryGetValue(tgt.Id, out var behaviors))
-                    {
-                        behaviors = new List<Guid>();
-                        behaviorsRealizingService[tgt.Id] = behaviors;
-                    }
-                    behaviors.Add(src.Id);
+                case RelationshipTypes.Flow when rel.ExchangedObjects.Count > 0:
+                    flowRelationships.Add(rel);
                     break;
                 case RelationshipTypes.Realization
                     when src.ElementType == ElementTypes.ArchiMateDataObject &&
@@ -147,31 +267,33 @@ public static class DataGovernanceCalculator
             }
         }
 
-        IReadOnlyList<Guid> ResolveApplications(ModelElement accessor)
-        {
-            if (accessor.ElementType == ElementTypes.ArchiMateApplicationComponent) return [accessor.Id];
-            var result = new HashSet<Guid>();
-            if (ApplicationBehaviorTypes.Contains(accessor.ElementType) ||
-                accessor.ElementType == ElementTypes.ArchiMateApplicationService)
-            {
-                if (componentsAssignedTo.TryGetValue(accessor.Id, out var direct)) result.UnionWith(direct);
-                if (accessor.ElementType == ElementTypes.ArchiMateApplicationService &&
-                    behaviorsRealizingService.TryGetValue(accessor.Id, out var realizing))
-                {
-                    foreach (var b in realizing)
-                    {
-                        if (componentsAssignedTo.TryGetValue(b, out var viaBehavior)) result.UnionWith(viaBehavior);
-                    }
-                }
-            }
-
-            return result.ToList();
-        }
-
         // --- contributions ----------------------------------------------------
         var appContributions = new List<DataAccessContribution>();
         var processContributions = new List<DataAccessContribution>();
         var anyAccessRows = new HashSet<Guid>();
+        var exchangedObjectRows = new HashSet<Guid>();
+
+        foreach (var flowRel in flowRelationships)
+        {
+            foreach (var eo in flowRel.ExchangedObjects)
+            {
+                if (!dataIds.Contains(eo.ElementId))
+                {
+                    continue;
+                }
+
+                exchangedObjectRows.Add(eo.ElementId);
+                if (elementsById.TryGetValue(eo.ElementId, out var eoEl) &&
+                    eoEl.ElementType == ElementTypes.ArchiMateDataObject &&
+                    businessObjectsByDataObject.TryGetValue(eo.ElementId, out var realizedBos))
+                {
+                    foreach (var boId in realizedBos)
+                    {
+                        exchangedObjectRows.Add(boId);
+                    }
+                }
+            }
+        }
 
         foreach (var rel in accessRelationships)
         {
@@ -198,7 +320,7 @@ public static class DataGovernanceCalculator
                         rowId, accessor.Id, rel.Id, flags, isExplicit, rel.IsSystemOfRecord, aggregated));
                 }
 
-                var apps = ResolveApplications(accessor);
+                var apps = ownerLookup.ResolveOwningApplicationIds(accessor);
                 var viaHop = accessor.ElementType != ElementTypes.ArchiMateApplicationComponent;
                 foreach (var appId in apps)
                 {
@@ -319,7 +441,8 @@ public static class DataGovernanceCalculator
             }
 
             var hasAccess = anyAccessRows.Contains(element.Id);
-            if (!hasAccess)
+            var isUsed = hasAccess || exchangedObjectRows.Contains(element.Id);
+            if (!isUsed)
             {
                 issues.Add(new("ORPHAN_DATA_OBJECT", QualitySeverities.Warning,
                     "Von keiner Applikation und keinem Prozess genutzt", QualityQuickFixKinds.OpenModel));

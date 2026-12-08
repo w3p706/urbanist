@@ -19,7 +19,7 @@ export interface CapabilityExportSource {
 }
 
 export interface DataExportSource {
-  kind: 'map' | 'crud' | 'list'
+  kind: 'map' | 'crud' | 'list' | 'flow'
   label: string
   /** The list has no image export. */
   exportImage?: (format: 'png' | 'pdf') => Promise<string>

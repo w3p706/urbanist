@@ -173,11 +173,22 @@ watch(
   },
 )
 
+// Root and direction of the analysis this drawer requested last. Its response must not overwrite
+// the form: the user may already have picked another start element while the request was in flight.
+let lastOwnRequest: { elementId: string; direction: ImpactAnalysisDirection } | null = null
+
 // Keep the form in sync when an analysis is started elsewhere (e.g. radial node menu on the canvas).
 watch(
   () => workspace.impactAnalysis,
   (analysis) => {
     if (!analysis) return
+    if (
+      lastOwnRequest &&
+      lastOwnRequest.elementId === analysis.rootElement.elementId &&
+      lastOwnRequest.direction === analysis.direction
+    ) {
+      return
+    }
     direction.value = analysis.direction
     selectedRootId.value = analysis.rootElement.elementId
   },
@@ -189,6 +200,7 @@ async function executeImpactAnalysis() {
     return
   }
   impactError.value = null
+  lastOwnRequest = { elementId: selectedRootId.value, direction: direction.value }
   try {
     await workspace.runImpactAnalysis({
       elementId: selectedRootId.value,

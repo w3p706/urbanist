@@ -668,11 +668,12 @@ public sealed class AiDiagramTests
         Assert.Equal(HttpStatusCode.OK, genResp.StatusCode);
         var draft = (await genResp.Content.ReadFromJsonAsync<AiDiagramDraftResponse>(JsonOptions))!;
 
-        // System prompt for ArchiMate must explicitly forbid parentRefId and omit it from the JSON contract
-        Assert.Contains("KEIN `parentRefId`", fakeClient.LastPromptText);
-        Assert.DoesNotContain("\"parentRefId\": null", fakeClient.LastPromptText);
+        // System prompt for ArchiMate restricts parentRefId to visual containers and forbids Grouping membership edges
+        Assert.Contains("`ArchiMate_Grouping`, `ArchiMate_Location`, `ArchiMate_Node` und `ArchiMate_Plateau`", fakeClient.LastPromptText);
+        Assert.Contains("KEINE `Composition`- oder `Aggregation`-Beziehung von einem `ArchiMate_Grouping`", fakeClient.LastPromptText);
+        Assert.Contains("\"parentRefId\": null", fakeClient.LastPromptText);
 
-        // No ArchiMate element may retain a ParentRefId in the draft
+        // A ValueStream is no container: no ArchiMate element may retain a ParentRefId in the draft
         Assert.All(draft.Elements, el => Assert.Null(el.ParentRefId));
 
         // stage-1 was converted to Composition (vs-main -> stage-1); stage-2 kept its single explicit Composition
@@ -708,6 +709,88 @@ public sealed class AiDiagramTests
         var applied = (await applyResp.Content.ReadFromJsonAsync<ApplyAiDiagramResponse>(JsonOptions))!;
         Assert.Equal(3, applied.View.Nodes.Count);
         Assert.All(applied.View.Nodes, n => Assert.Null(n.ParentNodeId));
+    }
+
+    [Fact]
+    public async Task GenerateArchiMate_GroupingMembers_AreNestedVisually_WithoutMembershipRelationships()
+    {
+        // - erp: parentRefId = grp AND a redundant Aggregation grp -> erp  -> keep nesting, drop the edge
+        // - crm: no parentRefId but Composition grp -> crm (old prompt style) -> converted into nesting
+        // - proc: Serving edge stays a regular relationship
+        var archiDraftJson = """
+        {
+          "viewName": "Kernsysteme",
+          "viewType": "ArchiMateLayered",
+          "viewDescription": "",
+          "elements": [
+            { "action": "create", "tempId": "grp", "elementType": "ArchiMate_Grouping", "title": "Kernsysteme" },
+            { "action": "create", "tempId": "erp", "parentRefId": "grp", "elementType": "ArchiMate_ApplicationComponent", "title": "ERP" },
+            { "action": "create", "tempId": "crm", "elementType": "ArchiMate_ApplicationComponent", "title": "CRM" },
+            { "action": "create", "tempId": "proc", "elementType": "ArchiMate_BusinessProcess", "title": "Verkauf" }
+          ],
+          "relationships": [
+            { "sourceRef": "grp", "targetRef": "erp", "relationshipType": "Aggregation" },
+            { "sourceRef": "grp", "targetRef": "crm", "relationshipType": "Composition" },
+            { "sourceRef": "crm", "targetRef": "proc", "relationshipType": "Serving" }
+          ]
+        }
+        """;
+
+        var fakeClient = new FakeChatClient(archiDraftJson);
+        using var factory = new TestWebApplicationFactory(fakeClient);
+        var alice = await CreateAuthenticatedClientAsync(factory);
+
+        var projResp = await alice.PostAsJsonAsync("/api/projects", new CreateProjectRequest("ArchiMate Grouping Nesting Test", ""));
+        var project = (await projResp.Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+
+        var genResp = await alice.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/ai/generate-diagram",
+            new GenerateAiDiagramRequest(
+                Prompt: "Zeige ERP und CRM als Kernsysteme gruppiert",
+                Mode: "createView",
+                Notation: ModelNotations.ArchiMate,
+                ViewType: ViewTypes.ArchiMateLayered));
+
+        Assert.Equal(HttpStatusCode.OK, genResp.StatusCode);
+        var draft = (await genResp.Content.ReadFromJsonAsync<AiDiagramDraftResponse>(JsonOptions))!;
+
+        Assert.Equal("grp", draft.Elements.Single(e => e.RefId == "erp").ParentRefId);
+        Assert.Equal("grp", draft.Elements.Single(e => e.RefId == "crm").ParentRefId);
+        Assert.Null(draft.Elements.Single(e => e.RefId == "proc").ParentRefId);
+
+        Assert.DoesNotContain(draft.Relationships, r => r.SourceRefId == "grp");
+        Assert.Single(draft.Relationships, r =>
+            r.SourceRefId == "crm" && r.TargetRefId == "proc" && r.RelationshipType == RelationshipTypes.Serving);
+
+        // Visual nesting never becomes a structural parent: the grouped nodes stay top-level on apply
+        var applyResp = await alice.PostAsJsonAsync(
+            $"/api/projects/{project.Id}/ai/apply-diagram",
+            new ApplyAiDiagramRequest(
+                Mode: "createView",
+                TargetViewId: null,
+                ViewName: draft.ProposedViewName,
+                ViewType: draft.ProposedViewType,
+                ViewDescription: draft.ProposedViewDescription,
+                TargetPackageId: draft.TargetPackageId,
+                SuggestedModelRootName: draft.SuggestedModelRootName,
+                SuggestedModelNotation: draft.SuggestedModelNotation,
+                SuggestedPackageName: draft.SuggestedPackageName,
+                Nodes:
+                [
+                    new ApplyAiNodeRequest("grp", false, null, false, null, null, null, ElementTypes.ArchiMateGrouping, "Kernsysteme", "", "", 80, 80, 720, 260),
+                    new ApplyAiNodeRequest("erp", false, null, false, null, "grp", null, ElementTypes.ArchiMateApplicationComponent, "ERP", "", "", 120, 140, 280, 140),
+                    new ApplyAiNodeRequest("crm", false, null, false, null, "grp", null, ElementTypes.ArchiMateApplicationComponent, "CRM", "", "", 480, 140, 280, 140),
+                    new ApplyAiNodeRequest("proc", false, null, false, null, null, null, ElementTypes.ArchiMateBusinessProcess, "Verkauf", "", "", 480, 460, 280, 140)
+                ],
+                Edges: draft.Relationships.Select(r => new ApplyAiEdgeRequest(
+                    r.RefId, r.IsExisting, r.ExistingRelationshipId, r.AlreadyOnTargetView,
+                    r.SourceRefId, r.TargetRefId, r.RelationshipType, r.Name, r.Description, null, null)).ToList()));
+
+        Assert.Equal(HttpStatusCode.OK, applyResp.StatusCode);
+        var applied = (await applyResp.Content.ReadFromJsonAsync<ApplyAiDiagramResponse>(JsonOptions))!;
+        Assert.Equal(4, applied.View.Nodes.Count);
+        Assert.All(applied.View.Nodes, n => Assert.Null(n.ParentNodeId));
+        Assert.Single(applied.View.Edges);
     }
 
     private sealed class FakeChatClient : IChatClient

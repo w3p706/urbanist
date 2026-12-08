@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
-import { Grid3x3, List, Map as MapIcon, RotateCcw, Search } from 'lucide-vue-next'
+import { Grid3x3, List, Map as MapIcon, Network, RotateCcw, Search } from 'lucide-vue-next'
 import DataLandscapeView from '@/components/portfolio/DataLandscapeView.vue'
 import CrudMatrixView from '@/components/portfolio/CrudMatrixView.vue'
 import PortfolioDataObjectList from '@/components/portfolio/PortfolioDataObjectList.vue'
+import InformationFlowView from '@/components/portfolio/InformationFlowView.vue'
 import { usePortfolioFilters } from '@/composables/usePortfolioFilters'
 import { useToastStore } from '@/stores/toast'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { ALL_DATA_CLASSIFICATIONS, DATA_CLASSIFICATION_LABELS, type DataClassification, type DataLevel } from '@/types/models'
-import { hasActiveDataFilter } from '@/utils/dataPortfolio'
-import type { DataSubViewMode } from '@/utils/portfolioFilters'
+import { hasActiveDataFilter, hasActiveFlowFilter } from '@/utils/dataPortfolio'
+import { INFORMATION_FLOW_SOURCES, type DataSubViewMode } from '@/utils/portfolioFilters'
 
 /**
  * Sub page Portfolio › Daten: landscape heatmap, CRUD matrix and list of the business and data objects of the workspace.
@@ -25,7 +26,9 @@ const toast = useToastStore()
 const filters = usePortfolioFilters()
 
 const subView = computed(() => filters.state.value.dview)
-const hasFilter = computed(() => hasActiveDataFilter(filters.state.value))
+const hasFilter = computed(() =>
+  subView.value === 'flow' ? hasActiveFlowFilter(filters.state.value) : hasActiveDataFilter(filters.state.value),
+)
 
 async function load(force = false) {
   try {
@@ -50,7 +53,23 @@ function setSubView(mode: DataSubViewMode) {
 }
 
 function resetFilters() {
-  filters.update({ q: '', dlevel: null, dclass: null, personal: false, conflicts: false, missing: false })
+  filters.update({
+    q: '',
+    dlevel: null,
+    dclass: null,
+    personal: false,
+    conflicts: false,
+    missing: false,
+    ...(subView.value === 'flow'
+      ? {
+          ifsrc: [...INFORMATION_FLOW_SOURCES],
+          ifdiag: 'all',
+          iflife: false,
+          iflinked: false,
+          focus: null,
+        }
+      : {}),
+  })
 }
 
 const summary = computed(() => workspace.dataPortfolio?.summary ?? null)
@@ -92,6 +111,17 @@ const summary = computed(() => workspace.dataPortfolio?.summary ?? null)
         >
           <List :size="14" />
           Liste
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="data-view-tab"
+          :class="{ active: subView === 'flow' }"
+          :aria-selected="subView === 'flow'"
+          @click="setSubView('flow')"
+        >
+          <Network :size="14" />
+          Informationsfluss
         </button>
       </div>
 
@@ -165,7 +195,12 @@ const summary = computed(() => workspace.dataPortfolio?.summary ?? null)
       </div>
     </div>
 
-    <div v-if="workspace.dataPortfolioLoading && !workspace.dataPortfolio" class="data-loading">
+    <InformationFlowView
+      v-if="subView === 'flow'"
+      @open-impact="emit('open-impact', $event)"
+      @show-in-model="emit('show-in-model', $event)"
+    />
+    <div v-else-if="workspace.dataPortfolioLoading && !workspace.dataPortfolio" class="data-loading">
       Datenportfolio wird geladen …
     </div>
     <div v-else-if="!workspace.dataPortfolio" class="data-loading">Das Datenportfolio ist nicht verfügbar.</div>
@@ -185,6 +220,7 @@ const summary = computed(() => workspace.dataPortfolio?.summary ?? null)
 .data-subpage {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-height: 0;
 }
 

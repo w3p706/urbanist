@@ -31,6 +31,7 @@ public sealed class EaToolDbContext : DbContext
     public DbSet<ModelElement> ModelElements => Set<ModelElement>();
     public DbSet<ElementTag> ElementTags => Set<ElementTag>();
     public DbSet<ModelRelationship> ModelRelationships => Set<ModelRelationship>();
+    public DbSet<RelationshipExchangedObject> RelationshipExchangedObjects => Set<RelationshipExchangedObject>();
     public DbSet<DiagramView> DiagramViews => Set<DiagramView>();
     public DbSet<ViewNode> ViewNodes => Set<ViewNode>();
     public DbSet<ViewEdge> ViewEdges => Set<ViewEdge>();
@@ -311,6 +312,7 @@ public sealed class EaToolDbContext : DbContext
             entity.Property(x => x.Alias).HasMaxLength(150).IsRequired();
             entity.Property(x => x.Description).IsRequired();
             entity.Property(x => x.Notes).IsRequired();
+            entity.Property(x => x.ExternalUrl).HasMaxLength(2048);
             entity.Property(x => x.Stereotype).HasMaxLength(100);
             entity.Property(x => x.BpmnEventDefinition).HasMaxLength(30);
             entity.Property(x => x.BpmnLoopCharacteristic).HasMaxLength(30);
@@ -408,6 +410,22 @@ public sealed class EaToolDbContext : DbContext
             entity.HasOne(x => x.TargetElement)
                 .WithMany(e => e.IncomingRelationships)
                 .HasForeignKey(x => x.TargetElementId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RelationshipExchangedObject>(entity =>
+        {
+            entity.HasKey(x => new { x.RelationshipId, x.ElementId });
+            entity.HasIndex(x => x.ElementId);
+
+            entity.HasOne(x => x.Relationship)
+                .WithMany(r => r.ExchangedObjects)
+                .HasForeignKey(x => x.RelationshipId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Element)
+                .WithMany()
+                .HasForeignKey(x => x.ElementId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

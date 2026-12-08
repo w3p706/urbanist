@@ -124,7 +124,7 @@ test.describe('Portfolio, Synchronization Points & Transformation', () => {
     await expect(page.getByLabel('Manuelle Kategorie')).toHaveValue('Migrate')
 
     // Return to Applikationen list and verify CSV export
-    await page.getByRole('button', { name: 'Applikationen', exact: true }).click()
+    await page.getByRole('button', { name: '← Zur Liste', exact: true }).click()
     await page.getByRole('button', { name: 'Exportieren', exact: true }).click()
     const [csvDownload] = await Promise.all([
       page.waitForEvent('download'),

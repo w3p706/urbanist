@@ -7,6 +7,7 @@ import ElementDetailView from '@/components/element/ElementDetailView.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import { ELEMENT_TYPE_META } from '@/types/models'
+import { isSaveShortcut } from '@/utils/inspectorDraftRecovery'
 
 /**
  * Context-sensitive editor popup of a model element, opened from the radial menu on the canvas. The body is the shared
@@ -72,6 +73,17 @@ async function saveAndClose() {
   }
 }
 
+/** ⌘S / Ctrl+S saves all tabs of the popup; captured first, so the context panel behind it does not save. */
+function onSaveShortcut(event: KeyboardEvent) {
+  if (!isSaveShortcut(event) || event.defaultPrevented) return
+  event.preventDefault()
+  if (!dirty.value || !viewRef.value || savingAll.value) return
+  savingAll.value = true
+  void viewRef.value.saveAll().finally(() => {
+    savingAll.value = false
+  })
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || event.defaultPrevented) return
   event.preventDefault()
@@ -99,11 +111,13 @@ watch(
 const cardRef = ref<HTMLElement | null>(null)
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('keydown', onSaveShortcut, { capture: true })
   void nextTick(() => cardRef.value?.focus())
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('keydown', onSaveShortcut, { capture: true })
   workspace.elementEditorDirty = false
 })
 </script>

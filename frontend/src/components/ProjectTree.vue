@@ -24,6 +24,7 @@ const emit = defineEmits<{
   'create-model-root': []
   'create-package': [payload: { modelRootId: string; parentPackageId?: string | null }]
   'create-view': [packageId?: string | null]
+  'import-view': [packageId?: string | null]
   'create-element': [packageId?: string | null]
   'open-catalog': []
   'open-import': []
@@ -91,6 +92,12 @@ const newTarget = computed<{ modelRootId: string | null; packageId: string | nul
   return { modelRootId: workspace.modelRoots[0]?.id ?? null, packageId: null }
 })
 
+const hasEditablePackage = computed(() =>
+  workspace.modelRoots.some((r) =>
+    workspace.packages.some((p) => p.modelRootId === r.id && workspace.canEditPackage(p.id)),
+  ),
+)
+
 const newMenu = computed(() =>
   newMenuEntries({
     canEdit: workspace.canEdit,
@@ -99,6 +106,7 @@ const newMenu = computed(() =>
     canCreatePackage: newTarget.value.packageId
       ? workspace.canEditPackage(newTarget.value.packageId)
       : workspace.canManageProject,
+    hasEditablePackage: hasEditablePackage.value,
   }),
 )
 
@@ -109,7 +117,9 @@ function runNewEntry(id: MenuEntryId, close: (returnFocus?: boolean) => void) {
   else if (id === 'package' && modelRootId) {
     emit('create-package', { modelRootId, parentPackageId: packageId })
   } else if (id === 'view') emit('create-view', packageId)
-  else if (id === 'element') emit('create-element', packageId)
+  else if (id === 'import-view') {
+    emit('import-view', packageId && workspace.canEditPackage(packageId) ? packageId : null)
+  } else if (id === 'element') emit('create-element', packageId)
   else if (id === 'catalog') emit('open-catalog')
 }
 
@@ -305,8 +315,8 @@ const totalStats = computed(
         </div>
         <h4>Start bei null</h4>
         <p>
-          Dieser Workspace ist noch leer. Lege dein erstes Modell (ArchiMate / UML) an oder importiere
-          einen vorhandenen Modellbestand per JSON.
+          Dieser Workspace ist noch leer. Lege dein erstes Modell (ArchiMate / UML / BPMN) an oder
+          importiere einen vorhandenen Modellbestand per JSON oder ArchiMate-XML.
         </p>
         <div v-if="workspace.canEdit" class="empty-actions">
           <button
@@ -320,7 +330,7 @@ const totalStats = computed(
             <Plus :size="14" /> Erstes Modell anlegen
           </button>
           <button class="btn btn-secondary btn-sm" type="button" @click="emit('open-import')">
-            <FileJson :size="14" /> JSON importieren
+            <FileJson :size="14" /> Daten importieren
           </button>
         </div>
       </div>
@@ -402,6 +412,7 @@ const totalStats = computed(
               :highlighted-key="highlightedKey"
               @create-package="emit('create-package', $event)"
               @create-view="emit('create-view', $event)"
+              @import-view="emit('import-view', $event)"
               @create-element="emit('create-element', $event)"
             />
           </div>

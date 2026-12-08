@@ -90,6 +90,11 @@ public sealed class ElementsController : ControllerBase
             return BadRequest(new { message = "Stereotype cannot exceed 100 characters." });
         }
 
+        if (!ExternalUrlValidator.TryNormalize(request.ExternalUrl, out var normalizedExternalUrl, out var urlError))
+        {
+            return BadRequest(new { message = urlError });
+        }
+
         if (!DtoMapper.AreCompartmentLinesValid(request.Attributes, "attributes", out var attrError))
         {
             return BadRequest(new { message = attrError });
@@ -136,6 +141,7 @@ public sealed class ElementsController : ControllerBase
             Alias = request.Alias ?? string.Empty,
             Description = request.Description ?? string.Empty,
             Notes = request.Notes ?? string.Empty,
+            ExternalUrl = normalizedExternalUrl,
             Stereotype = normalizedStereotype,
             AttributesJson = DtoMapper.SerializeStringList(request.Attributes),
             OperationsJson = DtoMapper.SerializeStringList(request.Operations),
@@ -244,6 +250,14 @@ public sealed class ElementsController : ControllerBase
         var newAlias = request.Alias ?? existing.Alias;
         var newDescription = request.Description ?? existing.Description;
         var newNotes = request.Notes ?? existing.Notes;
+        string? newExternalUrl = existing.ExternalUrl;
+        if (request.ExternalUrlSpecified)
+        {
+            if (!ExternalUrlValidator.TryNormalize(request.ExternalUrl, out newExternalUrl, out var urlError))
+            {
+                return BadRequest(new { message = urlError });
+            }
+        }
         var newStereotype = request.StereotypeSpecified
             ? (string.IsNullOrWhiteSpace(request.Stereotype) ? null : request.Stereotype.Trim())
             : existing.Stereotype;
@@ -436,6 +450,7 @@ public sealed class ElementsController : ControllerBase
                 if (request.Alias is not null) setters.SetProperty(e => e.Alias, newAlias);
                 if (request.Description is not null) setters.SetProperty(e => e.Description, newDescription);
                 if (request.Notes is not null) setters.SetProperty(e => e.Notes, newNotes);
+                if (request.ExternalUrlSpecified) setters.SetProperty(e => e.ExternalUrl, newExternalUrl);
                 if (request.PackageId.HasValue) setters.SetProperty(e => e.PackageId, newPackageId);
                 if (request.ElementType is not null) setters.SetProperty(e => e.ElementType, newElementType);
                 if (request.StereotypeSpecified) setters.SetProperty(e => e.Stereotype, newStereotype);
@@ -477,29 +492,54 @@ public sealed class ElementsController : ControllerBase
             }, ct);
         }
 
-        if (request.Tags is not null)
+        var clearsExchangedObjects = typeChanged &&
+            DataGovernanceElementTypes.IsSupported(existing.ElementType) &&
+            !DataGovernanceElementTypes.IsSupported(newElementType);
+        var affectedFlowRelIds = new List<Guid>();
+
+        if (request.Tags is not null || clearsExchangedObjects)
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
             await ExecuteColumnGranularUpdateAsync();
 
-            await _db.ElementTags
-                .Where(t => t.ElementId == elementId)
-                .ExecuteDeleteAsync(ct);
-
-            if (request.Tags.Count > 0)
+            if (request.Tags is not null)
             {
-                var newTags = request.Tags.Select((t, i) => new ElementTag
-                {
-                    Id = Guid.NewGuid(),
-                    ElementId = elementId,
-                    Key = t.Key.Trim(),
-                    Value = t.Value ?? string.Empty,
-                    SortOrder = i
-                }).ToList();
+                await _db.ElementTags
+                    .Where(t => t.ElementId == elementId)
+                    .ExecuteDeleteAsync(ct);
 
-                _db.ElementTags.AddRange(newTags);
-                await _db.SaveChangesAsync(ct);
+                if (request.Tags.Count > 0)
+                {
+                    var newTags = request.Tags.Select((t, i) => new ElementTag
+                    {
+                        Id = Guid.NewGuid(),
+                        ElementId = elementId,
+                        Key = t.Key.Trim(),
+                        Value = t.Value ?? string.Empty,
+                        SortOrder = i
+                    }).ToList();
+
+                    _db.ElementTags.AddRange(newTags);
+                    await _db.SaveChangesAsync(ct);
+                }
+            }
+
+            if (clearsExchangedObjects)
+            {
+                affectedFlowRelIds = await _db.RelationshipExchangedObjects
+                    .AsNoTracking()
+                    .Where(eo => eo.ElementId == elementId && eo.Relationship!.ProjectId == projectId)
+                    .Select(eo => eo.RelationshipId)
+                    .Distinct()
+                    .ToListAsync(ct);
+
+                if (affectedFlowRelIds.Count > 0)
+                {
+                    await _db.RelationshipExchangedObjects
+                        .Where(eo => eo.ElementId == elementId && affectedFlowRelIds.Contains(eo.RelationshipId))
+                        .ExecuteDeleteAsync(ct);
+                }
             }
 
             await tx.CommitAsync(ct);
@@ -518,6 +558,19 @@ public sealed class ElementsController : ControllerBase
 
         var dto = updated.ToDto();
         await _notifier.ElementUpdatedAsync(projectId, dto, ct);
+
+        if (affectedFlowRelIds.Count > 0)
+        {
+            var affectedRels = await _db.ModelRelationships
+                .AsNoTracking()
+                .Include(r => r.ExchangedObjects)
+                .Where(r => r.ProjectId == projectId && affectedFlowRelIds.Contains(r.Id))
+                .ToListAsync(ct);
+            foreach (var affectedRel in affectedRels)
+            {
+                await _notifier.RelationshipUpdatedAsync(projectId, affectedRel.ToDto(), ct);
+            }
+        }
 
         if (typeChanged && existing.ElementType == ElementTypes.ArchiMateDeliverable)
         {
@@ -604,6 +657,19 @@ public sealed class ElementsController : ControllerBase
             .Select(r => r.Id)
             .ToListAsync(ct);
 
+        var affectedFlowRelIds = await _db.RelationshipExchangedObjects
+            .AsNoTracking()
+            .Where(eo => eo.ElementId == elementId &&
+                         eo.Relationship!.ProjectId == projectId &&
+                         !relIds.Contains(eo.RelationshipId))
+            .Select(eo => eo.RelationshipId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        await _db.RelationshipExchangedObjects
+            .Where(eo => eo.ElementId == elementId || relIds.Contains(eo.RelationshipId))
+            .ExecuteDeleteAsync(ct);
+
         if (relIds.Count > 0)
         {
             await _db.ViewEdges.Where(e => relIds.Contains(e.RelationshipId)).ExecuteDeleteAsync(ct);
@@ -673,6 +739,18 @@ public sealed class ElementsController : ControllerBase
             await _notifier.ViewNodeMovedAsync(projectId, childDto, ct);
         }
         await _notifier.ElementDeletedAsync(projectId, elementId, ct);
+        if (affectedFlowRelIds.Count > 0)
+        {
+            var affectedRels = await _db.ModelRelationships
+                .AsNoTracking()
+                .Include(r => r.ExchangedObjects)
+                .Where(r => r.ProjectId == projectId && affectedFlowRelIds.Contains(r.Id))
+                .ToListAsync(ct);
+            foreach (var affectedRel in affectedRels)
+            {
+                await _notifier.RelationshipUpdatedAsync(projectId, affectedRel.ToDto(), ct);
+            }
+        }
         if (successionCounterparts.Count > 0)
         {
             var actingName = User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? string.Empty;

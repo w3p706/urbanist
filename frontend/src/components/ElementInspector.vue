@@ -35,6 +35,7 @@ import {
   RELATIONSHIP_TYPE_META,
   VIEW_STATUS_LABELS,
   VIEW_TYPE_LABELS,
+  dataLevelOf,
   getAllowedRelationshipTypes,
   getViewBadgeClass,
   isArchiMateElement,
@@ -56,6 +57,7 @@ import EntityOwnershipPanel from '@/components/governance/EntityOwnershipPanel.v
 import InspectorSection from '@/components/inspector/InspectorSection.vue'
 import InspectorSectionNav from '@/components/inspector/InspectorSectionNav.vue'
 import ElementPropertiesForm from '@/components/inspector/ElementPropertiesForm.vue'
+import UnsavedHint from '@/components/inspector/UnsavedHint.vue'
 import {
   INSPECTOR_SECTION_LABELS,
   RELATIONSHIP_SECTION_ORDER,
@@ -67,6 +69,7 @@ import {
   type InspectorSectionState,
 } from '@/utils/inspectorSectionState'
 import { snapToGrid } from '@/utils/edgeRouting'
+import { isSaveShortcut, stashFailedDraft, takeFailedDraft } from '@/utils/inspectorDraftRecovery'
 
 const props = withDefaults(
   defineProps<{
@@ -284,15 +287,34 @@ const relIsDefaultFlow = ref(false)
 const relConditionExpression = ref('')
 const relCrud = ref<string[]>([])
 const relIsSystemOfRecord = ref(false)
+const relExchangedObjectIds = ref<string[]>([])
+const flowObjectSearch = ref('')
 const relDirty = ref(false)
 
 // Expose unsaved input globally so the global bar can ask before leaving (tenant / workspace switch).
 watch([elementDirty, viewDirty, relDirty], ([element, view, relationship]) => {
   workspace.inspectorDirty = element || view || relationship
 })
+/** Set while unmounting: the forms no longer show anything, whatever their ids still say. */
+let unmounting = false
 onBeforeUnmount(() => {
+  unmounting = true
+  // Closing the panel saves what is still open, like switching the selection does
+  void flushPendingInput()
+  unregisterInspectorFlush()
   workspace.inspectorDirty = false
 })
+
+/** Saves all pending inspector input (element, relationship, view); false if any save failed. */
+async function flushPendingInput(): Promise<boolean> {
+  const results = await Promise.all([
+    elementFormRef.value?.flush() ?? Promise.resolve(true),
+    autoSaveLeftRelationship(),
+    autoSaveLeftView(workspace.activeViewId),
+  ])
+  return results.every(Boolean)
+}
+const unregisterInspectorFlush = workspace.registerInspectorFlush(flushPendingInput)
 const savingRel = ref(false)
 const influencePresets = ['+', '++', '-', '--', '+/-']
 const multiplicityPresets = ['1', '0..1', '0..*', '1..*', '*']
@@ -318,15 +340,75 @@ watch(
 
 watch(
   () => workspace.activeViewId,
-  () => {
+  (_id, previousId) => {
+    autoSaveLeftView(previousId)
     viewDirty.value = false
     if (workspace.activeView) {
       viewName.value = workspace.activeView.name
       viewDescription.value = workspace.activeView.description || ''
       viewPackageId.value = workspace.activeView.packageId
+      const failed = takeFailedDraft<ViewFormDraft>(viewDraftKey(workspace.activeView.id))
+      if (failed) {
+        viewName.value = failed.name
+        viewDescription.value = failed.description
+        viewPackageId.value = failed.packageId
+        viewDirty.value = true
+      }
     }
   },
 )
+
+// The view form is hidden as soon as something is selected: save its input instead of leaving it hidden
+watch(
+  () => Boolean(workspace.selectedElementId || workspace.selectedRelationshipId),
+  (hasSelection) => {
+    if (hasSelection) autoSaveLeftView(workspace.activeViewId, { keepForm: true })
+  },
+)
+
+interface ViewFormDraft {
+  name: string
+  description: string
+  packageId: string
+}
+
+function viewDraftKey(id: string) {
+  return `view:${id}`
+}
+
+/**
+ * Saves unsaved view input in the background when the view form is left. `keepForm`: the form stays for the same
+ * view (only hidden by a selection), so on failure the input simply stays in it.
+ */
+function autoSaveLeftView(viewId: string | null | undefined, options: { keepForm?: boolean } = {}): Promise<boolean> {
+  if (!viewDirty.value || !viewId) return Promise.resolve(true)
+  const view = workspace.views.find((v) => v.id === viewId)
+  if (!view || !workspace.canEdit) return Promise.resolve(true)
+  const draft: ViewFormDraft = {
+    name: viewName.value,
+    description: viewDescription.value,
+    packageId: viewPackageId.value,
+  }
+  viewDirty.value = false
+  const label = draft.name.trim() || view.name
+  return persistViewDraft(viewId, draft, {
+    success: `Änderungen an View «${label}» gespeichert.`,
+    failurePrefix: `Änderungen an View «${label}» nicht gespeichert`,
+  }).then((ok) => {
+    if (ok) return true
+    if (!unmounting && workspace.activeViewId === viewId) {
+      // Same view still active: the input is still in the form; show it again if a selection hid it
+      viewDirty.value = true
+      if (options.keepForm) {
+        workspace.clearSelection()
+        workspace.setInspectorTab('properties')
+      }
+    } else {
+      stashFailedDraft(viewDraftKey(viewId), draft)
+    }
+    return false
+  })
+}
 
 const selectedEdgeRelationship = computed(() => workspace.selectedRelationship)
 
@@ -399,14 +481,44 @@ const selectedEdgeEndpoints = computed(() => {
 /** CRUD semantics only make sense for access to a business/data object. */
 const showCrudControls = computed(() => isDataElementType(selectedEdgeEndpoints.value.tgt?.elementType))
 
-const selectedEdgeNotationMode = computed<'ArchiMate' | 'UML' | 'BPMN' | 'Cross'>(() => {
-  const { src, tgt } = selectedEdgeEndpoints.value
-  if (!src || !tgt) return 'Cross'
-  if (isArchiMateElement(src.elementType) && isArchiMateElement(tgt.elementType)) return 'ArchiMate'
-  if (isUmlElement(src.elementType) && isUmlElement(tgt.elementType)) return 'UML'
-  if (isBpmnElement(src.elementType) && isBpmnElement(tgt.elementType)) return 'BPMN'
-  return 'Cross'
+const canEditSelectedRel = computed(() =>
+  Boolean(workspace.canEdit && selectedEdgeRelationship.value && workspace.canEditRelationship(selectedEdgeRelationship.value.id)),
+)
+
+const selectedExchangedObjects = computed(() =>
+  relExchangedObjectIds.value
+    .map((id) => workspace.elementById.get(id))
+    .filter((el): el is NonNullable<typeof el> => Boolean(el)),
+)
+
+const filteredDataObjectCandidates = computed(() => {
+  const selected = new Set(relExchangedObjectIds.value)
+  const q = flowObjectSearch.value.trim().toLowerCase()
+  return workspace.elements
+    .filter((el) => isDataElementType(el.elementType) && !selected.has(el.id))
+    .filter((el) => {
+      if (!q) return true
+      const path = workspace.getPackagePathLabel(el.packageId).toLowerCase()
+      return el.title.toLowerCase().includes(q) || el.alias.toLowerCase().includes(q) || path.includes(q)
+    })
+    .sort((a, b) => a.title.localeCompare(b.title, 'de'))
 })
+
+function addExchangedObject(elementId: string) {
+  if (!canEditSelectedRel.value || relExchangedObjectIds.value.includes(elementId)) return
+  relExchangedObjectIds.value = [...relExchangedObjectIds.value, elementId]
+  relDirty.value = true
+}
+
+function removeExchangedObject(elementId: string) {
+  if (!canEditSelectedRel.value) return
+  relExchangedObjectIds.value = relExchangedObjectIds.value.filter((id) => id !== elementId)
+  relDirty.value = true
+}
+
+const selectedEdgeNotationMode = computed<'ArchiMate' | 'UML' | 'BPMN' | 'Cross'>(() =>
+  selectedEdgeRelationship.value ? notationModeOfRelationship(selectedEdgeRelationship.value.id) : 'Cross',
+)
 
 const showEdgeUmlMultiplicity = computed(
   () =>
@@ -439,6 +551,8 @@ function syncRelFormFromStore(rel: typeof selectedEdgeRelationship.value) {
     relConditionExpression.value = ''
     relCrud.value = []
     relIsSystemOfRecord.value = false
+    relExchangedObjectIds.value = []
+    flowObjectSearch.value = ''
     relDirty.value = false
     return
   }
@@ -458,17 +572,122 @@ function syncRelFormFromStore(rel: typeof selectedEdgeRelationship.value) {
   relConditionExpression.value = rel.conditionExpression ?? ''
   relCrud.value = (rel.crudFlags ?? '').split('')
   relIsSystemOfRecord.value = Boolean(rel.isSystemOfRecord)
+  relExchangedObjectIds.value = [...(rel.exchangedObjectIds ?? [])]
+  flowObjectSearch.value = ''
   relDirty.value = false
+  // Input whose automatic save failed when this relationship was left comes back, still unsaved
+  const failed = takeFailedDraft<RelationshipFormDraft>(relationshipDraftKey(rel.id))
+  if (failed) {
+    applyRelationshipDraft(failed)
+    relDirty.value = true
+  }
+}
+
+interface RelationshipFormDraft {
+  type: RelationshipType
+  name: string
+  description: string
+  accessType: AccessType
+  influenceModifier: string
+  isDirected: boolean
+  sourceMultiplicity: string
+  targetMultiplicity: string
+  sourceRole: string
+  targetRole: string
+  stereotype: string
+  isDefaultFlow: boolean
+  conditionExpression: string
+  crud: string[]
+  isSystemOfRecord: boolean
+  exchangedObjectIds: string[]
+}
+
+function captureRelationshipDraft(): RelationshipFormDraft {
+  return {
+    type: relType.value,
+    name: relName.value,
+    description: relDescription.value,
+    accessType: relAccessType.value,
+    influenceModifier: relInfluenceModifier.value,
+    isDirected: relIsDirected.value,
+    sourceMultiplicity: relSourceMultiplicity.value,
+    targetMultiplicity: relTargetMultiplicity.value,
+    sourceRole: relSourceRole.value,
+    targetRole: relTargetRole.value,
+    stereotype: relStereotype.value,
+    isDefaultFlow: relIsDefaultFlow.value,
+    conditionExpression: relConditionExpression.value,
+    crud: [...relCrud.value],
+    isSystemOfRecord: relIsSystemOfRecord.value,
+    exchangedObjectIds: [...relExchangedObjectIds.value],
+  }
+}
+
+function applyRelationshipDraft(draft: RelationshipFormDraft) {
+  relType.value = draft.type
+  relName.value = draft.name
+  relDescription.value = draft.description
+  relAccessType.value = draft.accessType
+  relInfluenceModifier.value = draft.influenceModifier
+  relIsDirected.value = draft.isDirected
+  relSourceMultiplicity.value = draft.sourceMultiplicity
+  relTargetMultiplicity.value = draft.targetMultiplicity
+  relSourceRole.value = draft.sourceRole
+  relTargetRole.value = draft.targetRole
+  relStereotype.value = draft.stereotype
+  relIsDefaultFlow.value = draft.isDefaultFlow
+  relConditionExpression.value = draft.conditionExpression
+  relCrud.value = [...draft.crud]
+  relIsSystemOfRecord.value = draft.isSystemOfRecord
+  relExchangedObjectIds.value = [...draft.exchangedObjectIds]
+}
+
+function relationshipDraftKey(id: string) {
+  return `relationship:${id}`
+}
+
+/** Saves the input of the relationship being left (switch, close); the draft is taken synchronously. */
+function autoSaveLeftRelationship(): Promise<boolean> {
+  if (!relDirty.value || !relFormId.value) return Promise.resolve(true)
+  const id = relFormId.value
+  const draft = captureRelationshipDraft()
+  relDirty.value = false
+  return autoSaveRelationshipDraft(id, draft)
+}
+
+async function autoSaveRelationshipDraft(id: string, draft: RelationshipFormDraft): Promise<boolean> {
+  const rel = workspace.relationships.find((r) => r.id === id)
+  if (!rel || !workspace.canEdit || !workspace.canEditRelationship(id)) return true
+  const label = draft.name.trim() || RELATIONSHIP_TYPE_META[draft.type].label
+  const ok = await persistRelationshipDraft(rel.id, draft, {
+    success: `Änderungen an Beziehung «${label}» gespeichert.`,
+    failurePrefix: `Änderungen an Beziehung «${label}» nicht gespeichert`,
+  })
+  if (ok || !workspace.relationships.some((r) => r.id === id)) return ok
+  if (!unmounting && relFormId.value === id) {
+    // Still shown: the input is still in the form
+    relDirty.value = true
+    return false
+  }
+  // Bring the relationship back with the input, so nothing is lost silently
+  stashFailedDraft(relationshipDraftKey(id), draft)
+  workspace.selectRelationship(id)
+  workspace.setInspectorTab('properties')
+  return false
 }
 
 watch(
   selectedEdgeRelationship,
   (rel) => {
     if (!rel) {
+      autoSaveLeftRelationship()
       syncRelFormFromStore(null)
       return
     }
-    if (rel.id !== relFormId.value || !relDirty.value) {
+    if (rel.id !== relFormId.value) {
+      autoSaveLeftRelationship()
+      syncRelFormFromStore(rel)
+    } else if (!relDirty.value) {
       syncRelFormFromStore(rel)
     }
   },
@@ -478,39 +697,65 @@ watch(
 async function saveRelationshipDetails() {
   const rel = selectedEdgeRelationship.value
   if (!rel) return
-  const allowMult = supportsUmlMultiplicity(relType.value) && selectedEdgeNotationMode.value !== 'ArchiMate'
-  const prevUndoId = workspace.lastUndoEntryId
   savingRel.value = true
   try {
-    await workspace.updateRelationship(rel.id, {
-      relationshipType: relType.value,
-      name: relName.value.trim(),
-      description: relDescription.value.trim(),
-      accessType: relType.value === 'Access' ? relAccessType.value : null,
-      influenceModifier:
-        relType.value === 'Influence' && relInfluenceModifier.value.trim()
-          ? relInfluenceModifier.value.trim()
-          : null,
-      isDirected: relType.value === 'Association' ? relIsDirected.value : null,
-      sourceMultiplicity: allowMult && relSourceMultiplicity.value.trim() ? relSourceMultiplicity.value.trim() : null,
-      targetMultiplicity: allowMult && relTargetMultiplicity.value.trim() ? relTargetMultiplicity.value.trim() : null,
-      sourceRole: allowMult && relSourceRole.value.trim() ? relSourceRole.value.trim() : null,
-      targetRole: allowMult && relTargetRole.value.trim() ? relTargetRole.value.trim() : null,
-      stereotype: relStereotype.value.trim() ? relStereotype.value.trim() : null,
-      isDefaultFlow: relType.value === 'SequenceFlow' ? relIsDefaultFlow.value : null,
-      conditionExpression:
-        relType.value === 'SequenceFlow' && !relIsDefaultFlow.value && relConditionExpression.value.trim()
-          ? relConditionExpression.value.trim()
-          : null,
-      crudFlags: relType.value === 'Access' ? normalizeCrudFlags(relCrud.value) : null,
-      isSystemOfRecord: relType.value === 'Access' ? relIsSystemOfRecord.value : false,
-    })
-    relDirty.value = false
-    toast.success('Beziehung gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
-  } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Beziehung konnte nicht gespeichert werden.')
+    if (await persistRelationshipDraft(rel.id, captureRelationshipDraft(), { success: 'Beziehung gespeichert.' })) {
+      relDirty.value = false
+    }
   } finally {
     savingRel.value = false
+  }
+}
+
+function notationModeOfRelationship(relationshipId: string): 'ArchiMate' | 'UML' | 'BPMN' | 'Cross' {
+  const rel = workspace.relationships.find((r) => r.id === relationshipId)
+  const src = rel ? workspace.elementById.get(rel.sourceElementId) : undefined
+  const tgt = rel ? workspace.elementById.get(rel.targetElementId) : undefined
+  if (!src || !tgt) return 'Cross'
+  if (isArchiMateElement(src.elementType) && isArchiMateElement(tgt.elementType)) return 'ArchiMate'
+  if (isUmlElement(src.elementType) && isUmlElement(tgt.elementType)) return 'UML'
+  if (isBpmnElement(src.elementType) && isBpmnElement(tgt.elementType)) return 'BPMN'
+  return 'Cross'
+}
+
+/** Writes a draft to the relationship (which need not be the one shown any more); toasts the outcome. */
+async function persistRelationshipDraft(
+  relationshipId: string,
+  draft: RelationshipFormDraft,
+  messages: { success: string; failurePrefix?: string },
+): Promise<boolean> {
+  const allowMult =
+    supportsUmlMultiplicity(draft.type) && notationModeOfRelationship(relationshipId) !== 'ArchiMate'
+  const prevUndoId = workspace.lastUndoEntryId
+  try {
+    await workspace.updateRelationship(relationshipId, {
+      relationshipType: draft.type,
+      name: draft.name.trim(),
+      description: draft.description.trim(),
+      accessType: draft.type === 'Access' ? draft.accessType : null,
+      influenceModifier:
+        draft.type === 'Influence' && draft.influenceModifier.trim() ? draft.influenceModifier.trim() : null,
+      isDirected: draft.type === 'Association' ? draft.isDirected : null,
+      sourceMultiplicity: allowMult && draft.sourceMultiplicity.trim() ? draft.sourceMultiplicity.trim() : null,
+      targetMultiplicity: allowMult && draft.targetMultiplicity.trim() ? draft.targetMultiplicity.trim() : null,
+      sourceRole: allowMult && draft.sourceRole.trim() ? draft.sourceRole.trim() : null,
+      targetRole: allowMult && draft.targetRole.trim() ? draft.targetRole.trim() : null,
+      stereotype: draft.stereotype.trim() ? draft.stereotype.trim() : null,
+      isDefaultFlow: draft.type === 'SequenceFlow' ? draft.isDefaultFlow : null,
+      conditionExpression:
+        draft.type === 'SequenceFlow' && !draft.isDefaultFlow && draft.conditionExpression.trim()
+          ? draft.conditionExpression.trim()
+          : null,
+      crudFlags: draft.type === 'Access' ? normalizeCrudFlags(draft.crud) : null,
+      isSystemOfRecord: draft.type === 'Access' ? draft.isSystemOfRecord : false,
+      ...(draft.type === 'Flow' ? { exchangedObjectIds: [...draft.exchangedObjectIds] } : {}),
+    })
+    toast.success(messages.success, workspace.consumeUndoToastAction(prevUndoId))
+    return true
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Beziehung konnte nicht gespeichert werden.'
+    toast.error(messages.failurePrefix ? `${messages.failurePrefix}: ${message}` : message)
+    return false
   }
 }
 
@@ -634,24 +879,43 @@ const edgeHasCustomRouting = computed(() => {
 async function saveViewDetails() {
   const v = workspace.activeView
   if (!v) return
-  if (!viewName.value.trim()) {
-    toast.error('View-Name darf nicht leer sein.')
-    return
-  }
-  const prevUndoId = workspace.lastUndoEntryId
   savingView.value = true
   try {
-    await workspace.updateView(v.id, {
-      name: viewName.value.trim(),
-      description: viewDescription.value.trim(),
-      packageId: viewPackageId.value && viewPackageId.value !== v.packageId ? viewPackageId.value : undefined,
-    })
-    viewDirty.value = false
-    toast.success('View-Eigenschaften gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
-  } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'View konnte nicht gespeichert werden.')
+    const draft: ViewFormDraft = {
+      name: viewName.value,
+      description: viewDescription.value,
+      packageId: viewPackageId.value,
+    }
+    if (await persistViewDraft(v.id, draft, { success: 'View-Eigenschaften gespeichert.' })) viewDirty.value = false
   } finally {
     savingView.value = false
+  }
+}
+
+/** Writes a draft to the view (which need not be the active one any more); toasts the outcome. */
+async function persistViewDraft(
+  viewId: string,
+  draft: ViewFormDraft,
+  messages: { success: string; failurePrefix?: string },
+): Promise<boolean> {
+  const fail = (message: string) => {
+    toast.error(messages.failurePrefix ? `${messages.failurePrefix}: ${message}` : message)
+    return false
+  }
+  const v = workspace.views.find((view) => view.id === viewId)
+  if (!v) return false
+  if (!draft.name.trim()) return fail('View-Name darf nicht leer sein.')
+  const prevUndoId = workspace.lastUndoEntryId
+  try {
+    await workspace.updateView(v.id, {
+      name: draft.name.trim(),
+      description: draft.description.trim(),
+      packageId: draft.packageId && draft.packageId !== v.packageId ? draft.packageId : undefined,
+    })
+    toast.success(messages.success, workspace.consumeUndoToastAction(prevUndoId))
+    return true
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : 'View konnte nicht gespeichert werden.')
   }
 }
 
@@ -800,6 +1064,17 @@ function onWindowEscape(event: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onWindowEscape))
 onBeforeUnmount(() => window.removeEventListener('keydown', onWindowEscape))
 
+/** ⌘S / Ctrl+S saves the open inspector input (never the browser's "save page"); the editor popup handles it first. */
+function onWindowSaveShortcut(event: KeyboardEvent) {
+  if (!isSaveShortcut(event) || event.defaultPrevented || !workspace.project) return
+  event.preventDefault()
+  if (elementDirty.value) void elementFormRef.value?.save()
+  else if (relDirty.value) void saveRelationshipDetails()
+  else if (viewDirty.value) void saveViewDetails()
+}
+onMounted(() => window.addEventListener('keydown', onWindowSaveShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', onWindowSaveShortcut))
+
 /** Esc inside the panel closes the overlay; the key is consumed so the focus mode of the diagram stays on. */
 function onPanelEscape(event: KeyboardEvent) {
   if (!overlayMode.value) return
@@ -888,6 +1163,7 @@ const relationshipHasNotation = computed(() => {
   if (!selectedEdgeRelationship.value) return false
   return (
     relType.value === 'Access' ||
+    relType.value === 'Flow' ||
     relType.value === 'Influence' ||
     relType.value === 'Association' ||
     relType.value === 'SequenceFlow' ||
@@ -1023,6 +1299,13 @@ const navSections = computed(() => {
         @click="workspace.setInspectorTab('properties')"
       >
         Eigenschaften
+        <span
+          v-if="workspace.inspectorDirty"
+          class="tab-dot tab-dot-unsaved"
+          role="img"
+          aria-label="Ungespeicherte Änderungen"
+          title="Ungespeicherte Änderungen"
+        />
       </button>
       <button
         v-if="workspace.canComment && activeCommentTarget"
@@ -1102,6 +1385,7 @@ const navSections = computed(() => {
         ref="elementFormRef"
         :element-id="workspace.selectedElement.id"
         :node-id="workspace.selectedNodeId"
+        auto-save-on-leave
         @dirty-change="elementDirty = $event"
         @open-publication="emit('open-publication')"
         @create-relationship="emit('create-relationship', $event)"
@@ -1235,7 +1519,7 @@ const navSections = computed(() => {
           :open="isOpen('notation')"
           @toggle="toggleSection('notation')"
         >
-          <fieldset :disabled="!workspace.canEdit" class="inspector-fieldset">
+          <fieldset :disabled="!canEditSelectedRel" class="inspector-fieldset">
             <div
               v-if="(selectedEdgeNotationMode !== 'ArchiMate' && selectedEdgeNotationMode !== 'BPMN') || relStereotype"
               class="form-group"
@@ -1285,6 +1569,55 @@ const navSections = computed(() => {
                 <span>Ist führende Quelle für dieses Objekt</span>
               </label>
             </fieldset>
+
+            <div v-else-if="relType === 'Flow'" class="form-group flow-exchanged-box">
+              <label class="form-label" for="insp-flow-obj-search">Ausgetauschte Geschäfts-/Datenobjekte</label>
+              <div v-if="selectedExchangedObjects.length > 0" class="flow-exchanged-chips">
+                <span
+                  v-for="obj in selectedExchangedObjects"
+                  :key="obj.id"
+                  class="flow-exchanged-chip"
+                  :title="workspace.getPackagePathLabel(obj.packageId)"
+                >
+                  <span class="flow-obj-badge">{{ dataLevelOf(obj.elementType) }}</span>
+                  <span class="flow-obj-name">{{ obj.title }}</span>
+                  <button
+                    v-if="canEditSelectedRel"
+                    type="button"
+                    class="flow-chip-remove"
+                    :aria-label="`${obj.title} entfernen`"
+                    @click="removeExchangedObject(obj.id)"
+                  >
+                    <X :size="11" />
+                  </button>
+                </span>
+              </div>
+              <div v-else class="form-hint" style="margin-bottom: 6px">
+                Noch keine Business Objects oder Data Objects zugeordnet.
+              </div>
+              <template v-if="canEditSelectedRel">
+                <input
+                  id="insp-flow-obj-search"
+                  v-model="flowObjectSearch"
+                  type="search"
+                  class="form-input"
+                  placeholder="Business Object / Data Object suchen …"
+                />
+                <div v-if="filteredDataObjectCandidates.length > 0" class="flow-obj-candidates">
+                  <button
+                    v-for="cand in filteredDataObjectCandidates.slice(0, 12)"
+                    :key="cand.id"
+                    type="button"
+                    class="flow-obj-candidate"
+                    @click="addExchangedObject(cand.id)"
+                  >
+                    <span class="flow-obj-badge">{{ dataLevelOf(cand.elementType) }}</span>
+                    <span class="flow-cand-title">{{ cand.title }}</span>
+                    <span class="flow-cand-path">{{ workspace.getPackagePathLabel(cand.packageId) }}</span>
+                  </button>
+                </div>
+              </template>
+            </div>
 
             <div v-else-if="relType === 'Influence'" class="form-group">
               <label class="form-label" for="insp-rel-mod">Einflussstärke (Modifier)</label>
@@ -1513,7 +1846,7 @@ const navSections = computed(() => {
           </div>
         </InspectorSection>
 
-        <div v-if="workspace.canEdit" class="inspector-save-bar">
+        <div v-if="workspace.canEdit" class="inspector-save-bar" :class="{ 'is-dirty': relDirty }">
           <button
             class="btn btn-primary btn-sm"
             type="button"
@@ -1523,6 +1856,7 @@ const navSections = computed(() => {
             <Save :size="14" />
             {{ savingRel ? 'Speichert …' : 'Beziehung speichern' }}
           </button>
+          <UnsavedHint v-if="relDirty" />
         </div>
 
         <div v-if="workspace.canEdit" class="section danger-zone">
@@ -1756,7 +2090,7 @@ const navSections = computed(() => {
             </div>
         </InspectorSection>
 
-        <div v-if="workspace.canEdit" class="inspector-save-bar">
+        <div v-if="workspace.canEdit" class="inspector-save-bar" :class="{ 'is-dirty': viewDirty }">
           <button
             class="btn btn-primary btn-sm"
             type="button"
@@ -1766,6 +2100,7 @@ const navSections = computed(() => {
             <Save :size="14" />
             {{ savingView ? 'Speichert …' : 'View speichern' }}
           </button>
+          <UnsavedHint v-if="viewDirty" />
         </div>
 
         <div v-if="workspace.canDeleteView(workspace.activeView.id)" class="section danger-zone">

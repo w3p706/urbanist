@@ -12,10 +12,14 @@ namespace EaTool.Api.Controllers;
 public sealed class AnalysisController : ControllerBase
 {
     private readonly ModelAnalysisService _analysisService;
+    private readonly InformationFlowService _informationFlowService;
 
-    public AnalysisController(ModelAnalysisService analysisService)
+    public AnalysisController(
+        ModelAnalysisService analysisService,
+        InformationFlowService informationFlowService)
     {
         _analysisService = analysisService;
+        _informationFlowService = informationFlowService;
     }
 
     [HttpGet("impact")]
@@ -67,5 +71,66 @@ public sealed class AnalysisController : ControllerBase
         }
 
         return Ok(result.Value);
+    }
+
+    [HttpGet("information-flow")]
+    [RequireProjectAccess(ProjectAccessLevel.Read)]
+    public async Task<ActionResult<InformationFlowResponseDto>> GetInformationFlow(
+        Guid projectId,
+        [FromQuery] bool includeFlow = true,
+        [FromQuery] bool includeInterfacesAndServices = true,
+        [FromQuery] bool includeCrudDerived = true,
+        [FromQuery] bool includeCollaborations = true,
+        [FromQuery] bool onlyActiveLifecycle = false,
+        [FromQuery] bool includeLinkedWorkspaces = false,
+        [FromQuery] int minHubPartners = 4,
+        [FromQuery] decimal minHubBetweenness = 0.15m,
+        [FromQuery] Guid? focusElementId = null,
+        [FromQuery] int hops = 1,
+        CancellationToken ct = default)
+    {
+        var access = HttpContext.Items[nameof(Services.ProjectAccessResult)] as Services.ProjectAccessResult;
+        var options = new InformationFlowOptions(
+            IncludeFlow: includeFlow,
+            IncludeInterfacesAndServices: includeInterfacesAndServices,
+            IncludeCrudDerived: includeCrudDerived,
+            IncludeCollaborations: includeCollaborations,
+            OnlyActiveLifecycle: onlyActiveLifecycle,
+            IncludeLinkedWorkspaces: includeLinkedWorkspaces,
+            MinHubPartners: minHubPartners,
+            MinHubBetweenness: minHubBetweenness,
+            FocusElementId: focusElementId,
+            Hops: hops);
+
+        var result = await _informationFlowService.AnalyzeAsync(
+            projectId,
+            options,
+            includeLinkedWorkspaces ? access?.UserId : null,
+            ct);
+
+        if (!result.IsSuccess)
+        {
+            return StatusCode(result.StatusCode, new { message = result.ErrorMessage });
+        }
+
+        return Ok(result.Value);
+    }
+
+    [HttpPost("information-flow/save-view")]
+    [RequireProjectAccess(ProjectAccessLevel.Edit)]
+    public async Task<ActionResult<SaveInformationFlowViewResponseDto>> SaveInformationFlowView(
+        Guid projectId,
+        [FromBody] SaveInformationFlowViewRequest request,
+        CancellationToken ct = default)
+    {
+        var access = HttpContext.Items[nameof(Services.ProjectAccessResult)] as Services.ProjectAccessResult ?? Services.ProjectAccessResult.Denied;
+        var result = await _informationFlowService.SaveAsDiagramViewAsync(projectId, request, access, ct);
+
+        if (!result.IsSuccess)
+        {
+            return StatusCode(result.StatusCode, new { message = result.ErrorMessage });
+        }
+
+        return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 }

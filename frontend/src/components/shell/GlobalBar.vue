@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Check, FileJson, LayoutGrid, Redo2, Search, Settings, Undo2, Users } from 'lucide-vue-next'
+import { Check, LayoutGrid, Redo2, Search, Settings, Undo2, Upload, Users } from 'lucide-vue-next'
 import { api } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useInboxStore } from '@/stores/inbox'
@@ -28,7 +28,10 @@ type CloseMenu = (returnFocus?: boolean) => void
  * The one global bar of all signed-in pages (REQ-IA-01): where am I (tenant › workspace › area), who else is here,
  * what is waiting for me. Elements that make no sense on a page are omitted, the remaining ones keep their place.
  */
-const props = withDefaults(defineProps<{ search?: string }>(), { search: '' })
+const props = withDefaults(defineProps<{ search?: string; adminTenantName?: string }>(), {
+  search: '',
+  adminTenantName: '',
+})
 
 const emit = defineEmits<{
   'update:search': [value: string]
@@ -41,15 +44,13 @@ const auth = useAuthStore()
 const inbox = useInboxStore()
 const workspace = useWorkspaceStore()
 
-type Context = 'projects' | 'studio' | 'admin'
+type Context = 'projects' | 'studio' | 'tenant-admin' | 'platform-admin'
 const context = computed<Context>(() => {
-  switch (route.name) {
-    case 'admin':
-      return 'admin'
-    default:
-      // Every route of the workspace studio carries the area it shows (REQ-IA-03).
-      return route.meta.area ? 'studio' : 'projects'
-  }
+  const name = typeof route.name === 'string' ? route.name : ''
+  if (name === 'tenant-admin') return 'tenant-admin'
+  if (name.startsWith('platform-admin')) return 'platform-admin'
+  // Every route of the workspace studio carries the area it shows (REQ-IA-03).
+  return route.meta.area ? 'studio' : 'projects'
 })
 const isStudio = computed(() => context.value === 'studio')
 const undoShortcut = computed(() => undoShortcutLabel('undo', isMacPlatform()))
@@ -77,16 +78,51 @@ const activeTenantId = computed<string>(() => {
 const activeTenant = computed(() => tenants.value.find((t) => t.id === activeTenantId.value) ?? null)
 const isActiveTenantAdmin = computed(() => Boolean(activeTenant.value?.isTenantAdmin))
 
+const displayedTenantId = computed<string>(() => {
+  if (context.value === 'tenant-admin' && typeof route.params.tenantId === 'string' && route.params.tenantId) {
+    return route.params.tenantId
+  }
+  return activeTenantId.value
+})
+const displayedTenant = computed(() => tenants.value.find((t) => t.id === displayedTenantId.value) ?? null)
+const canAdministerDisplayedTenant = computed(() =>
+  Boolean(displayedTenantId.value && (auth.isSuperAdmin || displayedTenant.value?.isTenantAdmin)),
+)
+
+/**
+ * Unsaved input in the element editor popup would be lost: ask. Inspector input needs no question – it is saved when
+ * the workspace is left (route guard in WorkspaceView, `unloadProject`).
+ */
 function confirmDiscardInspector(): boolean {
-  if (!isStudio.value || !(workspace.inspectorDirty || workspace.elementEditorDirty)) return true
-  return window.confirm('Im Inspector gibt es ungespeicherte Eingaben, die verloren gehen. Trotzdem fortfahren?')
+  if (!isStudio.value || !workspace.elementEditorDirty) return true
+  return window.confirm('Im Element-Dialog gibt es ungespeicherte Eingaben, die verloren gehen. Trotzdem fortfahren?')
+}
+
+/** For ways out of the studio without a route change (tenant switch, logout): save the inspector input first. */
+async function prepareLeavingStudio(): Promise<boolean> {
+  if (!confirmDiscardInspector()) return false
+  return !isStudio.value || (await workspace.flushInspector())
 }
 
 async function switchTenant(id: string, close: CloseMenu) {
   close()
   const tenant = tenants.value.find((t) => t.id === id)
   if (!tenant) return
-  if (id !== activeTenantId.value && !confirmDiscardInspector()) return
+  if (id !== displayedTenantId.value && !(await prepareLeavingStudio())) return
+
+  if (context.value === 'tenant-admin') {
+    auth.setActiveTenantId(id)
+    auth.setActiveTeamId(tenant.teamIds[0] ?? null)
+    if (auth.isSuperAdmin || tenant.isTenantAdmin) {
+      if (id !== route.params.tenantId) {
+        await router.push({ name: 'tenant-admin', params: { tenantId: id, tab: 'teams' } })
+      }
+    } else {
+      await router.push({ name: 'projects' })
+    }
+    return
+  }
+
   if (id === activeTenantId.value) {
     if (route.name !== 'projects') await router.push({ name: 'projects' })
     return
@@ -96,6 +132,12 @@ async function switchTenant(id: string, close: CloseMenu) {
   auth.setActiveTeamId(tenant.teamIds[0] ?? null)
   if (isStudio.value) await workspace.unloadProject()
   window.location.assign(router.resolve({ name: 'projects' }).href)
+}
+
+async function openDisplayedTenantAdmin(close: CloseMenu) {
+  close()
+  if (!displayedTenantId.value || !confirmDiscardInspector()) return
+  await router.push({ name: 'tenant-admin', params: { tenantId: displayedTenantId.value, tab: 'teams' } })
 }
 
 // ---------------------------------------------------------------- recent workspaces (GL-12/GL-13)
@@ -196,15 +238,59 @@ const roleBadge = computed(() => {
   return undefined
 })
 
+const platformSectionLabel = computed(() => {
+  switch (route.name) {
+    case 'platform-admin-users':
+      return 'Benutzer'
+    case 'platform-admin-ai':
+      return 'KI-Anbieter & Modelle'
+    case 'platform-admin-mcp':
+      return 'MCP-Tokens'
+    default:
+      return 'Mandanten'
+  }
+})
+
 const segments = computed<PathSegment[]>(() => {
   const list: PathSegment[] = []
-  const tenantName = activeTenant.value?.name ?? (tenants.value.length > 1 ? 'Mandant wählen' : '')
+
+  if (context.value === 'platform-admin') {
+    list.push({
+      key: 'system-admin',
+      label: 'System-Einstellungen',
+      to: { name: 'platform-admin-tenants' },
+    })
+    if (route.name === 'platform-admin-tenant-detail') {
+      list.push({
+        key: 'platform-tenants',
+        label: 'Mandanten',
+        to: { name: 'platform-admin-tenants' },
+      })
+      list.push({
+        key: 'platform-tenant-detail',
+        label: props.adminTenantName || 'Mandant wird geladen …',
+        maxLength: 50,
+      })
+    } else {
+      list.push({
+        key: 'platform-section',
+        label: platformSectionLabel.value,
+      })
+    }
+    return list
+  }
+
+  const tenantName =
+    (context.value === 'tenant-admin'
+      ? displayedTenant.value?.name || props.adminTenantName
+      : activeTenant.value?.name) ?? (tenants.value.length > 1 ? 'Mandant wählen' : '')
+
   if (tenantName) {
     list.push({
       key: 'tenant',
       label: tenantName,
-      menu: tenants.value.length > 1,
-      menuLabel: 'Mandant wechseln',
+      menu: tenants.value.length > 1 || canAdministerDisplayedTenant.value,
+      menuLabel: tenants.value.length > 1 ? 'Mandant wechseln' : 'Mandanten-Menü',
       dot: inbox.otherTenantsUnread > 0,
       to: { name: 'projects' },
       maxLength: 40,
@@ -230,8 +316,8 @@ const segments = computed<PathSegment[]>(() => {
         maxLength: 120,
       })
     }
-  } else if (context.value === 'admin') {
-    list.push({ key: 'admin', label: 'Administration' })
+  } else if (context.value === 'tenant-admin') {
+    list.push({ key: 'tenant-admin', label: 'Mandanten-Einstellungen' })
   }
   return list
 })
@@ -266,7 +352,7 @@ async function openSettings(tab: 'general' | 'access' | 'data', close: CloseMenu
 }
 
 async function handleLogout() {
-  if (!confirmDiscardInspector()) return
+  if (!(await prepareLeavingStudio())) return
   await inbox.stop()
   await workspace.unloadProject()
   await auth.logout()
@@ -314,26 +400,38 @@ watch(
     <BreadcrumbPath :segments="segments" @menu-open="onMenuOpen">
       <!-- Tenant ▾ -->
       <template #menu-tenant="{ close }">
-        <div class="shell-menu-heading">Mandant wechseln</div>
+        <template v-if="tenants.length > 1">
+          <div class="shell-menu-heading">Mandant wechseln</div>
+          <button
+            v-for="tenant in tenants"
+            :key="tenant.id"
+            type="button"
+            role="menuitem"
+            class="shell-menu-item"
+            :aria-current="tenant.id === displayedTenantId ? 'true' : undefined"
+            @click="switchTenant(tenant.id, close)"
+          >
+            {{ tenant.name }}
+            <span v-if="inbox.unreadForTenant(tenant.id) > 0" class="shell-menu-item-end gb-tenant-unread">
+              {{ inbox.unreadForTenant(tenant.id) }} neu
+            </span>
+            <Check
+              v-if="tenant.id === displayedTenantId"
+              :size="15"
+              class="shell-menu-check"
+              aria-label="Aktiver Mandant"
+            />
+          </button>
+        </template>
+        <div v-if="tenants.length > 1 && canAdministerDisplayedTenant" class="shell-menu-sep" role="separator" />
         <button
-          v-for="tenant in tenants"
-          :key="tenant.id"
+          v-if="canAdministerDisplayedTenant"
           type="button"
           role="menuitem"
           class="shell-menu-item"
-          :aria-current="tenant.id === activeTenantId ? 'true' : undefined"
-          @click="switchTenant(tenant.id, close)"
+          @click="openDisplayedTenantAdmin(close)"
         >
-          {{ tenant.name }}
-          <span v-if="inbox.unreadForTenant(tenant.id) > 0" class="shell-menu-item-end gb-tenant-unread">
-            {{ inbox.unreadForTenant(tenant.id) }} neu
-          </span>
-          <Check
-            v-if="tenant.id === activeTenantId"
-            :size="15"
-            class="shell-menu-check"
-            aria-label="Aktiver Mandant"
-          />
+          <Settings :size="14" /> Mandanten-Einstellungen
         </button>
       </template>
 
@@ -366,13 +464,12 @@ watch(
             <Users :size="14" /> Freigaben verwalten
           </button>
           <button
-            v-if="workspace.isEmpty"
             type="button"
             role="menuitem"
             class="shell-menu-item"
             @click="openSettings('data', close)"
           >
-            <FileJson :size="14" /> JSON importieren
+            <Upload :size="14" /> Daten importieren
           </button>
         </template>
       </template>
@@ -446,7 +543,13 @@ watch(
         @reconnect="workspace.reconnectCollaboration()"
       />
       <InboxPopover />
-      <UserMenu :is-active-tenant-admin="isActiveTenantAdmin" @open-mcp="showMcp = true" @logout="handleLogout" />
+      <UserMenu
+        :active-tenant-id="activeTenantId || null"
+        :active-tenant-name="activeTenant?.name ?? null"
+        :is-active-tenant-admin="isActiveTenantAdmin"
+        @open-mcp="showMcp = true"
+        @logout="handleLogout"
+      />
     </div>
 
     <McpTokensModal

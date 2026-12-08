@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   Cpu,
   GitBranch,
   Layers,
+  Network,
   Pencil,
   Plus,
   RefreshCw,
@@ -17,9 +19,15 @@ import {
   Target,
   Trash2,
 } from 'lucide-vue-next'
+import { api } from '@/services/api'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import { usePortfolioNavigation } from '@/composables/usePortfolioNavigation'
+import {
+  INFORMATION_FLOW_COUPLING_LABELS,
+  INFORMATION_FLOW_HUB_LABELS,
+} from '@/utils/dataPortfolio'
+import { PORTFOLIO_ROUTE_NAMES } from '@/utils/portfolioRoutes'
 import {
   CAPABILITY_DECISION_LABELS,
   CAPABILITY_DIFFERENTIATION_LABELS,
@@ -40,6 +48,7 @@ import {
   type ApplicationExceptionDto,
   type ApplicationPortfolioItemDto,
   type ApplicationSuccessionDto,
+  type InformationFlowResponseDto,
   type PortfolioAssignableRecommendation,
   type PortfolioConfigDto,
   type PortfolioCriticality,
@@ -71,6 +80,7 @@ const emit = defineEmits<{
   'open-section': [section: string]
 }>()
 
+const router = useRouter()
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
 const nav = usePortfolioNavigation()
@@ -262,6 +272,11 @@ const historyEntries = ref<PortfolioHistoryEntryDto[]>([])
 const loadingHistory = ref(false)
 const expandedHistoryIds = ref<Record<string, boolean>>({})
 
+// Tab 4: Information flows of this application
+const appFlowData = ref<InformationFlowResponseDto | null>(null)
+const loadingAppFlows = ref(false)
+let appFlowSeq = 0
+
 const suggestedDepartmentName = computed(() => {
   if (!item.value) return null
   return workspace.getEffectivePackageOwner(item.value.packageId).teamName
@@ -373,6 +388,9 @@ watch(
     if (activeTab.value === 'history') {
       void fetchHistory()
     }
+    if (activeTab.value === 'relations') {
+      void fetchAppFlows()
+    }
   },
   { immediate: true },
 )
@@ -480,15 +498,59 @@ async function fetchHistory() {
   }
 }
 
+async function fetchAppFlows() {
+  const pid = workspace.project?.id
+  if (!pid || !props.elementId) return
+  const seq = ++appFlowSeq
+  loadingAppFlows.value = true
+  try {
+    const res = await api.getInformationFlow(pid, { focusElementId: props.elementId, hops: 1 })
+    if (seq === appFlowSeq && workspace.project?.id === pid) {
+      appFlowData.value = res
+    }
+  } catch {
+    if (seq === appFlowSeq) appFlowData.value = null
+  } finally {
+    if (seq === appFlowSeq) loadingAppFlows.value = false
+  }
+}
+
+const appFlowNode = computed(
+  () => appFlowData.value?.nodes.find((n) => n.elementId === props.elementId) ?? null,
+)
+const appFlowNodeById = computed(
+  () => new Map((appFlowData.value?.nodes ?? []).map((n) => [n.elementId, n])),
+)
+const appIncomingFlows = computed(() =>
+  (appFlowData.value?.edges ?? []).filter((e) => e.targetElementId === props.elementId),
+)
+const appOutgoingFlows = computed(() =>
+  (appFlowData.value?.edges ?? []).filter((e) => e.sourceElementId === props.elementId),
+)
+
+function openInInformationFlow() {
+  const pid = workspace.project?.id
+  if (!pid) return
+  void router.push({
+    name: PORTFOLIO_ROUTE_NAMES.data,
+    params: { projectId: pid },
+    query: { dview: 'flow', focus: props.elementId },
+  })
+}
+
 watch(activeTab, (tab) => {
   if (tab === 'history') {
     void fetchHistory()
+  } else if (tab === 'relations') {
+    void fetchAppFlows()
   }
 })
 
 onMounted(() => {
   if (activeTab.value === 'history') {
     void fetchHistory()
+  } else if (activeTab.value === 'relations') {
+    void fetchAppFlows()
   }
 })
 
@@ -1952,6 +2014,70 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
               </div>
             </div>
           </section>
+
+          <!-- Informationsflüsse dieser Applikation (REQ-AN-01 IF-06) -->
+          <section class="sub-card">
+            <div class="if-card-head">
+              <h4 class="sub-card-title"><Network :size="14" /> Informationsflüsse dieser Applikation</h4>
+              <button type="button" class="btn btn-xs btn-secondary" @click="openInInformationFlow">
+                <Network :size="12" />
+                Im Informationsfluss öffnen
+              </button>
+            </div>
+
+            <div v-if="loadingAppFlows && !appFlowData" class="muted-note">
+              Informationsflüsse werden geladen …
+            </div>
+            <template v-else>
+              <div v-if="appFlowNode && appFlowNode.hubClassification !== 'None'" class="if-hub-notice" :class="appFlowNode.hubClassification === 'HiddenHub' ? 'warn' : 'info'">
+                <AlertTriangle v-if="appFlowNode.hubClassification === 'HiddenHub'" :size="13" />
+                <Layers v-else :size="13" />
+                <span>
+                  <strong>{{ INFORMATION_FLOW_HUB_LABELS[appFlowNode.hubClassification] }}:</strong>
+                  {{ appFlowNode.distinctPartnerCount }} Partner (Betweenness {{ appFlowNode.betweennessCentrality.toFixed(2) }})
+                  <template v-if="appFlowNode.hubReasons.length > 0">
+                    – {{ appFlowNode.hubReasons[0] }}
+                  </template>
+                </span>
+              </div>
+
+              <div class="relations-grid">
+                <div class="rel-box">
+                  <div class="rel-label">Eingehende Informationsflüsse ({{ appIncomingFlows.length }})</div>
+                  <div v-if="appIncomingFlows.length === 0" class="muted-note">Keine eingehenden Flüsse</div>
+                  <div v-else class="if-flow-list">
+                    <div v-for="edge in appIncomingFlows" :key="edge.edgeKey" class="if-flow-row">
+                      <button type="button" class="succ-link" @click="nav.openApplication(edge.sourceElementId)">
+                        ← {{ appFlowNodeById.get(edge.sourceElementId)?.title ?? edge.sourceElementId }}
+                      </button>
+                      <span class="if-flow-meta">{{ INFORMATION_FLOW_COUPLING_LABELS[edge.couplingType] }}</span>
+                      <span v-if="edge.isFragileP2p" class="if-flow-p2p">⚡ Fragil</span>
+                      <span v-if="edge.exchangedObjects.length > 0" class="if-flow-objs">
+                        {{ edge.exchangedObjects.map((o) => o.title).join(', ') }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="rel-box">
+                  <div class="rel-label">Ausgehende Informationsflüsse ({{ appOutgoingFlows.length }})</div>
+                  <div v-if="appOutgoingFlows.length === 0" class="muted-note">Keine ausgehenden Flüsse</div>
+                  <div v-else class="if-flow-list">
+                    <div v-for="edge in appOutgoingFlows" :key="edge.edgeKey" class="if-flow-row">
+                      <button type="button" class="succ-link" @click="nav.openApplication(edge.targetElementId)">
+                        → {{ appFlowNodeById.get(edge.targetElementId)?.title ?? edge.targetElementId }}
+                      </button>
+                      <span class="if-flow-meta">{{ INFORMATION_FLOW_COUPLING_LABELS[edge.couplingType] }}</span>
+                      <span v-if="edge.isFragileP2p" class="if-flow-p2p">⚡ Fragil</span>
+                      <span v-if="edge.exchangedObjects.length > 0" class="if-flow-objs">
+                        {{ edge.exchangedObjects.map((o) => o.title).join(', ') }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </section>
         </template>
 
         <!-- Tab: Historie -->
@@ -2956,5 +3082,72 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.if-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.if-hub-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.if-hub-notice.warn {
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+}
+
+.if-hub-notice.info {
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+}
+
+.if-flow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.if-flow-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.if-flow-meta {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.if-flow-p2p {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.if-flow-objs {
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 </style>

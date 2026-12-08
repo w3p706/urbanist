@@ -406,7 +406,9 @@ public sealed class AiModelContextBuilder
         sb.AppendLine("- `Access`: Behavior / Active Structure -> Passive Structure (BusinessObject / DataObject / Artifact), optional `accessType`: Access | Read | Write | ReadWrite.");
         sb.AppendLine("- `Flow` / `Triggering`: Datenfluss bzw. zeitliche/kausale Auslösung zwischen aktiven Struktur- oder Verhaltenselementen.");
         sb.AppendLine("- `Influence`: Quelle -> Motivationselement (Goal, Requirement, Principle, Driver, Outcome), optional `influenceModifier` wie \"+\", \"++\", \"-\".");
-        sb.AppendLine("- WICHTIG: Verwende bei ArchiMate KEIN `parentRefId` (immer `null` bzw. weglassen). ArchiMate-Knoten werden im Diagramm NICHT als visuelle Container verschachtelt – bilde Verschachtelungen/Gruppierungen (z. B. übergeordneter ValueStream -> Teil-ValueStreams, Grouping -> Elemente) immer über explizite `Composition`- oder `Aggregation`-Beziehungen ab!");
+        sb.AppendLine("- Container: Lege Elemente über `parentRefId` (refId/tempId des Containers) optisch in einen Container. Erlaubte Container sind NUR `ArchiMate_Grouping`, `ArchiMate_Location`, `ArchiMate_Node` und `ArchiMate_Plateau`; bei allen anderen Elementen ist `parentRefId` immer `null`.");
+        sb.AppendLine("- WICHTIG: Ziehe KEINE `Composition`- oder `Aggregation`-Beziehung von einem `ArchiMate_Grouping` zu den Elementen, die darin liegen – die Verschachtelung zeigt die Zugehörigkeit bereits. Verbinde ein Grouping nur dann mit Beziehungen, wenn es fachlich nötig ist.");
+        sb.AppendLine("- Hierarchien ohne Container (z. B. übergeordneter ValueStream -> Teil-ValueStreams, Capability -> Teil-Capabilities) bildest du über explizite `Composition`- oder `Aggregation`-Beziehungen ab, nicht über `parentRefId`.");
         if (!string.IsNullOrWhiteSpace(requestedViewType))
         {
             sb.AppendLine($"- Verwende genau den gewünschten Viewpoint `{requestedViewType}`.");
@@ -418,9 +420,10 @@ public sealed class AiModelContextBuilder
         var exampleViewType = !string.IsNullOrWhiteSpace(requestedViewType)
             ? requestedViewType
             : DefaultViewTypeForNotation(notation);
-        var isBpmn = notation == ModelNotations.Bpmn;
-        var reuseParentField = isBpmn ? ",\n      \"parentRefId\": null" : string.Empty;
-        var createParentField = isBpmn ? "\n      \"parentRefId\": null," : string.Empty;
+        // BPMN (structural containment) and ArchiMate (visual containers); UML drafts stay flat
+        var supportsParentRef = notation != ModelNotations.Uml;
+        var reuseParentField = supportsParentRef ? ",\n      \"parentRefId\": null" : string.Empty;
+        var createParentField = supportsParentRef ? "\n      \"parentRefId\": null," : string.Empty;
 
         sb.AppendLine("## AUSGABEFORMAT (STRIKTES JSON, KEINE KOORDINATEN)");
         sb.AppendLine("Gib KEINE x/y/width/height-Koordinaten aus – das Layout wird automatisch berechnet.");

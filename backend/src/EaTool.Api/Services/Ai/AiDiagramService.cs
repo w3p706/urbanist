@@ -1448,8 +1448,9 @@ public sealed class AiDiagramService
             rawParentRefByCanonical[newRefId] = rawEl.ParentRefId?.Trim();
         }
 
-        // Resolve and validate ParentRefId containment (strictly BPMN containers & BoundaryEvents only;
-        // ArchiMate/UML nodes are flat on the canvas and express hierarchy via semantic relationships)
+        // Resolve and validate ParentRefId containment: structural for BPMN containers & BoundaryEvents,
+        // visual enclosure for ArchiMate_Grouping/Location/Node/Plateau and UML packages/frames (see DiagramContainment).
+        // Visual enclosure needs both nodes to be newly placed; otherwise the hint falls back to a semantic relationship.
         var resolvedElements = new Dictionary<string, AiStagedElementDto>(StringComparer.Ordinal);
         var strippedNonBpmnParents = new List<(string ParentRefId, string ChildRefId)>();
         foreach (var (refId, el) in stagedByRef)
@@ -1465,7 +1466,9 @@ public sealed class AiDiagramService
                 if (candidateParent is not null && candidateParent != refId &&
                     stagedByRef.TryGetValue(candidateParent, out var parentEl))
                 {
-                    if (IsAllowedAiParentChild(parentEl.ElementType, el.ElementType, out var parentErr))
+                    var containment = DiagramContainment.Resolve(parentEl.ElementType, el.ElementType, out var parentErr);
+                    if (containment == ContainmentMode.Structural ||
+                        (containment == ContainmentMode.Visual && !parentEl.AlreadyOnTargetView && !el.AlreadyOnTargetView))
                     {
                         resolvedParent = candidateParent;
                     }
@@ -1803,15 +1806,17 @@ public sealed class AiDiagramService
                     connectedPairs.Add((childRef, parentRef));
 
                     warnings.Add(
-                        $"Container-Verschachtelung „{childEl.Title}“ in „{parentEl.Title}“ wurde als {convertedRelType}-Beziehung übernommen (ArchiMate nutzt keine unsichtbare Knoten-Gruppierung).");
+                        $"Container-Verschachtelung „{childEl.Title}“ in „{parentEl.Title}“ wurde als {convertedRelType}-Beziehung übernommen („{parentEl.Title}“ ist hier kein Container).");
                 }
                 else
                 {
                     warnings.Add(
-                        $"Verschachtelung ignoriert ({childEl.Title} in {parentEl.Title}): Verschachtelte Container (parentRefId) werden nur innerhalb von BPMN-Containern unterstützt.");
+                        $"Verschachtelung ignoriert ({childEl.Title} in {parentEl.Title}): „{parentEl.Title}“ kann dieses Element hier nicht als Container aufnehmen.");
                 }
             }
         }
+
+        NestGroupingMembers(resolvedElements, stagedRelationships, warnings);
 
         return new ResolvedDraft(
             proposedViewName,
@@ -1907,6 +1912,62 @@ public sealed class AiDiagramService
         var bIdx = b.IndexOf('_');
         if (aIdx <= 0 || bIdx <= 0) return false;
         return a[..aIdx].Equals(b[..bIdx], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An ArchiMate_Grouping shows its members by enclosing them. Composition/Aggregation edges from a Grouping
+    /// to its members would only duplicate that nesting and clutter the view, so new ones are turned into
+    /// visual nesting (members without a container) or dropped (members already nested in that Grouping).
+    /// Existing relationships and Groupings already placed on the target view are left untouched.
+    /// </summary>
+    private static void NestGroupingMembers(
+        Dictionary<string, AiStagedElementDto> elements,
+        List<AiStagedRelationshipDto> relationships,
+        List<string> warnings)
+    {
+        bool IsAncestorOrSelf(string candidateAncestor, string refId)
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            string? cur = refId;
+            while (cur is not null && visited.Add(cur))
+            {
+                if (cur == candidateAncestor) return true;
+                cur = elements.TryGetValue(cur, out var e) ? e.ParentRefId : null;
+            }
+            return false;
+        }
+
+        relationships.RemoveAll(rel =>
+        {
+            if (rel.IsExisting ||
+                (rel.RelationshipType != RelationshipTypes.Composition &&
+                 rel.RelationshipType != RelationshipTypes.Aggregation) ||
+                !elements.TryGetValue(rel.SourceRefId, out var grouping) ||
+                grouping.ElementType != ElementTypes.ArchiMateGrouping ||
+                grouping.AlreadyOnTargetView ||
+                !elements.TryGetValue(rel.TargetRefId, out var member) ||
+                member.AlreadyOnTargetView)
+            {
+                return false;
+            }
+
+            if (member.ParentRefId == rel.SourceRefId)
+            {
+                warnings.Add($"{rel.RelationshipType}-Beziehung „{grouping.Title}“ → „{member.Title}“ weggelassen: Das Element liegt bereits im Grouping.");
+                return true;
+            }
+
+            if (member.ParentRefId is null &&
+                !IsAncestorOrSelf(rel.TargetRefId, rel.SourceRefId) &&
+                DiagramContainment.Resolve(grouping.ElementType, member.ElementType, out _) == ContainmentMode.Visual)
+            {
+                elements[rel.TargetRefId] = member with { ParentRefId = rel.SourceRefId };
+                warnings.Add($"{rel.RelationshipType}-Beziehung „{grouping.Title}“ → „{member.Title}“ als Verschachtelung im Grouping dargestellt.");
+                return true;
+            }
+
+            return false;
+        });
     }
 
     private static bool IsAllowedAiParentChild(string parentElementType, string childElementType, out string? error)

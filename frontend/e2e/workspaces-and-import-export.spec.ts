@@ -48,7 +48,7 @@ test('create workspace, rename, import sample JSON, export JSON, and delete work
   await importBtn.click()
 
   // Non-empty workspace automatically replaces the import form with the blocked hint
-  await expect(page.getByText('Ein Import ist nur in einen leeren Workspace möglich.')).toBeVisible()
+  await expect(page.getByText('Ein JSON-Import ist nur in einen leeren Workspace möglich.')).toBeVisible()
 
   // Switch back to Modell and verify explorer is populated
   await openWorkspaceArea(page, 'Modell')

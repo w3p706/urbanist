@@ -51,13 +51,16 @@ import {
   type BpmnEventDefinition,
   type BpmnLoopCharacteristic,
   type ElementTagDto,
+  type ModelElementDto,
 } from '@/types/models'
 import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
 import MarkdownNotesField from '@/components/MarkdownNotesField.vue'
 import EntityOwnershipPanel from '@/components/governance/EntityOwnershipPanel.vue'
 import SynchronizationPointSection from '@/components/SynchronizationPointSection.vue'
+import ElementLinkRow from '@/components/inspector/ElementLinkRow.vue'
 import InspectorSection from '@/components/inspector/InspectorSection.vue'
 import InspectorSectionNav from '@/components/inspector/InspectorSectionNav.vue'
+import UnsavedHint from '@/components/inspector/UnsavedHint.vue'
 import {
   ELEMENT_SECTION_ORDER,
   INSPECTOR_SECTION_LABELS,
@@ -70,11 +73,14 @@ import {
 import { elementHasNotationSection } from '@/utils/elementDetailTabs'
 import { getRecommendationStyle } from '@/utils/portfolioCalculator'
 import { formatDataMissingField, formatRetention } from '@/utils/dataPortfolio'
+import { stashFailedDraft, takeFailedDraft } from '@/utils/inspectorDraftRecovery'
 
 /**
  * Property sections of a model element (identity, usage, description, ownership, notation, data, catalog, tags,
  * layout). Used by the context panel for the selected element and by the element editor popup. Unsaved input is kept
- * while the same element updates remotely; switching to another element drops it.
+ * while the same element updates remotely. With `autoSaveOnLeave` (context panel), switching to another element or
+ * closing the form saves the input of the element left behind; if that fails, the element is selected again and the
+ * input restored.
  */
 const props = withDefaults(
   defineProps<{
@@ -91,8 +97,17 @@ const props = withDefaults(
      * saves every tab with one button.
      */
     flat?: boolean
+    /** Save unsaved input automatically when the form switches to another element or is closed. */
+    autoSaveOnLeave?: boolean
   }>(),
-  { nodeId: null, hiddenSections: () => [], visibleSections: undefined, showNav: true, flat: false },
+  {
+    nodeId: null,
+    hiddenSections: () => [],
+    visibleSections: undefined,
+    showNav: true,
+    flat: false,
+    autoSaveOnLeave: false,
+  },
 )
 
 const emit = defineEmits<{
@@ -195,12 +210,81 @@ const formBpmnDataState = ref('')
 const formTags = ref<ElementTagDto[]>([])
 const isDirty = ref(false)
 const savingElement = ref(false)
+const savingExternalUrl = ref(false)
 const copiedUuid = ref(false)
 
 watch(isDirty, (dirty) => emit('dirty-change', dirty))
+/** Set while unmounting: the form no longer shows anything, whatever `formElementId` still says. */
+let unmounting = false
 onBeforeUnmount(() => {
+  unmounting = true
+  // The isDirty watcher no longer runs once unmounting: tell the parent directly
   if (isDirty.value) emit('dirty-change', false)
+  void autoSaveLeftElement()
 })
+
+/** Snapshot of the form input, so it can be saved for an element that is no longer shown. */
+interface ElementFormDraft {
+  packageId: string
+  title: string
+  alias: string
+  description: string
+  notes: string
+  stereotype: string
+  attributesText: string
+  operationsText: string
+  bpmnEventDef: BpmnEventDefinition
+  bpmnIsInterrupting: boolean
+  bpmnLoop: BpmnLoopCharacteristic
+  bpmnIsForCompensation: boolean
+  bpmnIsAdHoc: boolean
+  bpmnIsExpanded: boolean
+  bpmnIsCollection: boolean
+  bpmnDataState: string
+  tags: ElementTagDto[]
+}
+
+function captureDraft(): ElementFormDraft {
+  return {
+    packageId: formPackageId.value,
+    title: formTitle.value,
+    alias: formAlias.value,
+    description: formDescription.value,
+    notes: formNotes.value,
+    stereotype: formStereotype.value,
+    attributesText: formAttributesText.value,
+    operationsText: formOperationsText.value,
+    bpmnEventDef: formBpmnEventDef.value,
+    bpmnIsInterrupting: formBpmnIsInterrupting.value,
+    bpmnLoop: formBpmnLoop.value,
+    bpmnIsForCompensation: formBpmnIsForCompensation.value,
+    bpmnIsAdHoc: formBpmnIsAdHoc.value,
+    bpmnIsExpanded: formBpmnIsExpanded.value,
+    bpmnIsCollection: formBpmnIsCollection.value,
+    bpmnDataState: formBpmnDataState.value,
+    tags: formTags.value.map((t) => ({ key: t.key, value: t.value })),
+  }
+}
+
+function applyDraft(draft: ElementFormDraft) {
+  formPackageId.value = draft.packageId
+  formTitle.value = draft.title
+  formAlias.value = draft.alias
+  formDescription.value = draft.description
+  formNotes.value = draft.notes
+  formStereotype.value = draft.stereotype
+  formAttributesText.value = draft.attributesText
+  formOperationsText.value = draft.operationsText
+  formBpmnEventDef.value = draft.bpmnEventDef
+  formBpmnIsInterrupting.value = draft.bpmnIsInterrupting
+  formBpmnLoop.value = draft.bpmnLoop
+  formBpmnIsForCompensation.value = draft.bpmnIsForCompensation
+  formBpmnIsAdHoc.value = draft.bpmnIsAdHoc
+  formBpmnIsExpanded.value = draft.bpmnIsExpanded
+  formBpmnIsCollection.value = draft.bpmnIsCollection
+  formBpmnDataState.value = draft.bpmnDataState
+  formTags.value = draft.tags.map((t) => ({ ...t }))
+}
 
 function syncElementFormFromStore(el: typeof element.value) {
   if (!el) {
@@ -244,6 +328,49 @@ function syncElementFormFromStore(el: typeof element.value) {
   formBpmnDataState.value = el.bpmnDataState || ''
   formTags.value = (el.tags || []).map((t) => ({ key: t.key, value: t.value }))
   isDirty.value = false
+  // Input whose automatic save failed when this element was left comes back, still unsaved
+  const failed = takeFailedDraft<ElementFormDraft>(elementDraftKey(el.id))
+  if (failed) {
+    applyDraft(failed)
+    isDirty.value = true
+  }
+}
+
+function elementDraftKey(id: string) {
+  return `element:${id}`
+}
+
+/**
+ * Saves the input of the element being left (switch, close, leaving the workspace). The draft is taken synchronously,
+ * so the caller may move on right away. Resolves false if the save failed.
+ */
+function autoSaveLeftElement(): Promise<boolean> {
+  if (!props.autoSaveOnLeave || !isDirty.value || !formElementId.value) return Promise.resolve(true)
+  const id = formElementId.value
+  const draft = captureDraft()
+  isDirty.value = false
+  return autoSaveElementDraft(id, draft)
+}
+
+async function autoSaveElementDraft(id: string, draft: ElementFormDraft): Promise<boolean> {
+  const el = workspace.elementById.get(id)
+  if (!el || !workspace.canEditElement(id)) return true
+  const label = draft.title.trim() || el.title
+  const ok = await persistElementDraft(el, draft, {
+    success: `Änderungen an «${label}» gespeichert.`,
+    failurePrefix: `Änderungen an «${label}» nicht gespeichert`,
+  })
+  if (ok || !workspace.elementById.has(id)) return ok
+  if (!unmounting && formElementId.value === id) {
+    // Still shown: the input is still in the form
+    isDirty.value = true
+    return false
+  }
+  // Bring the element back with the input, so nothing is lost silently
+  stashFailedDraft(elementDraftKey(id), draft)
+  workspace.selectElement(id)
+  workspace.setInspectorTab('properties')
+  return false
 }
 
 // Re-sync when switching element, or when the same element updates remotely while NOT dirty
@@ -251,10 +378,14 @@ watch(
   element,
   (el) => {
     if (!el) {
+      void autoSaveLeftElement()
       syncElementFormFromStore(null)
       return
     }
-    if (el.id !== formElementId.value || !isDirty.value) {
+    if (el.id !== formElementId.value) {
+      void autoSaveLeftElement()
+      syncElementFormFromStore(el)
+    } else if (!isDirty.value) {
       syncElementFormFromStore(el)
     }
   },
@@ -265,6 +396,18 @@ const elementViews = computed(() => (element.value ? workspace.getViewsForElemen
 const elementRelationships = computed(() =>
   element.value ? workspace.getRelationshipsForElement(element.value.id) : [],
 )
+
+const exchangedInFlows = computed(() => {
+  const el = element.value
+  if (!el || !isDataElementType(el.elementType)) return []
+  return workspace.relationships
+    .filter((r) => r.relationshipType === 'Flow' && r.exchangedObjectIds?.includes(el.id))
+    .map((rel) => ({
+      rel,
+      sourceTitle: workspace.elementById.get(rel.sourceElementId)?.title ?? 'Unbekannt',
+      targetTitle: workspace.elementById.get(rel.targetElementId)?.title ?? 'Unbekannt',
+    }))
+})
 
 const selectedElementMeta = computed(() => (element.value ? ELEMENT_TYPE_META[element.value.elementType] : null))
 const selectedElementIsUml = computed(() => (element.value ? isUmlElement(element.value.elementType) : false))
@@ -482,89 +625,108 @@ async function copyUuid(id: string) {
 async function saveElement(): Promise<boolean> {
   const el = element.value
   if (!el) return false
-  if (!formTitle.value.trim()) {
-    toast.error('Titel darf nicht leer sein.')
+  savingElement.value = true
+  try {
+    const ok = await persistElementDraft(el, captureDraft(), { success: 'Element gespeichert.' })
+    if (ok) isDirty.value = false
+    return ok
+  } finally {
+    savingElement.value = false
+  }
+}
+
+/** Writes a draft to `el` (which need not be the element shown any more); toasts the outcome. */
+async function persistElementDraft(
+  el: ModelElementDto,
+  draft: ElementFormDraft,
+  messages: { success: string; failurePrefix?: string },
+): Promise<boolean> {
+  const fail = (message: string) => {
+    toast.error(messages.failurePrefix ? `${messages.failurePrefix}: ${message}` : message)
     return false
   }
+  if (!draft.title.trim()) return fail('Titel darf nicht leer sein.')
 
-  const cleanedTags = formTags.value
+  const type = el.elementType
+  const meta = ELEMENT_TYPE_META[type]
+  const isBpmnActivity = isBpmnActivityType(type)
+  const isBpmnSubProcess = isBpmnSubProcessType(type)
+
+  const cleanedTags = draft.tags
     .map((t) => ({ key: t.key.trim(), value: t.value.trim() }))
     .filter((t) => t.key.length > 0)
 
-  const cleanedAttributes = formAttributesText.value
+  const cleanedAttributes = draft.attributesText
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.length > 0)
 
-  const cleanedOperations = formOperationsText.value
+  const cleanedOperations = draft.operationsText
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.length > 0)
 
-  savingElement.value = true
   try {
     // Column-granular PATCH: only send fields that actually changed so concurrent editors don't clobber each other
     const patch: Parameters<typeof workspace.updateElement>[1] = {}
-    if (formTitle.value.trim() !== el.title) patch.title = formTitle.value.trim()
-    if (formPackageId.value && formPackageId.value !== el.packageId) patch.packageId = formPackageId.value
-    if (formAlias.value.trim() !== (el.alias || '')) patch.alias = formAlias.value.trim()
-    if (formDescription.value.trim() !== (el.description || '')) patch.description = formDescription.value.trim()
-    if (formNotes.value !== (el.notes || '')) patch.notes = formNotes.value
+    if (draft.title.trim() !== el.title) patch.title = draft.title.trim()
+    if (draft.packageId && draft.packageId !== el.packageId) patch.packageId = draft.packageId
+    if (draft.alias.trim() !== (el.alias || '')) patch.alias = draft.alias.trim()
+    if (draft.description.trim() !== (el.description || '')) patch.description = draft.description.trim()
+    if (draft.notes !== (el.notes || '')) patch.notes = draft.notes
 
     const prevTagsJson = JSON.stringify((el.tags || []).map((t) => ({ key: t.key, value: t.value })))
     if (JSON.stringify(cleanedTags) !== prevTagsJson) patch.tags = cleanedTags
 
-    if ((selectedElementIsUml.value || el.stereotype) && formStereotype.value.trim() !== (el.stereotype || '')) {
-      patch.stereotype = formStereotype.value.trim() || null
+    if ((isUmlElement(type) || el.stereotype) && draft.stereotype.trim() !== (el.stereotype || '')) {
+      patch.stereotype = draft.stereotype.trim() || null
     }
     if (
-      (selectedElementMeta.value?.supportsAttributes || (el.attributes?.length ?? 0) > 0) &&
+      (meta?.supportsAttributes || (el.attributes?.length ?? 0) > 0) &&
       JSON.stringify(cleanedAttributes) !== JSON.stringify(el.attributes || [])
     ) {
       patch.attributes = cleanedAttributes
     }
     if (
-      (selectedElementMeta.value?.supportsOperations || (el.operations?.length ?? 0) > 0) &&
+      (meta?.supportsOperations || (el.operations?.length ?? 0) > 0) &&
       JSON.stringify(cleanedOperations) !== JSON.stringify(el.operations || [])
     ) {
       patch.operations = cleanedOperations
     }
 
-    if (selectedElementIsBpmn.value) {
-      if (selectedElementIsBpmnEvent.value && formBpmnEventDef.value !== (el.bpmnEventDefinition ?? 'None')) {
-        patch.bpmnEventDefinition = formBpmnEventDef.value
+    if (isBpmnElement(type)) {
+      if (isBpmnEventType(type) && draft.bpmnEventDef !== (el.bpmnEventDefinition ?? 'None')) {
+        patch.bpmnEventDefinition = draft.bpmnEventDef
       }
       if (
-        (el.elementType === 'BPMN_StartEvent' || el.elementType === 'BPMN_BoundaryEvent') &&
-        formBpmnIsInterrupting.value !== (el.bpmnIsInterrupting !== false)
+        (type === 'BPMN_StartEvent' || type === 'BPMN_BoundaryEvent') &&
+        draft.bpmnIsInterrupting !== (el.bpmnIsInterrupting !== false)
       ) {
-        patch.bpmnIsInterrupting = formBpmnIsInterrupting.value
+        patch.bpmnIsInterrupting = draft.bpmnIsInterrupting
       }
-      if (selectedElementIsBpmnActivity.value && formBpmnLoop.value !== (el.bpmnLoopCharacteristic ?? 'None')) {
-        patch.bpmnLoopCharacteristic = formBpmnLoop.value
+      if (isBpmnActivity && draft.bpmnLoop !== (el.bpmnLoopCharacteristic ?? 'None')) {
+        patch.bpmnLoopCharacteristic = draft.bpmnLoop
       }
-      if (selectedElementIsBpmnActivity.value && formBpmnIsForCompensation.value !== Boolean(el.bpmnIsForCompensation)) {
-        patch.bpmnIsForCompensation = formBpmnIsForCompensation.value
+      if (isBpmnActivity && draft.bpmnIsForCompensation !== Boolean(el.bpmnIsForCompensation)) {
+        patch.bpmnIsForCompensation = draft.bpmnIsForCompensation
       }
-      if (selectedElementIsBpmnSubProcess.value && formBpmnIsAdHoc.value !== Boolean(el.bpmnIsAdHoc)) {
-        patch.bpmnIsAdHoc = formBpmnIsAdHoc.value
+      if (isBpmnSubProcess && draft.bpmnIsAdHoc !== Boolean(el.bpmnIsAdHoc)) {
+        patch.bpmnIsAdHoc = draft.bpmnIsAdHoc
       }
       if (
-        (selectedElementIsBpmnSubProcess.value || el.elementType === 'BPMN_Pool') &&
-        formBpmnIsExpanded.value !== (el.bpmnIsExpanded !== false)
+        (isBpmnSubProcess || type === 'BPMN_Pool') &&
+        draft.bpmnIsExpanded !== (el.bpmnIsExpanded !== false)
       ) {
-        patch.bpmnIsExpanded = formBpmnIsExpanded.value
+        patch.bpmnIsExpanded = draft.bpmnIsExpanded
       }
       if (
-        (el.elementType === 'BPMN_DataObject' ||
-          el.elementType === 'BPMN_DataInput' ||
-          el.elementType === 'BPMN_DataOutput') &&
-        formBpmnIsCollection.value !== Boolean(el.bpmnIsCollection)
+        (type === 'BPMN_DataObject' || type === 'BPMN_DataInput' || type === 'BPMN_DataOutput') &&
+        draft.bpmnIsCollection !== Boolean(el.bpmnIsCollection)
       ) {
-        patch.bpmnIsCollection = formBpmnIsCollection.value
+        patch.bpmnIsCollection = draft.bpmnIsCollection
       }
-      if (selectedElementIsBpmnData.value && formBpmnDataState.value.trim() !== (el.bpmnDataState || '')) {
-        patch.bpmnDataState = formBpmnDataState.value.trim() || null
+      if (isBpmnDataType(type) && draft.bpmnDataState.trim() !== (el.bpmnDataState || '')) {
+        patch.bpmnDataState = draft.bpmnDataState.trim() || null
       }
     }
 
@@ -572,19 +734,34 @@ async function saveElement(): Promise<boolean> {
     if (Object.keys(patch).length > 0) {
       await workspace.updateElement(el.id, patch)
     }
-    isDirty.value = false
-    toast.success('Element gespeichert.', workspace.consumeUndoToastAction(prevUndoId))
+    toast.success(messages.success, workspace.consumeUndoToastAction(prevUndoId))
     return true
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Änderungen konnten nicht gespeichert werden.')
-    return false
-  } finally {
-    savingElement.value = false
+    return fail(err instanceof Error ? err.message : 'Änderungen konnten nicht gespeichert werden.')
   }
 }
 
 function discardElementChanges() {
   syncElementFormFromStore(element.value)
+}
+
+async function saveElementExternalUrl(nextUrl: string | null) {
+  const el = element.value
+  if (!el || !canEditSelectedElement.value || savingExternalUrl.value) return
+  if ((el.externalUrl ?? null) === nextUrl) return
+  const prevUndoId = workspace.lastUndoEntryId
+  savingExternalUrl.value = true
+  try {
+    await workspace.updateElement(el.id, { externalUrl: nextUrl })
+    toast.success(
+      nextUrl ? 'Link gespeichert.' : 'Link entfernt.',
+      workspace.consumeUndoToastAction(prevUndoId),
+    )
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'Link konnte nicht gespeichert werden.')
+  } finally {
+    savingExternalUrl.value = false
+  }
 }
 
 async function deleteSelectedElement() {
@@ -758,6 +935,8 @@ const navSections = computed(() =>
 defineExpose({
   isDirty,
   save: saveElement,
+  /** Saves pending input like leaving the element does (only with `autoSaveOnLeave`); false if that failed. */
+  flush: autoSaveLeftElement,
   discard: discardElementChanges,
   jumpToSection,
   navSections,
@@ -846,7 +1025,17 @@ defineExpose({
               @keydown.enter.prevent="saveElement"
             />
           </div>
+        </fieldset>
 
+        <ElementLinkRow
+          :url="element.externalUrl"
+          :can-edit="canEditSelectedElement"
+          :saving="savingExternalUrl"
+          :entity-key="element.id"
+          @save="saveElementExternalUrl"
+        />
+
+        <fieldset :disabled="!canEditSelectedElement" class="inspector-fieldset">
           <div class="form-group">
             <label class="form-label" :for="`${uid}-alias`">Alias</label>
             <input
@@ -1046,6 +1235,28 @@ defineExpose({
             </div>
           </div>
         </div>
+
+        <template v-if="element && isDataElementType(element.elementType)">
+          <div class="usage-subhead usage-subhead-spaced">
+            <GitBranch :size="13" />
+            Ausgetauscht in Flow-Beziehungen ({{ exchangedInFlows.length }})
+          </div>
+          <div v-if="exchangedInFlows.length === 0" class="empty-hint">
+            Dieses Objekt ist keiner Flow-Beziehung zugeordnet.
+          </div>
+          <div v-else class="flow-usage-list">
+            <button
+              v-for="entry in exchangedInFlows"
+              :key="entry.rel.id"
+              type="button"
+              class="flow-usage-btn"
+              @click="workspace.selectRelationship(entry.rel.id)"
+            >
+              <span>{{ entry.sourceTitle }} → {{ entry.targetTitle }}</span>
+              <span v-if="entry.rel.name" class="alias-mini">{{ entry.rel.name }}</span>
+            </button>
+          </div>
+        </template>
       </InspectorSection>
 
       <!-- 2. Beschreibung & Notizen -->
@@ -1599,7 +1810,7 @@ defineExpose({
         </div>
       </InspectorSection>
 
-      <div v-if="canEditSelectedElement && !flat" class="inspector-save-bar">
+      <div v-if="canEditSelectedElement && !flat" class="inspector-save-bar" :class="{ 'is-dirty': isDirty }">
         <button
           class="btn btn-primary btn-sm"
           type="button"
@@ -1612,6 +1823,7 @@ defineExpose({
         <button v-if="isDirty" class="btn btn-ghost btn-sm" type="button" @click="discardElementChanges">
           Verwerfen
         </button>
+        <UnsavedHint v-if="isDirty" />
       </div>
 
       <!-- Danger zone -->

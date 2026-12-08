@@ -15,7 +15,7 @@ public enum ContainmentMode
 /// <summary>
 /// Single source of truth for which parentRefId pairs the AI/MCP draft path accepts.
 /// The visual container set mirrors <c>isPotentialContainerElement</c> in
-/// <c>frontend/src/components/DiagramCanvas.vue</c>; keep both lists in sync.
+/// <c>frontend/src/utils/diagramContainment.ts</c>; keep both lists in sync.
 /// </summary>
 public static class DiagramContainment
 {

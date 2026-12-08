@@ -90,6 +90,21 @@ public sealed class RelationshipsController : ControllerBase
         if (normalizedCrudFlags is { Length: 0 }) normalizedCrudFlags = null;
         var normalizedIsSystemOfRecord = request.IsSystemOfRecord ?? false;
 
+        var exchangedObjectIds = DeduplicatePreserveOrder(request.ExchangedObjectIds);
+        if (exchangedObjectIds.Count > 0)
+        {
+            if (!string.Equals(request.RelationshipType, RelationshipTypes.Flow, StringComparison.Ordinal))
+            {
+                return BadRequest(new { message = "exchangedObjectIds sind nur für Flow-Beziehungen zulässig." });
+            }
+
+            var exchangedError = await ValidateExchangedObjectIdsAsync(projectId, exchangedObjectIds, ct);
+            if (exchangedError is not null)
+            {
+                return BadRequest(new { message = exchangedError });
+            }
+        }
+
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 sourceElement.ElementType,
                 targetElement.ElementType,
@@ -184,9 +199,10 @@ public sealed class RelationshipsController : ControllerBase
             }
         }
 
+        var relationshipId = Guid.NewGuid();
         var relationship = new ModelRelationship
         {
-            Id = Guid.NewGuid(),
+            Id = relationshipId,
             ProjectId = projectId,
             SourceElementId = request.SourceElementId,
             TargetElementId = request.TargetElementId,
@@ -206,6 +222,16 @@ public sealed class RelationshipsController : ControllerBase
             CrudFlags = normalizedCrudFlags,
             IsSystemOfRecord = normalizedIsSystemOfRecord
         };
+
+        for (var i = 0; i < exchangedObjectIds.Count; i++)
+        {
+            relationship.ExchangedObjects.Add(new RelationshipExchangedObject
+            {
+                RelationshipId = relationshipId,
+                ElementId = exchangedObjectIds[i],
+                SortOrder = i
+            });
+        }
 
         ViewEdge? viewEdge = null;
 
@@ -258,6 +284,7 @@ public sealed class RelationshipsController : ControllerBase
         var rel = await _db.ModelRelationships
             .Include(r => r.SourceElement)
             .Include(r => r.TargetElement)
+            .Include(r => r.ExchangedObjects)
             .SingleOrDefaultAsync(r => r.Id == relationshipId && r.ProjectId == projectId, ct);
 
         if (rel is null)
@@ -340,6 +367,31 @@ public sealed class RelationshipsController : ControllerBase
             ? request.IsSystemOfRecord
             : (typeChanged && newType != RelationshipTypes.Access ? false : rel.IsSystemOfRecord);
 
+        List<Guid>? desiredExchangedObjectIds = null;
+        if (!string.Equals(newType, RelationshipTypes.Flow, StringComparison.Ordinal))
+        {
+            if (request.ExchangedObjectIdsSpecified && request.ExchangedObjectIds is { Count: > 0 })
+            {
+                return BadRequest(new { message = "exchangedObjectIds sind nur für Flow-Beziehungen zulässig." });
+            }
+            if (rel.ExchangedObjects.Count > 0)
+            {
+                desiredExchangedObjectIds = new List<Guid>();
+            }
+        }
+        else if (request.ExchangedObjectIdsSpecified)
+        {
+            desiredExchangedObjectIds = DeduplicatePreserveOrder(request.ExchangedObjectIds);
+            if (desiredExchangedObjectIds.Count > 0)
+            {
+                var exchangedError = await ValidateExchangedObjectIdsAsync(projectId, desiredExchangedObjectIds, ct);
+                if (exchangedError is not null)
+                {
+                    return BadRequest(new { message = exchangedError });
+                }
+            }
+        }
+
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 rel.SourceElement!.ElementType,
                 rel.TargetElement!.ElementType,
@@ -381,6 +433,36 @@ public sealed class RelationshipsController : ControllerBase
         rel.ConditionExpression = newConditionExpression;
         rel.CrudFlags = newCrudFlags;
         rel.IsSystemOfRecord = newIsSystemOfRecord;
+
+        if (desiredExchangedObjectIds is not null)
+        {
+            var desiredSet = desiredExchangedObjectIds.ToHashSet();
+            var toRemove = rel.ExchangedObjects.Where(eo => !desiredSet.Contains(eo.ElementId)).ToList();
+            foreach (var item in toRemove)
+            {
+                rel.ExchangedObjects.Remove(item);
+                _db.RelationshipExchangedObjects.Remove(item);
+            }
+
+            var existingByElementId = rel.ExchangedObjects.ToDictionary(eo => eo.ElementId);
+            for (var i = 0; i < desiredExchangedObjectIds.Count; i++)
+            {
+                var elementId = desiredExchangedObjectIds[i];
+                if (existingByElementId.TryGetValue(elementId, out var existingEntry))
+                {
+                    existingEntry.SortOrder = i;
+                }
+                else
+                {
+                    rel.ExchangedObjects.Add(new RelationshipExchangedObject
+                    {
+                        RelationshipId = rel.Id,
+                        ElementId = elementId,
+                        SortOrder = i
+                    });
+                }
+            }
+        }
 
         await _db.SaveChangesAsync(ct);
 
@@ -428,6 +510,7 @@ public sealed class RelationshipsController : ControllerBase
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
         await CommentCleanupHelper.DeleteForTargetsAsync(_db, projectId, CommentTargetTypes.Relationship, [relationshipId], ct);
+        await _db.RelationshipExchangedObjects.Where(eo => eo.RelationshipId == relationshipId).ExecuteDeleteAsync(ct);
         await _db.ViewEdges.Where(e => e.RelationshipId == relationshipId).ExecuteDeleteAsync(ct);
         await _db.ModelRelationships.Where(r => r.Id == relationshipId && r.ProjectId == projectId).ExecuteDeleteAsync(ct);
 
@@ -435,5 +518,51 @@ public sealed class RelationshipsController : ControllerBase
         await _notifier.RelationshipDeletedAsync(projectId, relationshipId, ct);
 
         return NoContent();
+    }
+
+    private static List<Guid> DeduplicatePreserveOrder(IReadOnlyList<Guid>? ids)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return new List<Guid>();
+        }
+
+        var result = new List<Guid>(ids.Count);
+        var seen = new HashSet<Guid>();
+        foreach (var id in ids)
+        {
+            if (seen.Add(id))
+            {
+                result.Add(id);
+            }
+        }
+        return result;
+    }
+
+    private async Task<string?> ValidateExchangedObjectIdsAsync(
+        Guid projectId,
+        IReadOnlyList<Guid> elementIds,
+        CancellationToken ct)
+    {
+        var found = await _db.ModelElements
+            .AsNoTracking()
+            .Where(e => e.ProjectId == projectId && elementIds.Contains(e.Id))
+            .Select(e => new { e.Id, e.ElementType })
+            .ToDictionaryAsync(e => e.Id, ct);
+
+        foreach (var id in elementIds)
+        {
+            if (!found.TryGetValue(id, out var el))
+            {
+                return $"Das Element „{id:D}“ wurde in diesem Workspace nicht gefunden.";
+            }
+
+            if (!DataGovernanceElementTypes.IsSupported(el.ElementType))
+            {
+                return $"Element „{id:D}“ hat den Typ „{el.ElementType}“ und ist als ausgetauschtes Geschäftsobjekt/Datenobjekt nicht zulässig (erwartet: ArchiMate_BusinessObject oder ArchiMate_DataObject).";
+            }
+        }
+
+        return null;
     }
 }

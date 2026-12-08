@@ -255,6 +255,7 @@ public sealed class ModelElement
     public string Alias { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
+    public string? ExternalUrl { get; set; }
     public string? Stereotype { get; set; }
     public string? AttributesJson { get; set; }
     public string? OperationsJson { get; set; }
@@ -339,6 +340,17 @@ public sealed class ModelRelationship
     public ModelElement? SourceElement { get; set; }
     public ModelElement? TargetElement { get; set; }
     public ICollection<ViewEdge> ViewEdges { get; set; } = new List<ViewEdge>();
+    public ICollection<RelationshipExchangedObject> ExchangedObjects { get; set; } = new List<RelationshipExchangedObject>();
+}
+
+public sealed class RelationshipExchangedObject
+{
+    public Guid RelationshipId { get; set; }
+    public Guid ElementId { get; set; }
+    public int SortOrder { get; set; }
+
+    public ModelRelationship? Relationship { get; set; }
+    public ModelElement? Element { get; set; }
 }
 
 public sealed class DiagramView

@@ -489,7 +489,8 @@ public sealed partial class ModelAnalysisService
             EvaluateCompletenessAndNotationRule(ctx, scopedElements, scopedRelationships, activeMemberIds),
             EvaluateSpofAndTechRiskRule(ctx, scopedElements, today),
             EvaluateRedundancyAndDataSiloRule(ctx, scopedElements, today),
-            EvaluatePortfolioAndGovernanceRule(ctx, scopedElements, today)
+            EvaluatePortfolioAndGovernanceRule(ctx, scopedElements, today),
+            EvaluateIntegrationAndInformationFlowRule(projectId, ctx, scopedElementIdSet, nowUtc)
         };
 
         var passedCount = checks.Count(c => c.Status == "Passed");
@@ -1339,6 +1340,113 @@ public sealed partial class ModelAnalysisService
             Findings: findings);
     }
 
+    private static ConsistencyRuleResultDto EvaluateIntegrationAndInformationFlowRule(
+        Guid projectId,
+        ProjectGraphContext ctx,
+        HashSet<Guid> scopedElementIdSet,
+        DateTime nowUtc)
+    {
+        var appMeta = new Dictionary<Guid, InformationFlowAppMeta>();
+        foreach (var el in ctx.Elements.Where(e =>
+                     e.ElementType == ElementTypes.ArchiMateApplicationComponent ||
+                     e.ElementType == ElementTypes.ArchiMateApplicationCollaboration))
+        {
+            ctx.AppPortfolioByElementId.TryGetValue(el.Id, out var snap);
+            appMeta[el.Id] = new InformationFlowAppMeta(
+                EffectiveRecommendation: snap?.EffectiveRecommendation,
+                BusinessCriticality: snap?.BusinessCriticality,
+                LifecycleStatus: snap?.LifecycleStatus,
+                EndOfLifeDate: snap?.EndOfLifeDate,
+                OrganizationalUnit: snap?.OrganizationalUnit,
+                ApplicationCategory: snap?.ApplicationCategory,
+                OwnerDisplayName: null);
+        }
+
+        var flowInput = new InformationFlowInput
+        {
+            ProjectId = projectId,
+            GeneratedAtUtc = nowUtc,
+            Elements = ctx.Elements,
+            Relationships = ctx.Relationships,
+            WorkspaceNamesById = new Dictionary<Guid, string> { [projectId] = string.Empty },
+            PackagePathsById = ctx.PackagePaths,
+            AppMetaByElementId = appMeta,
+            ViewsByElementId = ctx.ViewsByElementId
+        };
+
+        var flow = InformationFlowCalculator.Analyze(flowInput, new InformationFlowOptions());
+        var findings = new List<ConsistencyFindingDto>();
+
+        foreach (var node in flow.Nodes.Where(n =>
+                     n.HubClassification == InformationFlowHubClassifications.HiddenHub &&
+                     scopedElementIdSet.Contains(n.ElementId)))
+        {
+            var el = ctx.ElementsById[node.ElementId];
+            findings.Add(new ConsistencyFindingDto(
+                Severity: node.HubSeverity,
+                Code: "HIDDEN_INTEGRATION_HUB",
+                Message: $"Versteckter Integrations-Hub: „{FormatElementName(el)}“ verbindet {node.DistinctPartnerCount} Applikationen (Betweenness {node.BetweennessCentrality:0.00}), ist aber nicht als Integrationsplattform deklariert.",
+                ElementId: node.ElementId,
+                ElementTitle: node.Title,
+                ElementAlias: node.Alias,
+                ElementType: node.ElementType,
+                Hint: "Integrationsplattform (z. B. API-Gateway oder Event-Broker) zwischenschalten oder Applikationskategorie prüfen, falls es sich bereits um eine Plattform handelt.",
+                CanRunImpactAnalysis: true));
+        }
+
+        foreach (var edge in flow.Edges.Where(e =>
+                     e.IsFragileP2p &&
+                     (scopedElementIdSet.Contains(e.SourceElementId) || scopedElementIdSet.Contains(e.TargetElementId))))
+        {
+            var src = ctx.ElementsById[edge.SourceElementId];
+            var tgt = ctx.ElementsById[edge.TargetElementId];
+            var arrow = edge.IsBidirectional ? "↔" : "→";
+            findings.Add(new ConsistencyFindingDto(
+                Severity: edge.P2pSeverity,
+                Code: "FRAGILE_P2P_INTEGRATION",
+                Message: $"Fragile Punkt-zu-Punkt-Kopplung: „{FormatElementName(src)}“ {arrow} „{FormatElementName(tgt)}“ ohne entkoppelnde Schnittstelle ({string.Join(", ", edge.P2pReasons)}).",
+                ElementId: src.Id,
+                ElementTitle: src.Title,
+                ElementAlias: src.Alias,
+                ElementType: src.ElementType,
+                RelationshipId: edge.RelationshipIds.Count > 0 ? edge.RelationshipIds[0] : null,
+                Hint: "Kopplung über ein Application Interface, einen Application Service oder eine Integrationsplattform entkoppeln.",
+                CanRunImpactAnalysis: true));
+        }
+
+        if (flow.Summary.EdgeCount >= 5 && flow.Summary.P2pRatioPercent >= 70m)
+        {
+            findings.Add(new ConsistencyFindingDto(
+                Severity: "Warning",
+                Code: "P2P_SPAGHETTI_LANDSCAPE",
+                Message: $"Hoher Punkt-zu-Punkt-Anteil im Workspace: {flow.Summary.P2pEdgeCount} von {flow.Summary.EdgeCount} Informationsflüssen ({flow.Summary.P2pRatioPercent:0.#} %) sind unentkoppelt.",
+                Hint: "Integrationsplattform, Application Interfaces oder Application Services einführen, um direkte Kopplungen abzubauen."));
+        }
+
+        findings = findings
+            .OrderByDescending(f => InformationFlowSeverities.Rank(f.Severity))
+            .ThenBy(f => f.Code, StringComparer.Ordinal)
+            .ThenBy(f => f.ElementTitle ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var status = findings.Any(f => f.Severity == "Error")
+            ? "Error"
+            : findings.Count > 0 ? "Warning" : "Passed";
+
+        var summary = findings.Count == 0
+            ? $"Keine versteckten Integrations-Hubs oder fragilen Punkt-zu-Punkt-Kopplungen erkannt ({flow.Summary.ApplicationCount} Applikationen, {flow.Summary.EdgeCount} Flüsse)."
+            : $"{findings.Count} Integrations- oder Datenfluss-Befund(e) erkannt ({flow.Summary.HiddenHubCount} versteckte Hubs, {flow.Summary.FragileP2pCount} fragile Punkt-zu-Punkt-Kopplungen).";
+
+        return new ConsistencyRuleResultDto(
+            RuleId: "integration-and-information-flow",
+            Category: "Integration & Datenfluss",
+            Title: "Integrations-Hubs & Punkt-zu-Punkt-Kopplungen",
+            Status: status,
+            Summary: summary,
+            FindingCount: findings.Count,
+            Findings: findings);
+    }
+
     // =========================================================================
     // SHARED MULTI-HOP DERIVATION HELPERS (ALSO REUSED BY PORTFOLIOSERVICE)
     // =========================================================================
@@ -1864,7 +1972,9 @@ public sealed partial class ModelAnalysisService
         string? LifecycleStatus,
         decimal? AnnualOperatingCost,
         string? ActivePlateauTargetStatus,
-        DateOnly? EndOfLifeDate = null);
+        DateOnly? EndOfLifeDate = null,
+        string? ApplicationCategory = null,
+        string? OrganizationalUnit = null);
 
     private sealed record CapabilityMetaSnapshot(
         string? Differentiation,
@@ -1911,6 +2021,7 @@ public sealed partial class ModelAnalysisService
 
         var relationships = await _db.ModelRelationships
             .AsNoTracking()
+            .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == projectId)
             .ToListAsync(ct);
 
@@ -2001,7 +2112,9 @@ public sealed partial class ModelAnalysisService
                 LifecycleStatus: assessment?.LifecycleStatus,
                 AnnualOperatingCost: assessment?.AnnualOperatingCost,
                 ActivePlateauTargetStatus: targetStatus,
-                EndOfLifeDate: assessment?.EndOfLifeDate);
+                EndOfLifeDate: assessment?.EndOfLifeDate,
+                ApplicationCategory: assessment?.ApplicationCategory,
+                OrganizationalUnit: assessment?.OrganizationalUnit);
         }
 
         var capMetaById = new Dictionary<Guid, CapabilityMetaSnapshot>();

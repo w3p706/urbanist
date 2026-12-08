@@ -30,6 +30,27 @@ public sealed record AdminTeamMemberDto(
 public sealed record UpsertTeamMemberRequest(
     string Role);
 
+public sealed record AdminTenantSummaryDto(
+    Guid Id,
+    string Name,
+    bool IsActive,
+    int TeamCount,
+    int MemberCount,
+    int WorkspaceCount,
+    int AdminCount);
+
+public sealed record AdminUserTenantDto(
+    Guid TenantId,
+    string TenantName,
+    bool IsTenantAdmin);
+
+public sealed record AdminUserTeamMembershipDto(
+    Guid TeamId,
+    string TeamName,
+    string Role,
+    Guid TenantId,
+    string TenantName);
+
 public sealed record AdminUserDto(
     Guid Id,
     string Email,
@@ -37,7 +58,9 @@ public sealed record AdminUserDto(
     bool IsSuperAdmin,
     bool IsActive,
     DateTime CreatedAt,
-    IReadOnlyList<UserTeamMembershipDto> Memberships);
+    IReadOnlyList<UserTeamMembershipDto> Memberships,
+    IReadOnlyList<AdminUserTenantDto>? Tenants = null,
+    IReadOnlyList<AdminUserTeamMembershipDto>? TeamMemberships = null);
 
 public sealed record CreateUserRequest(
     string Email,

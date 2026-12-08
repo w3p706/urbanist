@@ -175,6 +175,7 @@ public sealed class McpController : ControllerBase
             ? new List<ModelRelationshipDto>()
             : (await _db.ModelRelationships
                 .AsNoTracking()
+                .Include(r => r.ExchangedObjects)
                 .Where(r => r.ProjectId == grant.ProjectId && relationshipIds.Contains(r.Id))
                 .ToListAsync(ct))
                 .Select(r => r.ToDto())

@@ -94,7 +94,6 @@ export const useAuthStore = defineStore('auth', () => {
     if (previousUserId && previousUserId !== newUser.id) {
       activeTenantId.value = null
       sessionStorage.removeItem(ACTIVE_TENANT_STORAGE_KEY)
-      sessionStorage.removeItem('ea_management_tenant_id')
     }
     sessionStorage.setItem(LAST_USER_ID_STORAGE_KEY, newUser.id)
 
@@ -118,7 +117,6 @@ export const useAuthStore = defineStore('auth', () => {
   function clearSession() {
     activeTenantId.value = null
     sessionStorage.removeItem(ACTIVE_TENANT_STORAGE_KEY)
-    sessionStorage.removeItem('ea_management_tenant_id')
     sessionStorage.removeItem(LAST_USER_ID_STORAGE_KEY)
     token.value = ''
     refreshToken.value = ''

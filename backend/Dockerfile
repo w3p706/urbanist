@@ -4,7 +4,7 @@ WORKDIR /src
 
 COPY backend/EaTool.sln backend/EaTool.sln
 COPY backend/src/EaTool.Api/EaTool.Api.csproj backend/src/EaTool.Api/EaTool.Api.csproj
-COPY schemas/ea-model-v1.schema.json schemas/ea-model-v1.schema.json
+COPY schemas/ schemas/
 
 RUN dotnet restore backend/src/EaTool.Api/EaTool.Api.csproj
 
@@ -20,6 +20,6 @@ ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 COPY --from=build /app/publish ./
-COPY schemas/ea-model-v1.schema.json ./schemas/ea-model-v1.schema.json
+COPY schemas/ ./schemas/
 
 ENTRYPOINT ["dotnet", "EaTool.Api.dll"]

@@ -4,13 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Plus,
   Trash2,
-  FileJson,
+  FileCode2,
   Download,
+  Upload,
   Box,
   LayoutGrid,
   RefreshCw,
   X,
-  ShieldCheck,
+  Settings,
   Building2,
   Pencil,
   MoreHorizontal,
@@ -28,7 +29,9 @@ import MyOwnedEntitiesPanel from '@/components/governance/MyOwnedEntitiesPanel.v
 import TenantDashboard from '@/components/dashboard/TenantDashboard.vue'
 import HomeChatPanel from '@/components/home/HomeChatPanel.vue'
 import AskAiButton from '@/components/ui/AskAiButton.vue'
+import CreateWorkspaceFromJsonModal from '@/components/modals/CreateWorkspaceFromJsonModal.vue'
 import { useHomeChatSeed } from '@/composables/useHomeChatSeed'
+import { exportProjectAsArchiMate, formatArchiMateExportToast } from '@/utils/archimateExport'
 import { exportProjectAsJson } from '@/utils/projectJsonExport'
 import { TEAM_ROLE_LABELS, type MyOwnedEntitiesDto, type ProjectSummaryDto } from '@/types/models'
 
@@ -107,6 +110,7 @@ const errorMsg = ref('')
 
 // Create project modal state
 const showCreateModal = ref(false)
+const showCreateFromJsonModal = ref(false)
 const newName = ref('')
 const newDescription = ref('')
 const creating = ref(false)
@@ -123,6 +127,7 @@ const tenantTeams = computed(() => {
   return auth.memberships.filter(m => ids.includes(m.teamId))
 })
 const activeMembership = computed(() => tenantTeams.value.find(m => m.teamId === auth.activeTeamId) ?? tenantTeams.value[0])
+const editableTenantTeams = computed(() => tenantTeams.value.filter(m => m.role === 'Editor'))
 const canCreateInActiveTeam = computed(() => activeMembership.value?.role === 'Editor')
 
 function hasCardMenuActions(proj: ProjectSummaryDto): boolean {
@@ -188,6 +193,8 @@ const projectGroups = computed(() => {
 
 const tenants = ref<Awaited<ReturnType<typeof api.getTenants>>>([])
 const selectedTenant = ref(sessionStorage.getItem('ea_active_tenant_id') ?? '')
+const currentTenant = computed(() => tenants.value.find((t) => t.id === selectedTenant.value) ?? null)
+const isCurrentTenantAdmin = computed(() => Boolean(currentTenant.value?.isTenantAdmin))
 
 /** Same behaviour as the tenant menu: a tenant change resets all tenant-bound state with a full page load. */
 function selectTenant(id: string) {
@@ -281,14 +288,23 @@ function handleCardClick(projectId: string) {
 }
 
 /** The card's shortcuts lead into the matching tab of the workspace settings (REQ-IA-03 BN-42). */
-function openSettings(proj: ProjectSummaryDto, tab: 'general' | 'access' | 'data') {
+function openSettings(proj: ProjectSummaryDto, tab: 'general' | 'access' | 'data', format?: 'json' | 'archimate') {
   closeCardMenu()
-  void router.push({ name: 'project-settings', params: { projectId: proj.id, tab } })
+  void router.push({
+    name: 'project-settings',
+    params: { projectId: proj.id, tab },
+    query: format ? { format } : undefined,
+  })
 }
 
 function handleMenuExport(proj: ProjectSummaryDto) {
   closeCardMenu()
   void handleExportProject(proj)
+}
+
+function handleMenuExportArchiMate(proj: ProjectSummaryDto) {
+  closeCardMenu()
+  void handleExportProjectArchiMate(proj)
 }
 
 async function handleExportProject(proj: ProjectSummaryDto) {
@@ -299,6 +315,19 @@ async function handleExportProject(proj: ProjectSummaryDto) {
     toast.success(`Workspace als „${filename}“ exportiert.`)
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'JSON-Export fehlgeschlagen.')
+  } finally {
+    exportingProjectId.value = null
+  }
+}
+
+async function handleExportProjectArchiMate(proj: ProjectSummaryDto) {
+  if (exportingProjectId.value) return
+  exportingProjectId.value = proj.id
+  try {
+    const outcome = await exportProjectAsArchiMate(proj.id, proj.name)
+    toast.success(formatArchiMateExportToast('Workspace', outcome))
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'ArchiMate-XML-Export fehlgeschlagen.')
   } finally {
     exportingProjectId.value = null
   }
@@ -422,7 +451,7 @@ function formatDate(iso: string) {
         <div>
           <h1>Architektur-Workspaces</h1>
           <p v-if="activeMembership && activeMembership.role === 'Editor'">
-            Erstelle einen leeren Workspace (Start bei null), importiere einen JSON-Modellbestand oder
+            Erstelle einen leeren Workspace (Start bei null), importiere ein Modell per JSON oder ArchiMate-XML oder
             arbeite gemeinsam im Team in Echtzeit an ArchiMate-, UML- und BPMN-Modellen.
           </p>
           <p v-else-if="activeMembership">
@@ -437,6 +466,14 @@ function formatDate(iso: string) {
         <div class="head-actions">
           <button class="btn btn-secondary" type="button" @click="loadProjects">
             <RefreshCw :size="15" /> Aktualisieren
+          </button>
+          <button
+            v-if="editableTenantTeams.length > 0"
+            class="btn btn-secondary"
+            type="button"
+            @click="showCreateFromJsonModal = true"
+          >
+            <Upload :size="15" /> Aus Datei importieren
           </button>
           <button
             v-if="canCreateInActiveTeam"
@@ -505,20 +542,35 @@ function formatDate(iso: string) {
       <div v-else-if="!activeMembership" class="empty-state">
         <h3>Noch keinem Team zugeordnet</h3>
         <p v-if="auth.isSuperAdmin">
-          Du bist als Super Admin angemeldet. Verwalte Teams &amp; Einladungen in der Administration
-          oder ordne dich selbst einem Team zu, um dessen Workspaces zu sehen.
+          Du bist als Super Admin angemeldet. Verwalte Teams &amp; Einladungen in den Mandanten- oder
+          System-Einstellungen, oder ordne dich selbst einem Team zu, um dessen Workspaces zu sehen.
+        </p>
+        <p v-else-if="isCurrentTenantAdmin">
+          Du bist Mandanten-Admin in „{{ currentTenant?.name }}“, aber noch keinem Team zugeordnet.
+          Lege in den Mandanten-Einstellungen ein Team an oder weise dich einem Team zu.
         </p>
         <p v-else>
-          Bitte wende dich an deinen Administrator, damit du einem Team zugewiesen oder eingeladen wirst.
+          Bitte wende dich an deine Mandanten-Administration, damit du einem Team zugewiesen oder eingeladen wirst.
         </p>
-        <button
-          v-if="auth.isSuperAdmin"
-          class="btn btn-primary"
-          type="button"
-          @click="router.push({ name: 'admin' })"
-        >
-          <ShieldCheck :size="15" /> Zur Administration
-        </button>
+        <div v-if="auth.isSuperAdmin || isCurrentTenantAdmin" style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center">
+          <button
+            v-if="currentTenant && (auth.isSuperAdmin || isCurrentTenantAdmin)"
+            class="btn"
+            :class="auth.isSuperAdmin ? 'btn-secondary' : 'btn-primary'"
+            type="button"
+            @click="router.push({ name: 'tenant-admin', params: { tenantId: currentTenant.id, tab: 'teams' } })"
+          >
+            <Settings :size="15" /> Mandanten-Einstellungen
+          </button>
+          <button
+            v-if="auth.isSuperAdmin"
+            class="btn btn-primary"
+            type="button"
+            @click="router.push({ name: 'platform-admin-tenants' })"
+          >
+            <Settings :size="15" /> System-Einstellungen
+          </button>
+        </div>
       </div>
 
       <div v-else-if="projects.length === 0" class="empty-state">
@@ -603,8 +655,8 @@ function formatDate(iso: string) {
                       role="menuitem"
                       @click="openSettings(proj, 'data')"
                     >
-                      <FileJson :size="14" />
-                      <span>JSON importieren</span>
+                      <Upload :size="14" />
+                      <span>Daten importieren</span>
                     </button>
                     <button title="Katalogreferenzen werden als eigenständige Modellelemente exportiert."
                       v-else-if="!proj.isEmpty"
@@ -618,6 +670,32 @@ function formatDate(iso: string) {
                       <span>
                         {{ exportingProjectId === proj.id ? 'Exportiert …' : 'JSON exportieren' }}
                       </span>
+                    </button>
+
+                    <button
+                      v-if="!proj.isEmpty"
+                      title="ArchiMate-Bestand im Open Exchange Format (AMEFF) exportieren."
+                      class="card-menu-item"
+                      type="button"
+                      role="menuitem"
+                      :disabled="exportingProjectId === proj.id"
+                      @click="handleMenuExportArchiMate(proj)"
+                    >
+                      <FileCode2 :size="14" />
+                      <span>
+                        {{ exportingProjectId === proj.id ? 'Exportiert …' : 'ArchiMate-XML exportieren' }}
+                      </span>
+                    </button>
+
+                    <button
+                      v-if="!proj.isEmpty && proj.canManageProject"
+                      class="card-menu-item"
+                      type="button"
+                      role="menuitem"
+                      @click="openSettings(proj, 'data', 'archimate')"
+                    >
+                      <Upload :size="14" />
+                      <span>ArchiMate-XML importieren …</span>
                     </button>
 
                     <button
@@ -698,6 +776,13 @@ function formatDate(iso: string) {
     </main>
 
     <!-- Create Project Modal -->
+    <CreateWorkspaceFromJsonModal
+      v-if="showCreateFromJsonModal && editableTenantTeams.length > 0"
+      :teams="editableTenantTeams"
+      :default-team-id="activeMembership?.teamId"
+      @close="showCreateFromJsonModal = false"
+    />
+
     <div v-if="showCreateModal" class="modal-backdrop" @click.self="showCreateModal = false">
       <div class="modal-card">
         <div class="modal-header">

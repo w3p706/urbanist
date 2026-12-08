@@ -498,7 +498,7 @@ public sealed class AnalysisTests : IDisposable
             JsonOptions);
 
         Assert.NotNull(report);
-        Assert.Equal(7, report!.Summary.TotalChecks);
+        Assert.Equal(8, report!.Summary.TotalChecks);
         Assert.True(report.Summary.Metrics.MultiViewReuseCount >= 1);
         Assert.True(report.Summary.Metrics.SemanticOrphanCount >= 1);
 
@@ -643,7 +643,7 @@ public sealed class AnalysisTests : IDisposable
             var innerJson = JsonDocument.Parse(res.GetProperty("content")[0].GetProperty("text").GetString()!);
             using (innerJson)
             {
-                Assert.Equal(7, innerJson.RootElement.GetProperty("summary").GetProperty("totalChecks").GetInt32());
+                Assert.Equal(8, innerJson.RootElement.GetProperty("summary").GetProperty("totalChecks").GetInt32());
             }
         }
     }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { AiStagedElementDto, ElementType } from '@/types/models'
+import type {
+  AiDiagramDraftResponse,
+  AiStagedElementDto,
+  AiStagedRelationshipDto,
+  ElementType,
+  RelationshipType,
+} from '@/types/models'
 import {
+  computeAiDraftLayout,
   computeRowAlignedLayout,
   estimateElementSize,
   projectSemanticGridLayout,
@@ -168,5 +175,81 @@ describe('computeRowAlignedLayout', () => {
       expect(n.x % 10).toBe(0)
       expect(n.y % 10).toBe(0)
     }
+  })
+})
+
+describe('computeAiDraftLayout – visual containers', () => {
+  function rel(refId: string, sourceRefId: string, targetRefId: string, relationshipType: RelationshipType): AiStagedRelationshipDto {
+    return { refId, isExisting: false, alreadyOnTargetView: false, sourceRefId, targetRefId, relationshipType, name: '', description: '' }
+  }
+
+  function draft(elements: AiStagedElementDto[], relationships: AiStagedRelationshipDto[] = []): AiDiagramDraftResponse {
+    return {
+      mode: 'createView',
+      notation: 'ArchiMate',
+      proposedViewName: 'Test',
+      proposedViewType: 'ArchiMateLayered',
+      proposedViewDescription: '',
+      elements,
+      relationships,
+      warnings: [],
+      stats: { newElements: elements.length, reusedElements: 0, newRelationships: relationships.length, reusedRelationships: 0, repairAttempts: 0 },
+    }
+  }
+
+  function inside(
+    child: { x: number; y: number; width: number; height: number },
+    parent: { x: number; y: number; width: number; height: number },
+  ): boolean {
+    return (
+      child.x >= parent.x &&
+      child.y >= parent.y &&
+      child.x + child.width <= parent.x + parent.width &&
+      child.y + child.height <= parent.y + parent.height
+    )
+  }
+
+  it('places Grouping members inside the grown Grouping with absolute coordinates', async () => {
+    const layout = await computeAiDraftLayout(
+      draft(
+        [
+          staged('ArchiMate_Grouping', 'Kernsysteme', { refId: 'grp' }),
+          staged('ArchiMate_ApplicationComponent', 'ERP', { refId: 'erp', parentRefId: 'grp' }),
+          staged('ArchiMate_ApplicationComponent', 'CRM', { refId: 'crm', parentRefId: 'grp' }),
+          staged('ArchiMate_BusinessProcess', 'Verkauf', { refId: 'proc' }),
+        ],
+        [rel('e1', 'erp', 'crm', 'Flow'), rel('e2', 'crm', 'proc', 'Serving')],
+      ),
+      null,
+    )
+
+    const grp = layout.nodesByRef.get('grp')!
+    const erp = layout.nodesByRef.get('erp')!
+    const crm = layout.nodesByRef.get('crm')!
+    const proc = layout.nodesByRef.get('proc')!
+    expect(inside(erp, grp)).toBe(true)
+    expect(inside(crm, grp)).toBe(true)
+    expect(inside(proc, grp)).toBe(false)
+    for (const n of [grp, erp, crm, proc]) expect(n.parentRefId).toBeNull()
+  })
+
+  it('nests Groupings recursively and ignores parentRefId on non-containers', async () => {
+    const layout = await computeAiDraftLayout(
+      draft([
+        staged('ArchiMate_Grouping', 'Aussen', { refId: 'outer' }),
+        staged('ArchiMate_Grouping', 'Innen', { refId: 'inner', parentRefId: 'outer' }),
+        staged('ArchiMate_ApplicationComponent', 'ERP', { refId: 'erp', parentRefId: 'inner' }),
+        staged('ArchiMate_ValueStream', 'Haupt', { refId: 'vs' }),
+        staged('ArchiMate_ValueStream', 'Stufe', { refId: 'stage', parentRefId: 'vs' }),
+      ]),
+      null,
+    )
+
+    const outer = layout.nodesByRef.get('outer')!
+    const inner = layout.nodesByRef.get('inner')!
+    const erp = layout.nodesByRef.get('erp')!
+    expect(inside(inner, outer)).toBe(true)
+    expect(inside(erp, inner)).toBe(true)
+    expect(inside(layout.nodesByRef.get('stage')!, layout.nodesByRef.get('vs')!)).toBe(false)
   })
 })

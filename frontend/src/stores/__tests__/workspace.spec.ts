@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { DiagramViewDto, PackageDto, ProjectWorkspaceDto } from '@/types/models'
 
@@ -68,13 +68,17 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { useAuthStore } from '@/stores/auth'
 import { collaborationClient } from '@/services/signalr'
 import { ApiError } from '@/services/api'
-import type { ModelElementDto, SynchronizationPointDto } from '@/types/models'
+import type { ModelElementDto, ModelRelationshipDto, SynchronizationPointDto } from '@/types/models'
+import { buildElementInversePatch, buildRelationshipInversePatch } from '@/utils/undoHelpers'
 import { visibleAreas } from '@/utils/workspaceAreas'
+import { viewEdgeRoutingCache } from '@/utils/edgeRoutingCache'
 
 type CapturedHandlers = {
   onElementUpdated: (el: ModelElementDto) => void
   onViewUpdated: (v: DiagramViewDto) => void
   onElementDeleted: (elementId: string) => void
+  onRelationshipCreated: (rel: ModelRelationshipDto) => void
+  onRelationshipUpdated: (rel: ModelRelationshipDto) => void
   onPackageDeleted: (packageId: string) => void
   onSynchronizationPointUpdated: (dto: SynchronizationPointDto) => void
   onSynchronizationPointDeleted: (evt: { id: string; elementId: string; projectId: string }) => void
@@ -662,6 +666,47 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     expect(store.elementEditorDirty).toBe(false)
   })
 
+  it('saves pending inspector input before unloading the project, while the model is still loaded', async () => {
+    const ws = createSampleWorkspace()
+    mockGetWorkspace.mockResolvedValue(ws)
+    const store = useWorkspaceStore()
+    await store.loadProject('proj-1')
+
+    // Nothing pending: the handler is not called
+    const handler = vi.fn(async () => true)
+    const unregister = store.registerInspectorFlush(handler)
+    expect(await store.flushInspector()).toBe(true)
+    expect(handler).not.toHaveBeenCalled()
+
+    // Pending input: saved first, with the elements still in the store
+    let elementCountDuringFlush = -1
+    handler.mockImplementation(async () => {
+      elementCountDuringFlush = store.elements.length
+      return true
+    })
+    store.inspectorDirty = true
+    await store.unloadProject()
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(elementCountDuringFlush).toBe(ws.elements.length)
+    expect(store.elements).toHaveLength(0)
+
+    // A failed save is reported, so a navigation guard can stop
+    handler.mockResolvedValue(false)
+    store.inspectorDirty = true
+    expect(await store.flushInspector()).toBe(false)
+
+    // Revoked access: nothing to save any more
+    store.accessRevoked = true
+    expect(await store.flushInspector()).toBe(true)
+    store.accessRevoked = false
+
+    // After unregistering (inspector closed) the flush is a no-op
+    unregister()
+    handler.mockClear()
+    expect(await store.flushInspector()).toBe(true)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
   it('merges capability portfolio items spread-first and updates active plateau decision on config change', async () => {
     const store = useWorkspaceStore()
     await store.loadProject('proj-1')
@@ -900,6 +945,36 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     await store.runImpactAnalysis({ elementId: 'el-it', direction: 'both' })
     expect(mockGetImpactAnalysis).toHaveBeenLastCalledWith('proj-1', { elementId: 'el-it', direction: 'both' })
     expect(store.impactAnalysis?.direction).toBe('both')
+    store.clearImpactAnalysis()
+  })
+
+  it('ignores a slower earlier impact analysis response once a newer request was started', async () => {
+    const store = useWorkspaceStore()
+    await store.loadProject('proj-1')
+
+    let resolveFirst: (value: unknown) => void = () => {}
+    mockGetImpactAnalysis.mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+    mockGetImpactAnalysis.mockResolvedValueOnce({
+      rootElement: { elementId: 'el-b04' },
+      direction: 'upstream',
+      impactedElements: [],
+      impactedRelationshipIds: [],
+    })
+
+    const first = store.runImpactAnalysis({ elementId: 'el-t01', direction: 'downstream' })
+    await store.runImpactAnalysis({ elementId: 'el-b04', direction: 'upstream' })
+    expect(store.impactLoading).toBe(false)
+
+    resolveFirst({
+      rootElement: { elementId: 'el-t01' },
+      direction: 'downstream',
+      impactedElements: [],
+      impactedRelationshipIds: [],
+    })
+    await first
+
+    expect(store.impactAnalysis?.rootElement.elementId).toBe('el-b04')
+    expect(store.impactAnalysis?.direction).toBe('upstream')
     store.clearImpactAnalysis()
   })
 
@@ -1523,11 +1598,14 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       const store = useWorkspaceStore()
       await store.loadProject('proj-1')
 
+      expect(store.areaState.settings.tab).toBe('general')
+
       store.areaState.comments.status = 'resolved'
       store.areaState.comments.searchQuery = 'Angebot'
       store.areaState.portfolio.filterQuery = { q: 'Billing', missing: '1' }
       store.areaState.quality.tab = 'reviews'
       store.areaState.quality.ownership.quickTab = 'mine'
+      store.areaState.settings.tab = 'data'
 
       // Re-entering the same workspace (e.g. a reload of the model after an import) keeps the state
       await store.loadProject('proj-1')
@@ -1536,6 +1614,7 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       expect(store.areaState.portfolio.filterQuery).toEqual({ q: 'Billing', missing: '1' })
       expect(store.areaState.quality.tab).toBe('reviews')
       expect(store.areaState.quality.ownership.quickTab).toBe('mine')
+      expect(store.areaState.settings.tab).toBe('data')
 
       // Another workspace starts from the defaults
       mockGetWorkspace.mockResolvedValue({
@@ -1547,6 +1626,7 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       expect(store.areaState.portfolio.filterQuery).toEqual({})
       expect(store.areaState.quality.tab).toBe('ownership')
       expect(store.areaState.quality.ownership.quickTabInitialized).toBe(false)
+      expect(store.areaState.settings.tab).toBe('general')
     })
 
     it('resets the state when the workspace is unloaded', async () => {
@@ -1554,8 +1634,10 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       const store = useWorkspaceStore()
       await store.loadProject('proj-1')
       store.areaState.quality.reviews.onlyMissing = true
+      store.areaState.settings.tab = 'access'
       await store.unloadProject()
       expect(store.areaState.quality.reviews.onlyMissing).toBe(false)
+      expect(store.areaState.settings.tab).toBe('general')
     })
   })
 
@@ -1828,6 +1910,370 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       expect(store.activeView?.edges.find((e) => e.id === 'edge-down')?.waypoints).toEqual([])
       expect(store.aiLayoutVersion).toBe(versionBefore + 1)
       expect(store.rowLayoutAligning).toBe(false)
+    })
+  })
+
+  describe('view switching loading state', () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+
+    function installManualRaf() {
+      const queue: FrameRequestCallback[] = []
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          requestAnimationFrame: (cb: FrameRequestCallback) => {
+            queue.push(cb)
+            return queue.length
+          },
+        },
+        configurable: true,
+      })
+      return {
+        flushAll: () => {
+          while (queue.length > 0) {
+            const cb = queue.shift()!
+            cb(performance.now())
+          }
+        },
+      }
+    }
+
+    afterEach(() => {
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow)
+      } else {
+        delete (globalThis as { window?: unknown }).window
+      }
+    })
+
+    function makeHeavyNodes(viewId: string, count: number) {
+      return Array.from({ length: count }, (_, idx) => ({
+        id: `${viewId}-node-${idx}`,
+        viewId,
+        elementId: 'el-sales',
+        parentNodeId: null,
+        x: idx * 40,
+        y: 40,
+        width: 180,
+        height: 80,
+      }))
+    }
+
+    it('sets viewSwitchingToId immediately and defers activeViewId commit across paint frames for heavy views', async () => {
+      const raf = installManualRaf()
+      const ws = createSampleWorkspace()
+      ws.views.push({
+        id: 'view-heavy-b',
+        projectId: 'proj-1',
+        packageId: 'pkg-sales',
+        shortCode: 'heavy-b',
+        name: 'Grosse View B',
+        viewType: 'ArchiMateLayered',
+        description: '',
+        nodes: makeHeavyNodes('view-heavy-b', 16),
+        edges: [],
+      })
+      mockGetWorkspace.mockResolvedValue(ws)
+
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+      store.registerCanvasMounted(true)
+
+      const switchPromise = store.setActiveView('view-heavy-b')
+
+      // Immediately visible for tree feedback & canvas loading card, activeViewId not yet committed
+      expect(store.viewSwitchingToId).toBe('view-heavy-b')
+      expect(store.activeViewId).toBe('view-sales')
+
+      // Two rAF ticks commit activeViewId; viewSwitchingToId stays set until finishViewSwitch
+      raf.flushAll()
+      await switchPromise
+      expect(store.activeViewId).toBe('view-heavy-b')
+      expect(store.viewSwitchingToId).toBe('view-heavy-b')
+
+      // Mismatched finishViewSwitch is ignored; matching finish clears it
+      store.finishViewSwitch('other-view')
+      expect(store.viewSwitchingToId).toBe('view-heavy-b')
+      store.finishViewSwitch('view-heavy-b')
+      expect(store.viewSwitchingToId).toBeNull()
+    })
+
+    it('cancels stale deferred switch when clicking another view rapidly or clicking back to active view', async () => {
+      const raf = installManualRaf()
+      const ws = createSampleWorkspace()
+      ws.views.push(
+        {
+          id: 'view-heavy-b',
+          projectId: 'proj-1',
+          packageId: 'pkg-sales',
+          shortCode: 'heavy-b',
+          name: 'Grosse View B',
+          viewType: 'ArchiMateLayered',
+          description: '',
+          nodes: makeHeavyNodes('view-heavy-b', 16),
+          edges: [],
+        },
+        {
+          id: 'view-heavy-c',
+          projectId: 'proj-1',
+          packageId: 'pkg-sales',
+          shortCode: 'heavy-c',
+          name: 'Grosse View C',
+          viewType: 'ArchiMateLayered',
+          description: '',
+          nodes: makeHeavyNodes('view-heavy-c', 18),
+          edges: [],
+        },
+      )
+      mockGetWorkspace.mockResolvedValue(ws)
+
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+      store.registerCanvasMounted(true)
+
+      const firstSwitch = store.setActiveView('view-heavy-b')
+      expect(store.viewSwitchingToId).toBe('view-heavy-b')
+
+      // Rapidly switch to View C before View B finishes yielding
+      const secondSwitch = store.setActiveView('view-heavy-c')
+      expect(store.viewSwitchingToId).toBe('view-heavy-c')
+
+      raf.flushAll()
+      await Promise.all([firstSwitch, secondSwitch])
+      expect(store.activeViewId).toBe('view-heavy-c')
+      expect(store.viewSwitchingToId).toBe('view-heavy-c')
+
+      // Clicking a small view cancels a pending heavy switch synchronously without loading card
+      const thirdSwitch = store.setActiveView('view-heavy-b')
+      expect(store.viewSwitchingToId).toBe('view-heavy-b')
+      await store.setActiveView('view-it')
+      expect(store.activeViewId).toBe('view-it')
+      expect(store.viewSwitchingToId).toBeNull()
+      raf.flushAll()
+      await thirdSwitch
+      expect(store.activeViewId).toBe('view-it')
+
+      // Clicking back onto the currently active view cancels a pending heavy switch
+      const fourthSwitch = store.setActiveView('view-heavy-b')
+      expect(store.viewSwitchingToId).toBe('view-heavy-b')
+      await store.setActiveView('view-it')
+      expect(store.viewSwitchingToId).toBeNull()
+      raf.flushAll()
+      await fourthSwitch
+      expect(store.activeViewId).toBe('view-it')
+    })
+
+    it('switches small views synchronously and clears loading state on canvas unmount or project unload', async () => {
+      installManualRaf()
+      const ws = createSampleWorkspace()
+      ws.views.push({
+        id: 'view-heavy-b',
+        projectId: 'proj-1',
+        packageId: 'pkg-sales',
+        shortCode: 'heavy-b',
+        name: 'Grosse View B',
+        viewType: 'ArchiMateLayered',
+        description: '',
+        nodes: makeHeavyNodes('view-heavy-b', 16),
+        edges: [],
+      })
+      mockGetWorkspace.mockResolvedValue(ws)
+
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+      store.registerCanvasMounted(true)
+
+      await store.setActiveView('view-it')
+      expect(store.activeViewId).toBe('view-it')
+      expect(store.viewSwitchingToId).toBeNull()
+
+      store.beginViewLoading('view-heavy-b')
+      expect(store.viewSwitchingToId).toBe('view-heavy-b')
+      store.registerCanvasMounted(false)
+      expect(store.viewSwitchingToId).toBeNull()
+
+      store.beginViewLoading('view-heavy-b')
+      await store.unloadProject()
+      expect(store.viewSwitchingToId).toBeNull()
+    })
+  })
+
+  describe('externalUrl SignalR merge & undo inverse patch', () => {
+    it('preserves, updates, and clears externalUrl via SignalR onElementUpdated', async () => {
+      const ws = createSampleWorkspace()
+      mockGetWorkspace.mockResolvedValue(ws)
+
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+      const { onElementUpdated } = capturedSignalRHandlers()
+
+      const base = store.elementById.get('el-sales')!
+      onElementUpdated({
+        ...base,
+        externalUrl: 'https://wiki.firma.ch/processes/sales',
+      })
+      expect(store.elementById.get('el-sales')?.externalUrl).toBe('https://wiki.firma.ch/processes/sales')
+
+      // Partial/other update without clearing keeps externalUrl, explicit null clears it
+      onElementUpdated({
+        ...store.elementById.get('el-sales')!,
+        externalUrl: null,
+      })
+      expect(store.elementById.get('el-sales')?.externalUrl).toBeNull()
+    })
+
+    it('builds exact inverse patches for externalUrl in buildElementInversePatch', () => {
+      const base: ModelElementDto = {
+        id: 'el-1',
+        projectId: 'proj-1',
+        packageId: 'pkg-1',
+        elementType: 'ArchiMate_ApplicationComponent',
+        title: 'SAP ERP',
+        alias: '',
+        description: '',
+        tags: [],
+        updatedAt: '2026-12-07T00:00:00Z',
+        externalUrl: null,
+      }
+
+      // Setting from null -> inverse is null
+      expect(buildElementInversePatch(base, { externalUrl: 'https://wiki.firma.ch/sap' })).toEqual({
+        externalUrl: null,
+      })
+
+      // Updating from existing URL -> inverse is previous URL
+      const withUrl: ModelElementDto = { ...base, externalUrl: 'https://wiki.firma.ch/sap' }
+      expect(buildElementInversePatch(withUrl, { externalUrl: 'https://cmdb.firma.ch/sap' })).toEqual({
+        externalUrl: 'https://wiki.firma.ch/sap',
+      })
+
+      // Clearing -> inverse restores previous URL
+      expect(buildElementInversePatch(withUrl, { externalUrl: null })).toEqual({
+        externalUrl: 'https://wiki.firma.ch/sap',
+      })
+
+      // Unchanged -> returns null
+      expect(buildElementInversePatch(withUrl, { externalUrl: 'https://wiki.firma.ch/sap' })).toBeNull()
+      expect(buildElementInversePatch(base, { externalUrl: null })).toBeNull()
+
+      // Omitted from patch -> omitted from inverse
+      expect(buildElementInversePatch(withUrl, { title: 'SAP S/4HANA' })).toEqual({
+        title: 'SAP ERP',
+      })
+    })
+  })
+
+  describe('REQ-PERF-01 activeViewNodeById & routing cache lifecycle', () => {
+    it('indexes activeView nodes by id in O(1) and clears edge routing cache on unloadProject', async () => {
+      const ws = createSampleWorkspace()
+      ws.views[0].nodes = [
+        {
+          id: 'vn-1',
+          viewId: ws.views[0].id,
+          elementId: 'el-sales',
+          parentNodeId: null,
+          x: 40,
+          y: 40,
+          width: 220,
+          height: 100,
+        },
+      ]
+      mockGetWorkspace.mockResolvedValue(ws)
+
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+
+      expect(store.activeViewNodeById.get('vn-1')?.elementId).toBe('el-sales')
+      expect(store.activeViewNodeById.get('missing')).toBeUndefined()
+
+      viewEdgeRoutingCache.set(ws.views[0].id, 'fp-test', {
+        edges: new Map(),
+        sequenceBottomY: null,
+        autoActivationsByLifeline: new Map(),
+      })
+      expect(viewEdgeRoutingCache.size).toBe(1)
+
+      await store.unloadProject()
+      expect(viewEdgeRoutingCache.size).toBe(0)
+      expect(store.activeViewNodeById.size).toBe(0)
+    })
+  })
+
+  describe('REQ-AN-01 relationship exchangedObjectIds store merge, element deletion cleanup & undo', () => {
+    it('merges exchangedObjectIds spread-first via SignalR and cleans up orphaned IDs on element deletion', async () => {
+      const ws = createSampleWorkspace()
+      ws.elements.push({
+        id: 'el-bo',
+        projectId: 'proj-1',
+        packageId: 'pkg-it',
+        elementType: 'ArchiMate_BusinessObject',
+        title: 'Kundenvertrag',
+        alias: '',
+        description: '',
+        tags: [],
+        updatedAt: '2026-12-08T00:00:00Z',
+      })
+      ws.relationships.push({
+        id: 'rel-flow',
+        projectId: 'proj-1',
+        sourceElementId: 'el-it',
+        targetElementId: 'el-sales',
+        relationshipType: 'Flow',
+        name: 'Vertragsdaten',
+        description: '',
+        exchangedObjectIds: ['el-bo'],
+      })
+      mockGetWorkspace.mockResolvedValue(ws)
+
+      const store = useWorkspaceStore()
+      await store.loadProject('proj-1')
+      const handlers = capturedSignalRHandlers()
+      const revBefore = store.informationFlowRevision
+
+      // Spread-first merge preserves existing fields & updates exchangedObjectIds
+      handlers.onRelationshipUpdated({
+        id: 'rel-flow',
+        projectId: 'proj-1',
+        sourceElementId: 'el-it',
+        targetElementId: 'el-sales',
+        relationshipType: 'Flow',
+        name: 'Vertragsdaten v2',
+        description: '',
+        exchangedObjectIds: ['el-bo', 'el-sales'],
+      })
+      expect(store.relationshipById.get('rel-flow')?.exchangedObjectIds).toEqual(['el-bo', 'el-sales'])
+      expect(store.relationshipById.get('rel-flow')?.name).toBe('Vertragsdaten v2')
+      expect(store.informationFlowRevision).toBeGreaterThan(revBefore)
+
+      // Deleting the BusinessObject removes its ID from remaining Flow relationships
+      handlers.onElementDeleted('el-bo')
+      expect(store.relationshipById.get('rel-flow')?.exchangedObjectIds).toEqual(['el-sales'])
+    })
+
+    it('builds inverse patches for exchangedObjectIds in buildRelationshipInversePatch', () => {
+      const flowRel: ModelRelationshipDto = {
+        id: 'rel-1',
+        projectId: 'proj-1',
+        sourceElementId: 'a',
+        targetElementId: 'b',
+        relationshipType: 'Flow',
+        name: '',
+        description: '',
+        exchangedObjectIds: ['bo-1', 'do-1'],
+      }
+
+      // Changing exchangedObjectIds restores previous order
+      expect(buildRelationshipInversePatch(flowRel, { exchangedObjectIds: ['bo-1'] })).toEqual({
+        exchangedObjectIds: ['bo-1', 'do-1'],
+      })
+
+      // Unchanged list -> null
+      expect(buildRelationshipInversePatch(flowRel, { exchangedObjectIds: ['bo-1', 'do-1'] })).toBeNull()
+
+      // Changing relationshipType away from Flow restores previous type AND exchangedObjectIds
+      expect(buildRelationshipInversePatch(flowRel, { relationshipType: 'Triggering' })).toEqual({
+        relationshipType: 'Flow',
+        exchangedObjectIds: ['bo-1', 'do-1'],
+      })
     })
   })
 })

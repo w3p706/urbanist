@@ -13,6 +13,7 @@ import {
   type ElementType,
   type ViewType,
 } from '@/types/models'
+import { isVisualContainment } from '@/utils/diagramContainment'
 import { FREE_SHAPE_SIZE_STEP, usesFreeShapeSizeStep } from '@/utils/nodeSizing'
 
 const elk = new ELK()
@@ -136,8 +137,17 @@ export async function computeAiDraftLayout(
   return computeLayeredElkLayout(draft)
 }
 
+// Inner padding of visual containers (Grouping, Location, Node, Plateau, UML packages/frames) around their members;
+// the top padding leaves room for the container's title and icon.
+const CONTAINER_PAD_X = 40
+const CONTAINER_PAD_TOP = 60
+const CONTAINER_PAD_BOTTOM = 40
+
 /**
  * Layered Sugiyama layout (ELK) tuned for ArchiMate viewpoints & UML structure/behavior diagrams.
+ * Elements whose `parentRefId` points to a visual container are laid out inside that container first;
+ * the container then grows to enclose them and is laid out as a single block on its own level.
+ * All returned coordinates are absolute (visual nesting never sets a parent node).
  */
 async function computeLayeredElkLayout(draft: AiDiagramDraftResponse): Promise<ComputedDraftLayout> {
   const nodesByRef = new Map<string, ComputedNodeLayout>()
@@ -159,95 +169,177 @@ async function computeLayeredElkLayout(draft: AiDiagramDraftResponse): Promise<C
     sizes.set(el.refId, estimateElementSize(el))
   }
 
-  const elkChildren: ElkNode[] = draft.elements.map((el) => {
-    const size = sizes.get(el.refId)!
-    const layoutOptions: Record<string, string> = {}
-    if (isArchiView && isArchiMateElement(el.elementType)) {
-      layoutOptions['elk.partitioning.partition'] = String(getArchiMateLayerRank(el.elementType))
+  // 1. Resolve visual containment (ignore unknown parents, non-containers and cycles)
+  const visualParent = new Map<string, string>()
+  for (const el of draft.elements) {
+    const parent = el.parentRefId ? elByRef.get(el.parentRefId) : undefined
+    if (parent && parent.refId !== el.refId && isVisualContainment(parent.elementType, el.elementType)) {
+      visualParent.set(el.refId, parent.refId)
     }
-    return {
-      id: el.refId,
-      width: size.width,
-      height: size.height,
-      layoutOptions,
-    }
-  })
-
-  const elkEdges: ElkExtendedEdge[] = []
-  for (const rel of draft.relationships) {
-    if (!elByRef.has(rel.sourceRefId) || !elByRef.has(rel.targetRefId)) continue
-    if (rel.sourceRefId === rel.targetRefId) continue
-
-    const srcEl = elByRef.get(rel.sourceRefId)!
-    const tgtEl = elByRef.get(rel.targetRefId)!
-
-    // Invert upward-pointing ArchiMate/UML edges solely for ELK layering so Business/Superclasses stay on top
-    let elkSrc = rel.sourceRefId
-    let elkTgt = rel.targetRefId
-    if (isArchiView && UPWARD_ARCHIMATE_RELS.has(rel.relationshipType)) {
-      const srcRank = getArchiMateLayerRank(srcEl.elementType)
-      const tgtRank = getArchiMateLayerRank(tgtEl.elementType)
-      if (srcRank >= tgtRank) {
-        elkSrc = rel.targetRefId
-        elkTgt = rel.sourceRefId
+  }
+  for (const el of draft.elements) {
+    const seen = new Set<string>([el.refId])
+    let cur = visualParent.get(el.refId)
+    while (cur !== undefined) {
+      if (seen.has(cur)) {
+        visualParent.delete(el.refId)
+        break
       }
-    } else if (!isArchiView && !isHorizontalFlow && UPWARD_UML_RELS.has(rel.relationshipType)) {
-      elkSrc = rel.targetRefId
-      elkTgt = rel.sourceRefId
+      seen.add(cur)
+      cur = visualParent.get(cur)
+    }
+  }
+
+  const childrenOf = new Map<string | null, string[]>()
+  for (const el of draft.elements) {
+    const parent = visualParent.get(el.refId) ?? null
+    const list = childrenOf.get(parent) ?? []
+    list.push(el.refId)
+    childrenOf.set(parent, list)
+  }
+
+  /** The ancestor-or-self of `refId` that is a direct member of `level` (null = canvas root). */
+  function memberAtLevel(refId: string, level: string | null): string | null {
+    let cur: string | undefined = refId
+    while (cur !== undefined) {
+      const parent: string | null = visualParent.get(cur) ?? null
+      if (parent === level) return cur
+      cur = parent ?? undefined
+    }
+    return null
+  }
+
+  async function runElk(members: string[]): Promise<Map<string, { x: number; y: number }>> {
+    const memberSet = new Set(members)
+    const positions = new Map<string, { x: number; y: number }>()
+    const level = visualParent.get(members[0]!) ?? null
+
+    const elkChildren: ElkNode[] = members.map((refId) => {
+      const el = elByRef.get(refId)!
+      const size = sizes.get(refId)!
+      const layoutOptions: Record<string, string> = {}
+      if (isArchiView && isArchiMateElement(el.elementType)) {
+        layoutOptions['elk.partitioning.partition'] = String(getArchiMateLayerRank(el.elementType))
+      }
+      return { id: refId, width: size.width, height: size.height, layoutOptions }
+    })
+
+    const elkEdges: ElkExtendedEdge[] = []
+    for (const rel of draft.relationships) {
+      if (!elByRef.has(rel.sourceRefId) || !elByRef.has(rel.targetRefId)) continue
+      if (rel.sourceRefId === rel.targetRefId) continue
+
+      // Edges into or out of a container's members pull on the container block at this level
+      const srcMember = memberAtLevel(rel.sourceRefId, level)
+      const tgtMember = memberAtLevel(rel.targetRefId, level)
+      if (!srcMember || !tgtMember || srcMember === tgtMember) continue
+      if (!memberSet.has(srcMember) || !memberSet.has(tgtMember)) continue
+
+      const srcEl = elByRef.get(rel.sourceRefId)!
+      const tgtEl = elByRef.get(rel.targetRefId)!
+
+      // Invert upward-pointing ArchiMate/UML edges solely for ELK layering so Business/Superclasses stay on top
+      let elkSrc = srcMember
+      let elkTgt = tgtMember
+      if (isArchiView && UPWARD_ARCHIMATE_RELS.has(rel.relationshipType)) {
+        const srcRank = getArchiMateLayerRank(srcEl.elementType)
+        const tgtRank = getArchiMateLayerRank(tgtEl.elementType)
+        if (srcRank >= tgtRank) {
+          elkSrc = tgtMember
+          elkTgt = srcMember
+        }
+      } else if (!isArchiView && !isHorizontalFlow && UPWARD_UML_RELS.has(rel.relationshipType)) {
+        elkSrc = tgtMember
+        elkTgt = srcMember
+      }
+
+      elkEdges.push({ id: rel.refId, sources: [elkSrc], targets: [elkTgt] })
     }
 
-    elkEdges.push({
-      id: rel.refId,
-      sources: [elkSrc],
-      targets: [elkTgt],
-    })
-  }
+    const graph: ElkNode = {
+      id: 'root',
+      layoutOptions: {
+        'elk.algorithm': 'layered',
+        'elk.direction': isHorizontalFlow ? 'RIGHT' : 'DOWN',
+        'elk.layered.spacing.nodeNodeBetweenLayers': isHorizontalFlow ? '130' : '110',
+        'elk.spacing.nodeNode': '110',
+        'elk.spacing.componentComponent': '120',
+        'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+        ...(isArchiView ? { 'elk.partitioning.activate': 'true' } : {}),
+      },
+      children: elkChildren,
+      edges: elkEdges,
+    }
 
-  const graph: ElkNode = {
-    id: 'root',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': isHorizontalFlow ? 'RIGHT' : 'DOWN',
-      'elk.layered.spacing.nodeNodeBetweenLayers': isHorizontalFlow ? '130' : '110',
-      'elk.spacing.nodeNode': '110',
-      'elk.spacing.componentComponent': '120',
-      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-      ...(isArchiView ? { 'elk.partitioning.activate': 'true' } : {}),
-    },
-    children: elkChildren,
-    edges: elkEdges,
-  }
-
-  try {
-    const laidOut = await elk.layout(graph)
-    const offsetX = 80
-    const offsetY = 70
-    for (const child of laidOut.children ?? []) {
-      const size = sizes.get(child.id) ?? { width: 220, height: 100 }
-      nodesByRef.set(child.id, {
-        refId: child.id,
-        x: snap((child.x ?? 0) + offsetX),
-        y: snap((child.y ?? 0) + offsetY),
-        width: size.width,
-        height: size.height,
-        parentRefId: null,
+    try {
+      const laidOut = await elk.layout(graph)
+      for (const child of laidOut.children ?? []) {
+        positions.set(child.id, { x: child.x ?? 0, y: child.y ?? 0 })
+      }
+    } catch {
+      // Clean grid fallback if ELK ever encounters a degenerate graph
+      const cols = Math.max(2, Math.ceil(Math.sqrt(members.length)))
+      members.forEach((refId, idx) => {
+        positions.set(refId, { x: (idx % cols) * 290, y: Math.floor(idx / cols) * 180 })
       })
     }
-  } catch {
-    // Clean grid fallback if ELK ever encounters a degenerate graph
-    const cols = Math.max(2, Math.ceil(Math.sqrt(draft.elements.length)))
-    draft.elements.forEach((el, idx) => {
-      const size = sizes.get(el.refId)!
-      nodesByRef.set(el.refId, {
-        refId: el.refId,
-        x: snap(80 + (idx % cols) * 290),
-        y: snap(80 + Math.floor(idx / cols) * 180),
-        width: size.width,
-        height: size.height,
-        parentRefId: null,
-      })
-    })
+
+    // Normalize so the level's content starts at (0, 0)
+    let minX = Infinity
+    let minY = Infinity
+    for (const p of positions.values()) {
+      minX = Math.min(minX, p.x)
+      minY = Math.min(minY, p.y)
+    }
+    for (const [refId, p] of positions) {
+      positions.set(refId, { x: snap(p.x - minX), y: snap(p.y - minY) })
+    }
+    return positions
   }
+
+  // 2. Lay out levels bottom-up: inner members first, then grow each container to enclose them
+  const relative = new Map<string, { x: number; y: number }>()
+  async function layoutLevel(level: string | null): Promise<void> {
+    const members = childrenOf.get(level) ?? []
+    if (members.length === 0) return
+
+    for (const refId of members) {
+      const inner = childrenOf.get(refId)
+      if (!inner || inner.length === 0) continue
+      await layoutLevel(refId)
+      let innerWidth = 0
+      let innerHeight = 0
+      for (const childRef of inner) {
+        const pos = relative.get(childRef)!
+        const size = sizes.get(childRef)!
+        innerWidth = Math.max(innerWidth, pos.x + size.width)
+        innerHeight = Math.max(innerHeight, pos.y + size.height)
+      }
+      const own = sizes.get(refId)!
+      sizes.set(refId, {
+        width: Math.max(own.width, ceilTo(innerWidth + 2 * CONTAINER_PAD_X, FREE_SHAPE_SIZE_STEP)),
+        height: Math.max(own.height, ceilTo(innerHeight + CONTAINER_PAD_TOP + CONTAINER_PAD_BOTTOM, FREE_SHAPE_SIZE_STEP)),
+      })
+    }
+
+    for (const [refId, pos] of await runElk(members)) {
+      relative.set(refId, pos)
+    }
+  }
+  await layoutLevel(null)
+
+  // 3. Convert to absolute coordinates top-down
+  function place(level: string | null, originX: number, originY: number): void {
+    for (const refId of childrenOf.get(level) ?? []) {
+      const rel = relative.get(refId) ?? { x: 0, y: 0 }
+      const size = sizes.get(refId)!
+      const x = snap(originX + rel.x)
+      const y = snap(originY + rel.y)
+      nodesByRef.set(refId, { refId, x, y, width: size.width, height: size.height, parentRefId: null })
+      place(refId, x + CONTAINER_PAD_X, y + CONTAINER_PAD_TOP)
+    }
+  }
+  place(null, 80, 70)
 
   // Pick clean handles based on relative node centers
   for (const rel of draft.relationships) {

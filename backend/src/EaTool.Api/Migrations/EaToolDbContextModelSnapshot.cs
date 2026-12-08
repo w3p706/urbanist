@@ -1230,6 +1230,10 @@ namespace EaTool.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("ExternalUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
                     b.Property<DateOnly?>("LastReviewedAt")
                         .HasColumnType("date");
 
@@ -1900,6 +1904,24 @@ namespace EaTool.Api.Migrations
                     b.HasIndex("TenantId", "TeamId");
 
                     b.ToTable("ProjectTeamShares");
+                });
+
+            modelBuilder.Entity("EaTool.Api.Domain.RelationshipExchangedObject", b =>
+                {
+                    b.Property<Guid>("RelationshipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ElementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RelationshipId", "ElementId");
+
+                    b.HasIndex("ElementId");
+
+                    b.ToTable("RelationshipExchangedObjects");
                 });
 
             modelBuilder.Entity("EaTool.Api.Domain.SynchronizationPoint", b =>
@@ -3019,6 +3041,25 @@ namespace EaTool.Api.Migrations
                     b.Navigation("Team");
                 });
 
+            modelBuilder.Entity("EaTool.Api.Domain.RelationshipExchangedObject", b =>
+                {
+                    b.HasOne("EaTool.Api.Domain.ModelElement", "Element")
+                        .WithMany()
+                        .HasForeignKey("ElementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EaTool.Api.Domain.ModelRelationship", "Relationship")
+                        .WithMany("ExchangedObjects")
+                        .HasForeignKey("RelationshipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Element");
+
+                    b.Navigation("Relationship");
+                });
+
             modelBuilder.Entity("EaTool.Api.Domain.SynchronizationPoint", b =>
                 {
                     b.HasOne("EaTool.Api.Domain.AppUser", "ApproverUser")
@@ -3306,6 +3347,8 @@ namespace EaTool.Api.Migrations
 
             modelBuilder.Entity("EaTool.Api.Domain.ModelRelationship", b =>
                 {
+                    b.Navigation("ExchangedObjects");
+
                     b.Navigation("ViewEdges");
                 });
 

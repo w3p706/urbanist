@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Text;
+using EaTool.Api.Contracts;
 using EaTool.Api.Data;
 using EaTool.Api.Domain;
 using EaTool.Api.Services;
@@ -34,8 +36,63 @@ public sealed class TenantsController(EaToolDbContext db) : ControllerBase
 
     [Authorize(Policy = AuthorizationPolicies.SuperAdmin)]
     [HttpGet("~/api/admin/tenants")]
-    public async Task<IActionResult> ListAll(CancellationToken ct) =>
-        Ok(await db.Tenants.OrderBy(t => t.Name).Select(t => new { t.Id, t.Name, t.IsActive }).ToListAsync(ct));
+    public async Task<ActionResult<IReadOnlyList<AdminTenantSummaryDto>>> ListAll(CancellationToken ct)
+    {
+        var teamsByTenant = await db.Teams.AsNoTracking().IgnoreQueryFilters()
+            .GroupBy(t => t.TenantId)
+            .Select(g => new { TenantId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TenantId, x => x.Count, ct);
+        var membersByTenant = await db.TenantMemberships.AsNoTracking()
+            .GroupBy(m => m.TenantId)
+            .Select(g => new { TenantId = g.Key, MemberCount = g.Count(), AdminCount = g.Count(m => m.IsTenantAdmin) })
+            .ToDictionaryAsync(x => x.TenantId, ct);
+        var workspacesByTenant = await db.Projects.AsNoTracking().IgnoreQueryFilters()
+            .GroupBy(p => p.TenantId)
+            .Select(g => new { TenantId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TenantId, x => x.Count, ct);
+
+        var tenants = await db.Tenants.AsNoTracking()
+            .OrderBy(t => t.Name)
+            .Select(t => new { t.Id, t.Name, t.IsActive })
+            .ToListAsync(ct);
+
+        var result = tenants.Select(t =>
+        {
+            membersByTenant.TryGetValue(t.Id, out var mem);
+            return new AdminTenantSummaryDto(
+                t.Id,
+                t.Name,
+                t.IsActive,
+                teamsByTenant.GetValueOrDefault(t.Id, 0),
+                mem?.MemberCount ?? 0,
+                workspacesByTenant.GetValueOrDefault(t.Id, 0),
+                mem?.AdminCount ?? 0);
+        }).ToList();
+
+        return Ok(result);
+    }
+
+    [HttpGet("{tenantId:guid}/summary")]
+    [RequireTenantManagement]
+    public async Task<ActionResult<AdminTenantSummaryDto>> GetSummary(Guid tenantId, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tenantId, ct);
+        if (tenant is null) return NotFound();
+
+        var teamCount = await db.Teams.AsNoTracking().IgnoreQueryFilters().CountAsync(t => t.TenantId == tenantId, ct);
+        var memberCount = await db.TenantMemberships.AsNoTracking().CountAsync(m => m.TenantId == tenantId, ct);
+        var adminCount = await db.TenantMemberships.AsNoTracking().CountAsync(m => m.TenantId == tenantId && m.IsTenantAdmin, ct);
+        var workspaceCount = await db.Projects.AsNoTracking().IgnoreQueryFilters().CountAsync(p => p.TenantId == tenantId, ct);
+
+        return Ok(new AdminTenantSummaryDto(
+            tenant.Id,
+            tenant.Name,
+            tenant.IsActive,
+            teamCount,
+            memberCount,
+            workspaceCount,
+            adminCount));
+    }
 
     public sealed record UpdateTenantRequest(string? Name, bool? IsActive);
 
@@ -63,28 +120,81 @@ public sealed class TenantsController(EaToolDbContext db) : ControllerBase
         return NoContent();
     }
 
-    [Authorize(Policy = AuthorizationPolicies.SuperAdmin)]
-    [HttpGet("~/api/admin/tenants/{id:guid}/export")]
-    public async Task<IActionResult> Export(Guid id, [FromServices] ModelExportService exporter, CancellationToken ct)
+    [RequireTenantManagement]
+    [HttpGet("{tenantId:guid}/export")]
+    [HttpGet("~/api/admin/tenants/{tenantId:guid}/export")]
+    [Produces("application/json")]
+    public async Task<IActionResult> Export(Guid tenantId, [FromServices] TenantExportService exporter, CancellationToken ct)
     {
-        db.ActiveTenantId = id;
-        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-        var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct);
-        if (tenant == null) return NotFound();
-        var teams = await db.Teams.OrderBy(t => t.Name).Select(t => new { t.Id, t.Name, t.Description }).ToListAsync(ct);
-        var members = await (from m in db.TenantMemberships join u in db.Users on m.UserId equals u.Id
-                             where m.TenantId == id select new { u.Id, u.Email, u.DisplayName, m.IsTenantAdmin }).ToListAsync(ct);
-        var teamMembers = await db.TeamMembers.Select(m => new { m.TeamId, m.UserId, m.Role }).ToListAsync(ct);
-        var shares = await db.ProjectTeamShares.Select(s => new { s.ProjectId, s.TeamId, s.Role }).ToListAsync(ct);
-        var projects = await db.Projects.OrderBy(p => p.Name).Select(p => new { p.Id, p.TeamId, p.Name, p.Description }).ToListAsync(ct);
-        var workspaces = new List<object>();
-        foreach (var project in projects)
+        var result = await exporter.ExportAsync(tenantId, ct);
+        if (result is null)
         {
-            var model = await exporter.ExportAsync(project.Id, ct);
-            workspaces.Add(new { project.Id, project.TeamId, project.Name, project.Description, model = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(model!.JsonBytes) });
+            return NotFound(new { message = "Mandant nicht gefunden." });
         }
-        await tx.CommitAsync(ct);
-        return Ok(new { format = "urbanist-tenant-v1", tenant, teams, members, teamMembers, shares, workspaces });
+
+        return File(result.JsonBytes, "application/json; charset=utf-8", result.FileName);
+    }
+
+    [RequireTenantManagement]
+    [HttpGet("{tenantId:guid}/export/archimate")]
+    [HttpGet("~/api/admin/tenants/{tenantId:guid}/export/archimate")]
+    public async Task<IActionResult> ExportArchiMate(
+        Guid tenantId,
+        [FromServices] ArchiMateExchangeExportService archiMateExporter,
+        CancellationToken ct)
+    {
+        var outcome = await archiMateExporter.ExportTenantAsync(tenantId, ct);
+        if (!outcome.Found)
+        {
+            return NotFound(new { message = "Mandant nicht gefunden." });
+        }
+
+        if (!outcome.HasContent || outcome.Result is null)
+        {
+            return BadRequest(new { message = outcome.ErrorMessage ?? "Dieser Mandant enthält keine ArchiMate-Elemente für den XML-Export." });
+        }
+
+        var res = outcome.Result;
+        Response.Headers["X-Export-Skipped-Elements"] = res.SkippedElements.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Response.Headers["X-Export-Skipped-Relationships"] = res.SkippedRelationships.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Response.Headers["X-Export-Skipped-Views"] = res.SkippedViews.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return File(res.XmlBytes, "application/xml; charset=utf-8", res.FileName);
+    }
+
+    [RequireTenantManagement]
+    [HttpPost("{tenantId:guid}/import/archimate")]
+    [HttpPost("~/api/admin/tenants/{tenantId:guid}/import/archimate")]
+    [Consumes("application/xml", "text/xml")]
+    [RequestSizeLimit(50 * 1024 * 1024)]
+    public async Task<IActionResult> ImportArchiMate(
+        Guid tenantId,
+        [FromServices] ArchiMateExchangeImportService archiMateImporter,
+        [FromQuery] Guid teamId,
+        [FromQuery] string? workspaceMode,
+        [FromQuery] bool strict = false,
+        [FromQuery] bool dryRun = false,
+        CancellationToken ct = default)
+    {
+        var actorUserId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        using var reader = new StreamReader(Request.Body, Encoding.UTF8);
+        var rawXml = await reader.ReadToEndAsync(ct);
+
+        var outcome = await archiMateImporter.ImportToTenantAsync(
+            tenantId,
+            teamId,
+            rawXml,
+            workspaceMode,
+            strict,
+            dryRun,
+            actorUserId,
+            ct);
+
+        if (outcome.StatusCode == StatusCodes.Status200OK && outcome.Result is not null)
+        {
+            return Ok(outcome.Result);
+        }
+
+        return StatusCode(outcome.StatusCode, outcome.Error);
     }
 
     [Authorize(Policy = AuthorizationPolicies.SuperAdmin)]
@@ -133,7 +243,7 @@ public sealed class TenantsController(EaToolDbContext db) : ControllerBase
                   join u in db.Users on m.UserId equals u.Id
                   where m.TenantId == tenantId
                   orderby u.DisplayName
-                  select new { u.Id, u.DisplayName, u.Email, m.IsTenantAdmin }).ToListAsync(ct));
+                  select new { u.Id, u.DisplayName, u.Email, m.IsTenantAdmin, u.IsActive }).ToListAsync(ct));
 
     [HttpDelete("{tenantId:guid}/members/{userId:guid}")]
     [RequireTenantManagement]

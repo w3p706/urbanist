@@ -50,7 +50,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     GetElementDetailsAsync,
                     "get_element_details",
-                    "Lädt sämtliche Details eines einzelnen Elements (inkl. voller Beschreibung, Markdown-Notizen, Tags, UML-Attribute/-Operationen, BPMN-Eigenschaften, aller ein-/ausgehenden Beziehungen und zugehöriger Views)."),
+                    "Lädt sämtliche Details eines einzelnen Elements (inkl. voller Beschreibung, Markdown-Notizen, externem Link, Tags, UML-Attribute/-Operationen, BPMN-Eigenschaften, aller ein-/ausgehenden Beziehungen und zugehöriger Views)."),
                 RequiredScope: McpScopes.Read,
                 RequiresCommentRole: false,
                 RequiresEditRole: false,
@@ -156,6 +156,15 @@ public sealed partial class AiModelChatTools
                 Annotations: new McpToolAnnotations("Auswirkung & Abhängigkeiten", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
             new(
                 CreateTool(
+                    AnalyzeInformationFlowAsync,
+                    "analyze_information_flow",
+                    "Analysiert den konsolidierten Applikation-zu-Applikation-Informationsfluss über explizite Flow-Beziehungen, Application Interfaces/Services und CRUD-Zugriffe inkl. ausgetauschter Business/Data Objects, Erkennung versteckter Integrations-Hubs (Betweenness-Zentralität) und fragiler Punkt-zu-Punkt-Kopplungen."),
+                RequiredScope: McpScopes.Read,
+                RequiresCommentRole: false,
+                RequiresEditRole: false,
+                Annotations: new McpToolAnnotations("Informationsfluss analysieren", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
+            new(
+                CreateTool(
                     GetOwnershipQualityOverviewAsync,
                     "get_ownership_quality_overview",
                     "Liefert die Owner und den einheitlichen Qualitätsscore (0–100 %, Ampel, konkrete Mängel) aller Owner-relevanten Elemente und Views, filterbar nach eigenen, unzugewiesenen oder kritischen Entitäten."),
@@ -176,7 +185,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     CheckModelConsistencyAsync,
                     "check_model_consistency",
-                    "Führt einen strukturellen, semantischen und Konsistenz-Check über den Workspace (oder ein Package/eine View) aus: Waisen-Elemente, View-Wiederverwendungsquote, Schichtenkopplung, Principles/Goals/Gaps, Single Points of Failure, Service-/Daten-Redundanzen, White-Spot-Capabilities und Portfolio-/Ausnahme-Widersprüche."),
+                    "Führt einen strukturellen, semantischen und Konsistenz-Check über den Workspace (oder ein Package/eine View) aus: Waisen-Elemente, View-Wiederverwendungsquote, Schichtenkopplung, Principles/Goals/Gaps, Single Points of Failure, Service-/Daten-Redundanzen, White-Spot-Capabilities, Portfolio-/Ausnahme-Widersprüche sowie versteckte Integrations-Hubs und fragile Punkt-zu-Punkt-Kopplungen."),
                 RequiredScope: McpScopes.Read,
                 RequiresCommentRole: false,
                 RequiresEditRole: false,
@@ -244,7 +253,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     UpdateElementFieldsAsync,
                     "update_element_fields",
-                    "Bearbeitet gezielt Felder eines bestehenden Modellelements (Titel, Alias, Beschreibung, Markdown-Notizen komplett setzen oder anhängen, Tags zusammenführen/ersetzen/entfernen, Stereotyp, Package, Elementtyp, UML-Attribute/-Operationen, BPMN-Felder) inkl. Metamodell-Prüfung & SignalR-Live-Sync."),
+                    "Bearbeitet gezielt Felder eines bestehenden Modellelements (Titel, Alias, Beschreibung, Markdown-Notizen komplett setzen oder anhängen, externen Link setzen/entfernen, Tags zusammenführen/ersetzen/entfernen, Stereotyp, Package, Elementtyp, UML-Attribute/-Operationen, BPMN-Felder) inkl. Metamodell-Prüfung & SignalR-Live-Sync."),
                 RequiredScope: McpScopes.Write,
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
@@ -254,7 +263,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     UpdateRelationshipFieldsAsync,
                     "update_relationship_fields",
-                    "Bearbeitet gezielt Felder einer bestehenden Beziehung (Name, Beschreibung, Beziehungstyp, AccessType, InfluenceModifier, IsDirected, UML-Multiplizitäten/-Rollen/Stereotyp, BPMN DefaultFlow/ConditionExpression) inkl. Metamodell-Prüfung & SignalR-Live-Sync."),
+                    "Bearbeitet gezielt Felder einer bestehenden Beziehung (Name, Beschreibung, Beziehungstyp, AccessType, InfluenceModifier, IsDirected, CRUD-Flags/führende Quelle bei Access, exchangedObjectIds bei Flow, UML-Multiplizitäten/-Rollen/Stereotyp, BPMN DefaultFlow/ConditionExpression) inkl. Metamodell-Prüfung & SignalR-Live-Sync."),
                 RequiredScope: McpScopes.Write,
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
@@ -304,7 +313,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     CreateElementAsync,
                     "create_element",
-                    "Erstellt ein neues semantisches Modellelement (ArchiMate 3.2, OMG UML 2.5.1 oder OMG BPMN 2.0.2) in einem Package inkl. Metamodell-Validierung, Tags, Notizen und SignalR-Live-Sync."),
+                    "Erstellt ein neues semantisches Modellelement (ArchiMate 3.2, OMG UML 2.5.1 oder OMG BPMN 2.0.2) in einem Package inkl. Metamodell-Validierung, externem Link, Tags, Notizen und SignalR-Live-Sync."),
                 RequiredScope: McpScopes.Write,
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
@@ -314,7 +323,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     CreateRelationshipAsync,
                     "create_relationship",
-                    "Erstellt eine neue semantische Beziehung zwischen zwei Modellelementen im Workspace inkl. strikter ArchiMate-/UML-/BPMN-Metamodell-Prüfung und SignalR-Live-Sync."),
+                    "Erstellt eine neue semantische Beziehung zwischen zwei Modellelementen im Workspace inkl. strikter ArchiMate-/UML-/BPMN-Metamodell-Prüfung, optionalen exchangedObjectIds (bei Flow) und SignalR-Live-Sync."),
                 RequiredScope: McpScopes.Write,
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
@@ -695,6 +704,7 @@ public sealed partial class AiModelChatTools
         [Description("Optionales BPMN Expanded-Flag.")] bool? bpmnIsExpanded = null,
         [Description("Optionales BPMN Collection-Flag.")] bool? bpmnIsCollection = null,
         [Description("Optionaler BPMN DataState-Text.")] string? bpmnDataState = null,
+        [Description("Optionaler externer Link (http:// oder https://, max. 2048 Zeichen).")] string? externalUrl = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -744,6 +754,11 @@ public sealed partial class AiModelChatTools
             return ToolError("create_element", "edit", "Stereotyp darf maximal 100 Zeichen lang sein.");
         }
 
+        if (!ExternalUrlValidator.TryNormalize(externalUrl, out var normalizedExternalUrl, out var urlError))
+        {
+            return ToolError("create_element", "edit", urlError ?? "Ungültiger Link.");
+        }
+
         if (!DtoMapper.AreCompartmentLinesValid(attributes, "attributes", out var attrError))
         {
             return ToolError("create_element", "edit", attrError ?? "Ungültige Attribute.");
@@ -790,6 +805,7 @@ public sealed partial class AiModelChatTools
             Alias = alias?.Trim() ?? string.Empty,
             Description = description ?? string.Empty,
             Notes = notes ?? string.Empty,
+            ExternalUrl = normalizedExternalUrl,
             Stereotype = normalizedStereotype,
             AttributesJson = DtoMapper.SerializeStringList(attributes),
             OperationsJson = DtoMapper.SerializeStringList(operations),
@@ -854,6 +870,7 @@ public sealed partial class AiModelChatTools
         [Description("Optionale BPMN ConditionExpression (SequenceFlow).")] string? conditionExpression = null,
         [Description("Optionale explizite CRUD-Flags einer Access-Beziehung (Teilmenge von C, R, U, D, z. B. 'CRU').")] string? crudFlags = null,
         [Description("Optional: markiert eine Access-Beziehung als führende Quelle (System of Record) des Datenobjekts.")] bool? isSystemOfRecord = null,
+        [Description("Optionale Liste von Business-Object-/Data-Object-UUIDs, die über eine Flow-Beziehung ausgetauscht werden.")] List<string>? exchangedObjectIds = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -917,6 +934,49 @@ public sealed partial class AiModelChatTools
         }
         if (normalizedCrud is { Length: 0 }) normalizedCrud = null;
 
+        var parsedExchangedIds = new List<Guid>();
+        if (exchangedObjectIds is { Count: > 0 })
+        {
+            var seen = new HashSet<Guid>();
+            foreach (var rawId in exchangedObjectIds)
+            {
+                if (!Guid.TryParse(rawId?.Trim(), out var gid))
+                {
+                    return ToolError("create_relationship", "edit", $"Ungültige UUID '{rawId}' in exchangedObjectIds.");
+                }
+                if (seen.Add(gid))
+                {
+                    parsedExchangedIds.Add(gid);
+                }
+            }
+
+            if (parsedExchangedIds.Count > 0)
+            {
+                if (!string.Equals(trimmedType, RelationshipTypes.Flow, StringComparison.Ordinal))
+                {
+                    return ToolError("create_relationship", "edit", "exchangedObjectIds sind nur für Flow-Beziehungen zulässig.");
+                }
+
+                var foundObjs = await _db.ModelElements
+                    .AsNoTracking()
+                    .Where(e => e.ProjectId == _projectId && parsedExchangedIds.Contains(e.Id))
+                    .Select(e => new { e.Id, e.ElementType })
+                    .ToDictionaryAsync(e => e.Id, ct);
+
+                foreach (var oid in parsedExchangedIds)
+                {
+                    if (!foundObjs.TryGetValue(oid, out var objEl))
+                    {
+                        return ToolError("create_relationship", "edit", $"Das Element „{oid:D}“ wurde in diesem Workspace nicht gefunden.");
+                    }
+                    if (!DataGovernanceElementTypes.IsSupported(objEl.ElementType))
+                    {
+                        return ToolError("create_relationship", "edit", $"Element „{oid:D}“ hat den Typ „{objEl.ElementType}“ und ist als ausgetauschtes Objekt nicht zulässig (erwartet: ArchiMate_BusinessObject oder ArchiMate_DataObject).");
+                    }
+                }
+            }
+        }
+
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 sourceElement.ElementType,
                 targetElement.ElementType,
@@ -944,9 +1004,10 @@ public sealed partial class AiModelChatTools
             };
         }
 
+        var relId = Guid.NewGuid();
         var rel = new ModelRelationship
         {
-            Id = Guid.NewGuid(),
+            Id = relId,
             ProjectId = _projectId,
             SourceElementId = parsedSrcId,
             TargetElementId = parsedTgtId,
@@ -966,6 +1027,16 @@ public sealed partial class AiModelChatTools
             CrudFlags = normalizedCrud,
             IsSystemOfRecord = isSystemOfRecord ?? false
         };
+
+        for (var i = 0; i < parsedExchangedIds.Count; i++)
+        {
+            rel.ExchangedObjects.Add(new RelationshipExchangedObject
+            {
+                RelationshipId = relId,
+                ElementId = parsedExchangedIds[i],
+                SortOrder = i
+            });
+        }
 
         _db.ModelRelationships.Add(rel);
         await _db.SaveChangesAsync(ct);

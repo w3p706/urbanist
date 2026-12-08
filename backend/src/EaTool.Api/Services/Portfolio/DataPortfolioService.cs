@@ -419,6 +419,7 @@ public sealed class DataPortfolioService
             .Where(e => e.ProjectId == projectId)
             .ToListAsync(ct);
         var relationships = await _db.ModelRelationships.AsNoTracking()
+            .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == projectId)
             .ToListAsync(ct);
 

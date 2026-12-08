@@ -41,9 +41,7 @@ let resizeCleanup: (() => void) | null = null
 
 // Reactive read directly from store -> instant live rename/tag/alias/compartment updates without moving the node
 const element = computed(() => workspace.elementById.get(props.data.elementId))
-const viewNode = computed(() =>
-  workspace.activeView?.nodes.find((n) => n.id === props.data.nodeId),
-)
+const viewNode = computed(() => workspace.activeViewNodeById.get(props.data.nodeId))
 const meta = computed(() => (element.value ? ELEMENT_TYPE_META[element.value.elementType] : null))
 const isArchi = computed(() => (element.value ? isArchiMateElement(element.value.elementType) : true))
 const isBpmn = computed(() => (element.value ? isBpmnElement(element.value.elementType) : false))

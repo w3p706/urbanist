@@ -1,11 +1,17 @@
-# JSON-Import- & Export-Schema (`ea-model-v1`)
+# JSON-Import- & Export-Formate (`ea-view-v1`, `ea-model-v1`, `urbanist-tenant-v1`)
 
-Diese Dokumentation beschreibt das versionierte JSON-Austauschformat fuer den Import und Export kompletter Enterprise-Architecture-Modelle (ArchiMate, UML & BPMN 2.0.2) in Urbanist.
+Diese Dokumentation beschreibt die versionierten, schema-validierten JSON-Austauschformate (JSON Schema Draft 2020-12) über alle drei Strukturebenen in Urbanist:
 
-- **JSON Schema Datei:** `schemas/ea-model-v1.schema.json` (JSON Schema Draft 2020-12)
-- **Beispieldateien:** `samples/gasportfolio-example.v1.json` (ArchiMate + UML), `samples/uml251-showcase.v1.json` (OMG UML 2.5.1 Showcase) und `samples/order-fulfillment-bpmn.v1.json` (OMG BPMN 2.0.2 Kollaboration + ArchiMate)
-- **Import-Endpunkt:** `POST /api/projects/{projectId}/import` (`Content-Type: application/json`, Rolle `Editor`)
-- **Export-Endpunkt:** `GET /api/projects/{projectId}/export` (`Accept: application/json`, ab Rolle `Viewer`, liefert eine schema-konforme `.v1.json`-Datei fuer verlustfreien Round-Trip-Import)
+1. **View-Ebene (`ea-view-v1`)**: `schemas/ea-view-v1.schema.json`
+   - **Export-Endpunkt:** `GET /api/projects/{projectId}/views/{viewId}/export` (ab Rolle `Viewer`, liefert `<view-slug>.view.v1.json`)
+   - **Import-Endpunkt:** `POST /api/projects/{projectId}/views/import?targetPackageId={guid}&viewName={optional}&elementMatchMode={reuseById|alwaysCreateNew}` (`Content-Type: application/json`, Rolle `Editor` + Pflegehoheit auf `targetPackageId`)
+2. **Workspace-Ebene (`ea-model-v1`)**: `schemas/ea-model-v1.schema.json`
+   - **Beispieldateien:** `samples/gasportfolio-example.v1.json` (ArchiMate + UML), `samples/uml251-showcase.v1.json` (OMG UML 2.5.1 Showcase) und `samples/order-fulfillment-bpmn.v1.json` (OMG BPMN 2.0.2 Kollaboration + ArchiMate)
+   - **Import-Endpunkte:** `POST /api/projects/{projectId}/import` (in einen leeren Workspace, `Editor` des Owner-Teams) sowie `POST /api/projects/import` (legt einen neuen Workspace samt Modell atomar aus JSON an)
+   - **Export-Endpunkt:** `GET /api/projects/{projectId}/export` (ab Rolle `Viewer`, liefert `<workspace-slug>.v1.json`)
+3. **Mandanten-Ebene (`urbanist-tenant-v1`)**: `schemas/urbanist-tenant-v1.schema.json`
+   - **Export-Endpunkt:** `GET /api/tenants/{tenantId}/export` (+ Alias `GET /api/admin/tenants/{tenantId}/export`, Super Admin oder Mandanten-Admin, liefert `mandant-<tenant-slug>.tenant.v1.json`)
+   - **Import-Endpunkt:** `POST /api/admin/tenants/import?missingUsersPolicy={fail|createDisabled}&targetTenantName={optional}` (Super Admin)
 
 ---
 
@@ -40,7 +46,8 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `packages` | `Package[]` | Ja | Paket-Hierarchie innerhalb der `modelRoots` |
 | `elements` | `Element[]` | Ja | Semantische ArchiMate- und UML-Elemente |
 | `relationships` | `Relationship[]` | Ja | Semantische Beziehungen zwischen Elementen (auch modell- und notationsuebergreifend) |
-| `views` | `View[]` | Ja | Diagrammsichten inklusive platzierter Knoten (`nodes`) und Kanten (`edges`) |
+| `views` | `View[]` | Ja | Views inklusive platzierter Darstellungen (`nodes`) und Kanten (`edges`) |
+| `defaultViewId` | `uuid \| null` | Nein | Optionale Standard-View des Workspaces (Verweis auf `views[].id`) |
 | `applicationPortfolio` | `object \| null` | Nein | Applikationsportfolio-Bewertung (siehe Abschnitt 8) |
 | `synchronizationPoints` | `SynchronizationPoint[] \| null` | Nein | Synchronisationspunkte an `ArchiMate_ImplementationEvent`-Elementen (siehe Abschnitt 9) |
 | `capabilityPortfolio` | `object \| null` | Nein | Capability-Portfolio-Bewertung und Zielbild-Entscheide (siehe Abschnitt 10) |
@@ -68,6 +75,7 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `name` | `string` (min. 1 Zeichen) | Ja | Paketname |
 | `description` | `string` | Nein | Beschreibung (Standard: `""`) |
 | `sortOrder` | `integer` | Nein | Sortierreihenfolge (Standard: `0`) |
+| `ownerTeamName` | `string \| null` (max. 200) | Nein | Optionaler Teamname der zuständigen Abteilung (Pflegehoheit `Package.OwnerTeamId`; wird beim Import auf beteiligte Teams des Ziel-Workspaces aufgelöst) |
 
 ### 4.3 `elements[]`
 
@@ -80,6 +88,7 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `alias` | `string` | Nein | Kurzname/Alias (Standard: `""`) |
 | `description` | `string` | Nein | Ausfuehrliche Beschreibung (Standard: `""`) |
 | `notes` | `string` | Nein | Optionale Markdown-Notizen zur Komponente / zum Element (Standard: `""`) |
+| `externalUrl` | `string` (max. 2048, `http://` oder `https://`) oder `null` | Nein | Optionaler externer Link am Element (Standard: `null`) |
 | `tags` | `Array<{ key, value }>` | Nein | Schluessel-Wert-Metadaten (`key` min. 1 Zeichen, Standard: `[]`) |
 | `stereotype` | `string` (max. 100) oder `null` | Nein | Optionaler UML-Stereotyp (z. B. `"«entity»"`, `"«service»"`) |
 | `attributes` | `string[]` (max. 100 Eintraege, je max. 300 Zeichen) oder `null` | Nein | Optionale UML-Compartment-Zeilen (Attribute, Literale, Slots, Extension Points, Operanden) |
@@ -96,6 +105,10 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `technologyStandardStatus` | `string \| null` | Nein | Technologie-Standardstatus (`"Approved"`, `"Trial"`, `"Restricted"`, `"Retired"`, nur fuer `SystemSoftware`, `Node`, `TechnologyService`) |
 | `technologyAnnualCost` | `number (>= 0) \| null` | Nein | Jaehrliche Betriebskosten des Technologieelements in der Workspace-Waehrung (`applicationPortfolio.config.currencyCode`, nur fuer `ArchiMate_SystemSoftware`, `ArchiMate_Node` und `ArchiMate_TechnologyService`). Wird beim Anzeigen gleichmaessig auf die nutzenden, nicht ausgemusterten Applikationen umgelegt (nicht im Export gespeichert, immer neu berechnet) |
 | `lastReviewedAt` | `YYYY-MM-DD` oder `null` | Nein | Datum der letzten bestaetigten Modellpruefung (unabhaengig von normalen Aenderungen und TIME-Bewertungen) |
+| `owner` | `string \| null` (max. 200) | Nein | Optionaler Anzeigename des persönlichen Owners (`ModelElement.OwnerUserId`) für alle Elementtypen; beim Import wird bevorzugt nach `ownerEmail` und nachrangig eindeutig nach Anzeigename aufgelöst |
+| `ownerEmail` | `string \| null` (max. 256) | Nein | Optionale E-Mail-Adresse des persönlichen Owners (insbesondere in Mandanten-Exporten für eindeutigen Round-Trip) |
+| `dataStewardEmail` | `string \| null` (max. 256) | Nein | Optionale E-Mail-Adresse des Daten-Stewards (Mandanten-Round-Trip) |
+| `lastReviewedByEmail` | `string \| null` (max. 256) | Nein | Optionale E-Mail-Adresse der zuletzt prüfenden Person (Mandanten-Round-Trip) |
 | `dataGovernance` | `object` oder `null` | Nein | Datenangaben, nur fuer `ArchiMate_BusinessObject` und `ArchiMate_DataObject` (siehe Abschnitt 11) |
 
 ### 4.4 `relationships[]`
@@ -120,6 +133,7 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `conditionExpression` | `string` (max. 500) oder `null` | Nein | Nur fuer BPMN `SequenceFlow`: Bedingungsausdruck (`◇`) |
 | `crudFlags` | `string` oder `null` | Nein | Nur fuer `Access`: CRUD-Semantik als Teilmenge von `"CRUD"` in dieser Reihenfolge (z. B. `"CRU"`, `"R"`). Ohne Angabe wird sie aus `accessType` abgeleitet (`Read` → `R`, `Write` → `CU`, `ReadWrite` → `CRU`); `D` wird nie abgeleitet |
 | `isSystemOfRecord` | `boolean` | Nein | Nur fuer `Access`: markiert die Applikation als fuehrende Quelle des Datenobjekts (Standard: `false`) |
+| `exchangedObjectIds` | `UUID[]` oder `null` | Nein | Nur fuer `Flow`: geordnete Liste ausgetauschter `ArchiMate_BusinessObject`- oder `ArchiMate_DataObject`-IDs (`elements[].id`); wird beim Export ausgelassen, wenn leer |
 
 ### 4.5 `views[]`
 
@@ -131,9 +145,11 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `viewType` | `ViewType` | Ja | Einer der 7 ArchiMate-3.2-Viewpoints, 14 UML-2.5.1-Diagrammtypen oder 2 BPMN-2.0.2-Diagrammtypen (`BpmnProcess`, `BpmnCollaboration`) |
 | `description` | `string` | Nein | Beschreibung (Standard: `""`) |
 | `status` | `string` | Nein | Optionaler Reifegrad-Status (`"Draft"`, `"InReview"`, `"Approved"`, `"Deprecated"`, Standard: `"Draft"`) |
-| `isLocked` | `boolean` | Nein | Optionaler Schreibschutz der Sicht (Standard: `false`) |
-| `nodes` | `ViewNode[]` | Ja | Platzierte Elemente in dieser Sicht |
-| `edges` | `ViewEdge[]` | Ja | Dargestellte Beziehungen in dieser Sicht |
+| `isLocked` | `boolean` | Nein | Optionaler Schreibschutz der View (Standard: `false`) |
+| `owner` | `string \| null` (max. 200) | Nein | Optionaler Anzeigename des View-Owners (`DiagramView.OwnerUserId`) |
+| `ownerEmail` | `string \| null` (max. 256) | Nein | Optionale E-Mail-Adresse des View-Owners (Mandanten-Round-Trip) |
+| `nodes` | `ViewNode[]` | Ja | Platzierte Darstellungen in dieser View |
+| `edges` | `ViewEdge[]` | Ja | Dargestellte Beziehungen in dieser View |
 
 #### `views[].nodes[]`
 
@@ -155,15 +171,18 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `relationshipId` | UUID (`string`) | Ja | Referenz auf `relationships[].id` |
 | `sourceNodeId` | UUID (`string`) | Ja | Quellknoten in `views[].nodes[]` |
 | `targetNodeId` | UUID (`string`) | Ja | Zielknoten in `views[].nodes[]` |
+| `sourceHandle` | `"top" \| "right" \| "bottom" \| "left" \| null` | Nein | Optionale Anschlussseite am Quellknoten (Standard: `null` = automatisch) |
+| `targetHandle` | `"top" \| "right" \| "bottom" \| "left" \| null` | Nein | Optionale Anschlussseite am Zielknoten (Standard: `null` = automatisch) |
+| `waypoints` | `Array<{ x: number, y: number }>` (max. 50) | Nein | Optionale manuelle Knickpunkte / Wegpunkte der Kante auf dem Canvas (Standard: `[]`) |
 
 ---
 
 ## 5. Erlaubte Enum-Werte
 
-Die vollstaendige, normative Enum-Liste ist in `schemas/ea-model-v1.schema.json` definiert:
+Die vollstaendige, normative Enum-Liste ist in `schemas/ea-model-v1.schema.json` sowie `schemas/ea-view-v1.schema.json` definiert:
 
-- **`ModelNotation`**: `"ArchiMate"`, `"UML"`, `"Mixed"`
-- **`ElementType` (112 Typen gesamt)**:
+- **`ModelNotation`**: `"ArchiMate"`, `"UML"`, `"BPMN"`, `"Mixed"`
+- **`ElementType` (142 Typen gesamt)**:
   - **ArchiMate 3.2 (60 Typen)**: alle Elemente aus Strategy, Business, Application, Technology/Physical, Motivation, Implementation & Migration sowie Composite (`ArchiMate_*`).
   - **OMG UML 2.5.1 (52 Typen)**:
     - *Class & Structure (10)*: `UML_Class`, `UML_AbstractClass`, `UML_Interface`, `UML_Enumeration`, `UML_DataType`, `UML_PrimitiveType`, `UML_Signal`, `UML_AssociationClass`, `UML_Object`, `UML_Collaboration`
@@ -175,13 +194,22 @@ Die vollstaendige, normative Enum-Liste ist in `schemas/ea-model-v1.schema.json`
     - *State Machine (6)*: `UML_StateMachine`, `UML_State`, `UML_InitialPseudostate`, `UML_FinalState`, `UML_ChoicePseudostate`, `UML_HistoryPseudostate`
     - *Interaction / Sequence / Timing (7)*: `UML_Interaction`, `UML_Lifeline`, `UML_ExecutionSpecification`, `UML_CombinedFragment`, `UML_InteractionUse`, `UML_StateInvariant`, `UML_DurationConstraint`
     - *Common / Annotation (2)*: `UML_Note`, `UML_Constraint`
-- **`RelationshipType` (37 Typen gesamt)**:
+  - **OMG BPMN 2.0.2 (30 Typen)**:
+    - *Events (5)*: `BPMN_StartEvent`, `BPMN_IntermediateCatchEvent`, `BPMN_IntermediateThrowEvent`, `BPMN_BoundaryEvent`, `BPMN_EndEvent`
+    - *Activities (12)*: `BPMN_Task`, `BPMN_UserTask`, `BPMN_ServiceTask`, `BPMN_ScriptTask`, `BPMN_SendTask`, `BPMN_ReceiveTask`, `BPMN_ManualTask`, `BPMN_BusinessRuleTask`, `BPMN_SubProcess`, `BPMN_EventSubProcess`, `BPMN_Transaction`, `BPMN_CallActivity`
+    - *Gateways (5)*: `BPMN_ExclusiveGateway`, `BPMN_ParallelGateway`, `BPMN_InclusiveGateway`, `BPMN_EventBasedGateway`, `BPMN_ComplexGateway`
+    - *Swimlanes (2)*: `BPMN_Pool`, `BPMN_Lane`
+    - *Data (4)*: `BPMN_DataObject`, `BPMN_DataInput`, `BPMN_DataOutput`, `BPMN_DataStore`
+    - *Artifacts (2)*: `BPMN_TextAnnotation`, `BPMN_Group`
+- **`RelationshipType` (40 Typen gesamt)**:
   - *ArchiMate 3.2 & gemeinsam genutzt (11)*: `Composition`, `Aggregation`, `Assignment`, `Realization`, `Serving`, `Access`, `Influence`, `Association`, `Triggering`, `Flow`, `Specialization`
   - *UML 2.5.1 (26 zusaetzlich)*: `Dependency`, `Trace`, `Generalization`, `InterfaceRealization`, `Usage`, `Abstraction`, `Substitution`, `Connector`, `CommunicationPath`, `Deployment`, `Manifestation`, `PackageImport`, `PackageMerge`, `ProfileApplication`, `Extension`, `Include`, `Extend`, `ControlFlow`, `ObjectFlow`, `Transition`, `SyncMessage`, `AsyncMessage`, `ReplyMessage`, `CreateMessage`, `DestroyMessage`, `Anchor`
-- **`ViewType` (21 Typen gesamt)**:
+  - *BPMN 2.0.2 (3 zusaetzlich, `Association` gemeinsam genutzt)*: `SequenceFlow`, `MessageFlow`, `DataAssociation`
+- **`ViewType` (23 Typen gesamt)**:
   - *ArchiMate 3.2 (7)*: `ArchiMateLayered`, `ArchiMateApplication`, `ArchiMateBusiness`, `ArchiMateTechnology`, `ArchiMateStrategy`, `ArchiMateMotivation`, `ArchiMateImplementationMigration`
   - *UML 2.5.1 Struktur (7)*: `UmlClass`, `UmlObject`, `UmlComponent`, `UmlCompositeStructure`, `UmlDeployment`, `UmlPackage`, `UmlProfile`
   - *UML 2.5.1 Verhalten (7)*: `UmlUseCase`, `UmlActivity`, `UmlStateMachine`, `UmlSequence`, `UmlCommunication`, `UmlInteractionOverview`, `UmlTiming`
+  - *BPMN 2.0.2 (2)*: `BpmnProcess`, `BpmnCollaboration`
 
 ---
 
@@ -313,12 +341,59 @@ Für `ArchiMate_BusinessObject` und `ArchiMate_DataObject` führt ein Element op
 
 Owner und Steward werden bewusst nicht exportiert (Personenbezug); sie bleiben im Ziel-Workspace offen. Ältere Dateien ohne `dataGovernance` bleiben gültig, Angaben an anderen Elementtypen werden mit `400` abgelehnt.
 
+Über `POST /api/projects/import` lässt sich zusätzlich in einem einzigen atomaren Aufruf ein neuer Workspace samt Modell anlegen (`{ name, description, teamId, model }`). Sowohl `POST /api/projects/{projectId}/import` als auch `POST /api/projects/import` liefern bei Erfolg optional `warnings[]` (z. B. bei nicht auflösbaren Owner-Namen oder fehlenden Teams für `ownerTeamName`).
+
 ---
 
-## Mandantenkatalog und portable Referenzen
+## 12. Format `ea-view-v1` (View-Ebene, `schemas/ea-view-v1.schema.json`)
 
-Eine Katalogreferenz wird in `ea-model-v1` mit ihrer lokalen Element-ID, ihrem Modelltyp und dem zuletzt freigegebenen Namen, Alias und der Beschreibung exportiert. Beziehungen, Diagrammknoten und Geometrie beziehen sich weiterhin auf diese lokale ID. Mandant, Veröffentlichungs-ID, Versionshistorie und interne Angaben des Quell-Workspace werden nicht als Katalogbindung exportiert. Beim Import entsteht ein reguläres, editierbares Modellelement. Spätere Freigaben der ursprünglichen Quelle wirken sich ausschliesslich auf weiterhin gebundene Workspaces aus.
+Das Format `ea-view-v1` tauscht einzelne Views inklusive platzierter Elemente, gezeichneter Beziehungen, Container-Verschachtelung, Handles und Waypoints zwischen Workspaces aus.
 
-Der portable Export enthält keine Katalog-Metadaten zu Owner, Standardstatus oder strategischer Empfehlung. Interne TIME-Bewertungen, Roadmaps und Finanzdaten des Kern-Workspaces werden durch die Freigabe ebenfalls nicht übertragen.
+- **Umfang**: Exportiert werden ausschliesslich die auf der View platzierten `ViewNodes` (`elements[]`) und die gezeichneten `ViewEdges` (`relationships[]`). Nicht platzierte Beziehungen oder Elemente bleiben aussen vor.
+- **Top-Level-Felder**:
+  - `format`: `"ea-view-v1"` *(Pflicht)*
+  - `schemaVersion`: `"1.0"` *(Pflicht)*
+  - `metadata` *(optional)*: `sourceSystem`, `exportedAt`, `sourceWorkspaceName`, `description`
+  - `view` *(Pflicht)*: `id`, `name`, `viewType`, `description`, `status`, `isLocked`, `owner`, `ownerEmail`, `nodes[]`, `edges[]` (ohne `packageId`)
+  - `elements[]` *(Pflicht)*: vollständige Semantik aller platzierten Elemente (ohne `packageId`), plus optional `systemOfRecordRef` (`{ id, elementType, title }`), falls `dataGovernance.systemOfRecordElementId` auf eine nicht auf der View platzierte Applikation verweist
+  - `relationships[]` *(Pflicht)*: alle gezeichneten Beziehungen, plus optional `exchangedObjects[]` (`[{ id, elementType, title }]`) an `Flow`-Beziehungen (beim Import mehrstufige Auflösung über mitimportierte `elements[]`, `(id, elementType)` bei `reuseById` sowie eindeutigen `(elementType, title)`-Treffer; nicht eindeutig auflösbare Verweise werden in `warnings[]` gemeldet)
+- **Import-Optionen (`POST /api/projects/{projectId}/views/import`)**:
+  - `targetPackageId` *(Pflicht)*: editierbares Ziel-Package im Ziel-Workspace (Prüfung auf Pflegehoheit, sonst `403 Forbidden`).
+  - `viewName` *(optional)*: überschreibt den View-Namen aus der Datei.
+  - `elementMatchMode`:
+    - `reuseById` *(Standard)*: Elemente mit identischer UUID und identischem `elementType` im Ziel-Workspace werden wiederverwendet (keine Überschreibung bestehender Felder); UUID-Kollisionen aus fremden Workspaces oder mit anderem Typ erhalten neue UUIDs samt Hinweis in `warnings[]`.
+    - `alwaysCreateNew`: Alle Elemente, Beziehungen, Nodes, Edges und die View werden mit neuen UUIDs im `targetPackageId` angelegt.
+- **Ergebnis (`201 Created`, `ViewImportResultDto`)**: `viewId`, `viewName`, `elementsReused`, `elementsCreated`, `relationshipsReused`, `relationshipsCreated`, `nodesImported`, `edgesImported`, `warnings[]`.
 
-Über **JSON als neuen Mandanten importieren** können Super-Admins eine Datei im Format `urbanist-tenant-v1` einlesen. Der Import erstellt einen eigenen Mandanten mit dem exportierten Aktivstatus, Teams, Mitgliedschaften, Rollen, Workspace-Freigaben und Modellen. Benutzerkonten werden anhand der E-Mail-Adresse zugeordnet und müssen bereits existieren. Bei einem Fehler wird der gesamte Import zurückgesetzt.
+---
+
+## 13. Format `urbanist-tenant-v1` (Mandanten-Ebene, `schemas/urbanist-tenant-v1.schema.json`)
+
+Das Mandanten-Archiv sichert und migriert einen kompletten Mandanten inklusive Teams, Mitgliedern, Freigaben, Workspaces, Pflegehoheiten und Mandantenkatalog.
+
+- **Top-Level-Felder**:
+  - `format`: `"urbanist-tenant-v1"` *(Pflicht)*
+  - `schemaVersion`: `"1.0"` *(optional für Legacy-Archive, beim Export immer `"1.0"`)*
+  - `metadata` *(optional)*: `sourceSystem`, `exportedAt`
+  - `tenant`: `{ id, name, isActive }`
+  - `teams[]`: `[{ id, name, description }]`
+  - `members[]`: `[{ id, email, displayName?, isTenantAdmin }]`
+  - `teamMembers[]`: `[{ teamId, userId, role }]` (`Editor` | `Commenter` | `Viewer`)
+  - `shares[]`: `[{ projectId, teamId, role }]`
+  - `workspaces[]`: `[{ id, teamId, name, description, defaultViewId?, packageOwnerships?, model }]` (`model` entspricht `ea-model-v1`)
+  - `catalogEntries[]` *(optional, Standard `[]`)*: alle `CatalogEntries` des Mandanten inklusive vollständiger `versions[]`
+  - `catalogReferences[]` *(optional, Standard `[]`)*: alle gebundenen Katalogreferenzen an `ModelElement`s inklusive gepufferter Katalog-Projektionsfelder
+- **Import-Optionen (`POST /api/admin/tenants/import`)**:
+  - `missingUsersPolicy`:
+    - `fail` *(Standard)*: unbekannte E-Mail-Adressen in `members[]` führen zu `400 Bad Request` (`ImportErrorDto` auf `$.members[i].email`).
+    - `createDisabled`: legt fehlende Benutzerkonten in derselben Transaktion mit `IsActive = false` und zufälligem unbrauchbarem Passwort-Hash an, sodass Team-Rollen, Pflegehoheiten und Owner-Verweise vollständig erhalten bleiben.
+  - `targetTenantName` *(optional)*: überschreibt `tenant.name` beim Import.
+- **Ergebnis (`201 Created`, `TenantImportResultDto`)**: `id`, `name`, `teamsImported`, `membersImported`, `disabledUsersCreated`, `disabledUserEmails[]`, `workspacesImported`, `catalogEntriesImported`, `catalogReferencesRestored`, `warnings[]`.
+
+---
+
+## 14. Mandantenkatalog und portable Referenzen
+
+Eine Katalogreferenz wird in `ea-model-v1` und `ea-view-v1` mit ihrer lokalen Element-ID, ihrem Modelltyp und dem zuletzt freigegebenen Namen, Alias und der Beschreibung exportiert. Beziehungen, Darstellungen und Geometrie beziehen sich weiterhin auf diese lokale ID. Mandant, Veröffentlichungs-ID, Versionshistorie und interne Angaben des Quell-Workspaces werden dabei nicht als Katalogbindung exportiert; beim Import entsteht ein reguläres, editierbares Modellelement. Im Mandantenarchiv (`urbanist-tenant-v1`) hingegen bleiben `catalogEntries[]` inklusive Versionshistorie und `catalogReferences[]` mit allen Live-Bindungen verlustfrei erhalten.
+
+Der portable Export enthält keine Katalog-Metadaten zu Owner, Standardstatus oder strategischer Empfehlung. Interne TIME-Bewertungen, Roadmaps und Finanzdaten des Kern-Workspaces werden durch die Veröffentlichung ebenfalls nicht übertragen.

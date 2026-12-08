@@ -180,7 +180,8 @@ public static class DtoMapper
                 element.CatalogCapabilityDomainRole, element.CatalogCapabilityDifferentiation, element.CatalogCapabilityStrategicImportance,
                 element.CatalogDataClassification, element.CatalogDataContainsPersonalData, element.CatalogDataGranularity) : null,
             element.TechnologyAnnualCost,
-            DataGovernanceElementTypes.IsSupported(element.ElementType) ? element.ToDataGovernanceDto() : null);
+            DataGovernanceElementTypes.IsSupported(element.ElementType) ? element.ToDataGovernanceDto() : null,
+            element.ExternalUrl);
 
     public static DataGovernanceDto ToDataGovernanceDto(this ModelElement element) =>
         new(
@@ -220,7 +221,12 @@ public static class DtoMapper
             rel.IsDefaultFlow,
             rel.ConditionExpression,
             rel.CrudFlags,
-            rel.IsSystemOfRecord);
+            rel.IsSystemOfRecord,
+            rel.ExchangedObjects
+                .OrderBy(o => o.SortOrder)
+                .ThenBy(o => o.ElementId)
+                .Select(o => o.ElementId)
+                .ToList());
 
     public static ViewNodeDto ToDto(this ViewNode node) =>
         new(node.Id, node.ViewId, node.ElementId, node.X, node.Y, node.Width, node.Height, node.ParentNodeId);

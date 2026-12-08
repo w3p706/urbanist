@@ -85,6 +85,14 @@ function go(segment: PathSegment, close: () => void) {
             <slot :name="`menu-${segment.key}`" :close="close" />
           </template>
         </ShellMenu>
+        <router-link
+          v-else-if="segment.to && index < lastIndex"
+          :to="segment.to"
+          class="crumb-text crumb-link"
+          :title="segment.title ?? segment.label"
+        >
+          {{ shown(segment) }}
+        </router-link>
         <span
           v-else
           class="crumb-text"
@@ -165,6 +173,22 @@ function go(segment: PathSegment, close: () => void) {
 
 .crumb-text {
   padding: 4px 6px;
+}
+
+.crumb-link {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.crumb-link:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.crumb-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .crumb-suffix {

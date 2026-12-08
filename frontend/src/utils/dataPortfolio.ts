@@ -3,11 +3,19 @@ import {
   DATA_GRANULARITY_LABELS,
   DATA_LEGAL_BASIS_LABELS,
   DATA_RESIDENCY_LABELS,
+  ELEMENT_TYPE_META,
   PROTECTION_LEVEL_LABELS,
   dataLevelOf,
   type CrudCellDto,
   type DataClassification,
   type DataObjectPortfolioItemDto,
+  type InformationFlowCouplingType,
+  type InformationFlowEdgeDto,
+  type InformationFlowHubClassification,
+  type InformationFlowNodeDto,
+  type InformationFlowObjectRefDto,
+  type InformationFlowSeverity,
+  type InformationFlowSource,
   type ProtectionLevel,
 } from '@/types/models'
 import type { DataHeatOverlay, PortfolioFilterState } from '@/utils/portfolioFilters'
@@ -287,8 +295,12 @@ function escapeCsv(value: string | number | null | undefined): string {
   return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
+function formatCsv(rows: ReadonlyArray<ReadonlyArray<string | number | null | undefined>>): string {
+  return '\uFEFF' + rows.map((r) => r.map(escapeCsv).join(';')).join('\r\n')
+}
+
 function downloadCsv(rows: ReadonlyArray<ReadonlyArray<string | number | null | undefined>>, fileName: string): string {
-  const csv = '﻿' + rows.map((r) => r.map(escapeCsv).join(';')).join('\r\n')
+  const csv = formatCsv(rows)
   triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), fileName)
   return fileName
 }
@@ -367,4 +379,156 @@ export function exportCrudMatrixAsCsv(
     }),
   ])
   return downloadCsv([headers, ...body], `${sanitizeFileName(projectName)}-crud-matrix.csv`)
+}
+
+// ─── Information Flow (REQ-AN-01) ───────────────────────────────────────────────────────────────
+
+export const INFORMATION_FLOW_COUPLING_LABELS: Record<InformationFlowCouplingType, string> = {
+  ViaPlatform: 'Über Integrationsplattform',
+  ViaService: 'Über Application Service',
+  ViaInterface: 'Über Application Interface',
+  DirectPointToPoint: 'Direkte Punkt-zu-Punkt-Kopplung',
+  DerivedFromCrud: 'Abgeleitet aus CRUD-Zugriffen',
+}
+
+export const INFORMATION_FLOW_SOURCE_LABELS: Record<InformationFlowSource, string> = {
+  ExplicitFlow: 'Expliziter Flow',
+  InterfaceOrService: 'Schnittstelle / Service',
+  CrudDerived: 'CRUD-abgeleitet',
+}
+
+export const INFORMATION_FLOW_HUB_LABELS: Record<InformationFlowHubClassification, string> = {
+  DeclaredHub: 'Plattform',
+  HiddenHub: 'Versteckter Hub',
+  HighFanInSink: 'Datensenke',
+  HighFanOutSource: 'Datenquelle',
+  None: 'Normal',
+}
+
+export const INFORMATION_FLOW_SEVERITY_LABELS: Record<InformationFlowSeverity, string> = {
+  None: 'Keines',
+  Info: 'Hinweis',
+  Warning: 'Warnung',
+  Error: 'Fehler',
+}
+
+export const INFORMATION_FLOW_P2P_REASON_LABELS: Record<string, string> = {
+  BIDIRECTIONAL_P2P: 'Bidirektionale Direktkopplung',
+  RETIRING_ENDPOINT_P2P: 'Auslaufender Endpunkt (Retire / EoL ≤ 12 Mon.)',
+  SENSITIVE_UNMANAGED_P2P: 'Sensible/personenbezogene Daten ohne führendes System',
+  HIGH_P2P_MESH: 'Überfrachteter P2P-Partner (≥ 3 Direktkopplungen)',
+  UNDOCUMENTED_DIRECT_FLOW: 'Undokumentierter direkter Flow',
+}
+
+const CLASSIFICATION_RANK: Record<DataClassification, number> = {
+  Public: 1,
+  Internal: 2,
+  Confidential: 3,
+  Secret: 4,
+}
+
+export function maxClassificationOfObjects(objects: readonly InformationFlowObjectRefDto[]): DataClassification | null {
+  let best: DataClassification | null = null
+  let bestRank = 0
+  for (const obj of objects) {
+    if (!obj.classification) continue
+    const rank = CLASSIFICATION_RANK[obj.classification] ?? 0
+    if (rank > bestRank) {
+      bestRank = rank
+      best = obj.classification
+    }
+  }
+  return best
+}
+
+export function edgeMatchesObjectFilters(
+  edge: InformationFlowEdgeDto,
+  state: Pick<PortfolioFilterState, 'dlevel' | 'dclass' | 'personal' | 'conflicts'>,
+): boolean {
+  const hasObjFilter = Boolean(state.dlevel || state.dclass || state.personal || state.conflicts)
+  if (!hasObjFilter) return true
+  return edge.exchangedObjects.some((obj) => {
+    if (state.dlevel && dataLevelOf(obj.elementType) !== state.dlevel) return false
+    if (state.dclass && obj.classification !== state.dclass) return false
+    if (state.personal && obj.containsPersonalData !== true) return false
+    if (state.conflicts && !obj.hasConflicts) return false
+    return true
+  })
+}
+
+export function hasActiveFlowFilter(state: PortfolioFilterState): boolean {
+  return Boolean(
+    hasActiveDataFilter(state) ||
+      state.ifdiag !== 'all' ||
+      state.iflife ||
+      state.iflinked ||
+      state.focus ||
+      state.ifsrc.length < 3,
+  )
+}
+
+export function buildInformationFlowCsvContent(
+  edges: readonly InformationFlowEdgeDto[],
+  nodesById: ReadonlyMap<string, InformationFlowNodeDto>,
+): string {
+  const headers = [
+    'Quelle',
+    'Quelle Typ',
+    'Quelle Hub-Status',
+    'Ziel',
+    'Ziel Typ',
+    'Ziel Hub-Status',
+    'Kopplungsart',
+    'Quellen',
+    'Bidirektional',
+    'P2P-Risiko',
+    'Risikofaktoren',
+    'Ausgetauschte Objekte',
+    'Personendaten',
+    'Max. Klassifikation',
+    'Vermittelt über',
+    'Anzahl Beziehungen',
+  ]
+
+  const rows = edges.map((edge) => {
+    const src = nodesById.get(edge.sourceElementId)
+    const tgt = nodesById.get(edge.targetElementId)
+    const srcTypeLabel = src ? (ELEMENT_TYPE_META[src.elementType]?.shortLabel ?? src.elementType) : ''
+    const tgtTypeLabel = tgt ? (ELEMENT_TYPE_META[tgt.elementType]?.shortLabel ?? tgt.elementType) : ''
+    const maxClass = maxClassificationOfObjects(edge.exchangedObjects)
+    const hasPersonal = edge.exchangedObjects.some((o) => o.containsPersonalData === true)
+    const hasExplicitNonPersonal = !hasPersonal && edge.exchangedObjects.some((o) => o.containsPersonalData === false)
+
+    return [
+      src?.title ?? edge.sourceElementId,
+      srcTypeLabel,
+      INFORMATION_FLOW_HUB_LABELS[src?.hubClassification ?? 'None'],
+      tgt?.title ?? edge.targetElementId,
+      tgtTypeLabel,
+      INFORMATION_FLOW_HUB_LABELS[tgt?.hubClassification ?? 'None'],
+      INFORMATION_FLOW_COUPLING_LABELS[edge.couplingType] ?? edge.couplingType,
+      edge.sources.map((s) => INFORMATION_FLOW_SOURCE_LABELS[s] ?? s).join(', '),
+      edge.isBidirectional ? 'Ja' : 'Nein',
+      edge.isFragileP2p ? INFORMATION_FLOW_SEVERITY_LABELS[edge.p2pSeverity] : 'Keines',
+      edge.p2pReasons.map((r) => INFORMATION_FLOW_P2P_REASON_LABELS[r] ?? r).join(', '),
+      edge.exchangedObjects.map((o) => o.title).join(', '),
+      hasPersonal ? 'Ja' : hasExplicitNonPersonal ? 'Nein' : '',
+      maxClass ? DATA_CLASSIFICATION_LABELS[maxClass] : '',
+      edge.mediatedVia.map((m) => m.title).join(', '),
+      edge.relationshipCount,
+    ]
+  })
+
+  return formatCsv([headers, ...rows])
+}
+
+export function exportInformationFlowAsCsv(
+  edges: readonly InformationFlowEdgeDto[],
+  nodesById: ReadonlyMap<string, InformationFlowNodeDto>,
+  projectName: string,
+): string {
+  const csv = buildInformationFlowCsvContent(edges, nodesById)
+  const fileName = `${sanitizeFileName(projectName)}-informationsfluss.csv`
+  triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), fileName)
+  return fileName
 }

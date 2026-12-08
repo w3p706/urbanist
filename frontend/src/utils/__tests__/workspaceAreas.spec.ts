@@ -39,6 +39,9 @@ describe('resolveArea', () => {
     expect(resolveQualityTab('reviews')).toBe('reviews')
     expect(resolveQualityTab('x')).toBe('ownership')
     expect(resolveSettingsTab(undefined)).toBe('general')
+    expect(resolveSettingsTab('general')).toBe('general')
+    expect(resolveSettingsTab('access')).toBe('access')
+    expect(resolveSettingsTab('portfolio')).toBe('portfolio')
     expect(resolveSettingsTab('data')).toBe('data')
     expect(resolveSettingsTab('x')).toBe('general')
   })
@@ -161,6 +164,16 @@ describe('area routes', () => {
     })
     expect(areaRoute('quality', 'p1', { tab: 'reviews' }).valueOf()).toMatchObject({ params: { tab: 'reviews' } })
     expect(areaRoute('settings', 'p1')).toMatchObject({ name: 'project-settings', params: { tab: 'general' } })
+    expect(areaRoute('settings', 'p1', { tab: 'access' })).toEqual({
+      name: 'project-settings',
+      params: { projectId: 'p1', tab: 'access' },
+      query: undefined,
+    })
+    expect(areaRoute('settings', 'p1', { tab: 'data' })).toEqual({
+      name: 'project-settings',
+      params: { projectId: 'p1', tab: 'data' },
+      query: undefined,
+    })
   })
 
   it('opens the transformation area with an explicit tab (REQ-IA-06 TR-02, BN-13)', () => {

@@ -23,6 +23,8 @@ export interface NewMenuState {
   hasModelRoot: boolean
   /** Whether a package can be created in the marked model or package. */
   canCreatePackage: boolean
+  /** Whether at least one editable package exists for importing a view from JSON. */
+  hasEditablePackage?: boolean
 }
 
 export const NEW_MENU_REASONS = {
@@ -38,7 +40,7 @@ export function newMenuEntries(state: NewMenuState): MenuEntry[] {
     !state.hasModelRoot
       ? { disabled: true, reason: NEW_MENU_REASONS.needsModel }
       : extra
-  return [
+  const entries: MenuEntry[] = [
     {
       id: 'model',
       label: 'Modell …',
@@ -58,6 +60,10 @@ export function newMenuEntries(state: NewMenuState): MenuEntry[] {
     { id: 'element', label: 'Element …', ...needsModel() },
     { id: 'catalog', label: 'Aus Katalog übernehmen …', disabled: false, separatorBefore: true },
   ]
+  if (state.hasModelRoot && state.hasEditablePackage) {
+    entries.push({ id: 'import-view', label: 'View aus JSON importieren …', disabled: false })
+  }
+  return entries
 }
 
 export interface InsertMenuState {

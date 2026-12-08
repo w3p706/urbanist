@@ -12,7 +12,8 @@ import AcceptInviteView from '@/views/AcceptInviteView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
 import ProjectsView from '@/views/ProjectsView.vue'
 import WorkspaceView from '@/views/WorkspaceView.vue'
-import AdminView from '@/views/AdminView.vue'
+import TenantAdminView from '@/views/TenantAdminView.vue'
+import PlatformAdminView from '@/views/PlatformAdminView.vue'
 import ViewExportView from '@/views/ViewExportView.vue'
 
 const router = createRouter({
@@ -164,10 +165,47 @@ const router = createRouter({
       meta: { public: true },
     },
     {
+      path: '/tenants/:tenantId/admin/:tab?',
+      name: 'tenant-admin',
+      component: TenantAdminView,
+      props: true,
+      meta: { requiresTenantAdmin: true },
+    },
+    {
       path: '/admin',
       name: 'admin',
-      component: AdminView,
-      meta: { requiresSuperAdmin: true },
+      component: { render: () => null },
+    },
+    {
+      path: '/admin/tenants',
+      name: 'platform-admin-tenants',
+      component: PlatformAdminView,
+      meta: { requiresSuperAdmin: true, platformSection: 'tenants' },
+    },
+    {
+      path: '/admin/tenants/:tenantId/:tab?',
+      name: 'platform-admin-tenant-detail',
+      component: PlatformAdminView,
+      props: true,
+      meta: { requiresSuperAdmin: true, platformSection: 'tenants' },
+    },
+    {
+      path: '/admin/users',
+      name: 'platform-admin-users',
+      component: PlatformAdminView,
+      meta: { requiresSuperAdmin: true, platformSection: 'users' },
+    },
+    {
+      path: '/admin/ai',
+      name: 'platform-admin-ai',
+      component: PlatformAdminView,
+      meta: { requiresSuperAdmin: true, platformSection: 'ai' },
+    },
+    {
+      path: '/admin/mcp',
+      name: 'platform-admin-mcp',
+      component: PlatformAdminView,
+      meta: { requiresSuperAdmin: true, platformSection: 'mcp' },
     },
     {
       path: '/',
@@ -209,10 +247,35 @@ router.beforeEach(async (to) => {
     }
   }
 
-  if (to.meta.requiresSuperAdmin && !auth.isSuperAdmin) {
+  if (to.name === 'admin') {
+    if (auth.isSuperAdmin) {
+      return { name: 'platform-admin-tenants', replace: true }
+    }
     const { api } = await import('@/services/api')
-    const tenants = await api.getTenants()
-    if (!tenants.some(t => t.id === sessionStorage.getItem('ea_active_tenant_id') && t.isTenantAdmin)) return { name: 'projects' }
+    const tenants = await api.getTenants().catch(() => [])
+    const manageable = tenants.filter((t) => t.isTenantAdmin)
+    const activeId =
+      auth.activeTenantId ?? (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('ea_active_tenant_id') : null)
+    const targetTenant =
+      (activeId ? manageable.find((t) => t.id === activeId) : undefined) ??
+      (manageable.length === 1 ? manageable[0] : undefined)
+    if (targetTenant) {
+      return { name: 'tenant-admin', params: { tenantId: targetTenant.id, tab: 'teams' }, replace: true }
+    }
+    return { name: 'projects', replace: true }
+  }
+
+  if (to.meta.requiresSuperAdmin && !auth.isSuperAdmin) {
+    return { name: 'projects' }
+  }
+
+  if (to.meta.requiresTenantAdmin && !auth.isSuperAdmin) {
+    const tenantId = String(to.params.tenantId ?? '')
+    const { api } = await import('@/services/api')
+    const tenants = await api.getTenants().catch(() => [])
+    if (!tenants.some((t) => t.id === tenantId && t.isTenantAdmin)) {
+      return { name: 'projects' }
+    }
   }
 
   return true

@@ -16,6 +16,11 @@ import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
 import {
+  isDedicatedContainerElement,
+  isExpandableContainerElement,
+  isPotentialContainerElement,
+} from '@/utils/diagramContainment'
+import {
   PlusSquare,
   MapPin,
   Maximize,
@@ -26,6 +31,8 @@ import {
   Share2,
   Image as ImageIcon,
   FileText,
+  FileJson,
+  FileCode2,
   ChevronDown,
   Sparkles,
   Link2,
@@ -59,6 +66,7 @@ import {
   canContainBpmnChild,
   formatUmlStereotype,
   getElementPalette,
+  isArchiMateElement,
   isBpmnActivityType,
   isBpmnElement,
   isCrossNotationRelationship,
@@ -79,11 +87,16 @@ import {
   type NodeRoutingInfo,
 } from '@/utils/edgeRouting'
 import { exportDiagramAsPdf, exportDiagramAsPng } from '@/utils/diagramExport'
+import { exportViewAsArchiMate, formatArchiMateExportToast } from '@/utils/archimateExport'
+import { exportViewAsJson } from '@/utils/projectJsonExport'
 import { buildViewShareUrl, copyTextToClipboard } from '@/utils/viewShare'
 import { useRegisterCommands } from '@/composables/useCommandRegistry'
 import { APP_VERSION, APP_VERSION_TOOLTIP } from '@/utils/appVersion'
 import { undoShortcutLabel } from '@/utils/undoHelpers'
 import { isMacPlatform } from '@/utils/workspaceAreas'
+import { canYieldToPaint, isHeavyView, waitForNextPaint } from '@/utils/viewLoading'
+import { useCanvasEdgeRouting } from '@/composables/useCanvasEdgeRouting'
+import { viewEdgeRoutingCache } from '@/utils/edgeRoutingCache'
 
 const props = defineProps<{
   exportOnly?: boolean
@@ -135,7 +148,62 @@ const isTreeDragOver = ref(false)
 const flowContainerRef = ref<HTMLElement | null>(null)
 const copiedShareLink = ref(false)
 let copyResetTimer: ReturnType<typeof setTimeout> | null = null
-const exportingFormat = ref<'png' | 'pdf' | null>(null)
+const exportingFormat = ref<'png' | 'pdf' | 'json' | 'archimate' | null>(null)
+const isInitialMountDeferred = ref(
+  !props.exportOnly && canYieldToPaint() && isHeavyView(workspace.activeView),
+)
+const renderedView = computed(() => (isInitialMountDeferred.value ? null : workspace.activeView))
+const showViewLoading = computed(
+  () => !props.exportOnly && (isInitialMountDeferred.value || workspace.viewSwitchingToId !== null),
+)
+const loadingTargetView = computed(() => {
+  const id =
+    workspace.viewSwitchingToId ??
+    (isInitialMountDeferred.value ? (workspace.activeView?.id ?? null) : null)
+  return id ? (workspace.viewById.get(id) ?? workspace.activeView) : workspace.activeView
+})
+
+let isUnmounted = false
+let settleSeq = 0
+let settleTimer: ReturnType<typeof setTimeout> | null = null
+let settleRaf: number | null = null
+
+function clearSettleTimers() {
+  if (settleTimer !== null) {
+    clearTimeout(settleTimer)
+    settleTimer = null
+  }
+  if (settleRaf !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    window.cancelAnimationFrame(settleRaf)
+    settleRaf = null
+  }
+}
+
+function scheduleViewSettle(viewId: string, hasNodes: boolean) {
+  const seq = ++settleSeq
+  clearSettleTimers()
+  nextTick(() => {
+    if (isUnmounted || seq !== settleSeq) return
+    settleTimer = setTimeout(() => {
+      settleTimer = null
+      if (isUnmounted || seq !== settleSeq || renderedView.value?.id !== viewId) return
+      routingCtrl.commitViewSettle(viewId)
+      if (hasNodes && workspace.elementFocus?.viewId !== viewId) {
+        fitView({ padding: 0.2, duration: 240 })
+      }
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        settleRaf = window.requestAnimationFrame(() => {
+          settleRaf = null
+          if (!isUnmounted && seq === settleSeq) {
+            workspace.finishViewSwitch(viewId)
+          }
+        })
+      } else {
+        workspace.finishViewSwitch(viewId)
+      }
+    }, 60)
+  })
+}
 
 function isAlwaysContainerElement(elementType: ElementType, bpmnIsExpanded?: boolean | null): boolean {
   if (
@@ -154,29 +222,6 @@ function isAlwaysContainerElement(elementType: ElementType, bpmnIsExpanded?: boo
     return true
   }
   return false
-}
-
-function isDedicatedContainerElement(elementType: ElementType): boolean {
-  if (elementType === 'ArchiMate_Grouping') return true
-  const meta = ELEMENT_TYPE_META[elementType]
-  return meta?.umlShape === 'package' || meta?.umlShape === 'frame'
-}
-
-function isExpandableContainerElement(elementType: ElementType): boolean {
-  return (
-    elementType === 'ArchiMate_Location' ||
-    elementType === 'ArchiMate_Node' ||
-    elementType === 'ArchiMate_Plateau' ||
-    elementType === 'UML_Node' ||
-    elementType === 'UML_Device' ||
-    elementType === 'UML_ExecutionEnvironment' ||
-    elementType === 'UML_Component' ||
-    elementType === 'UML_State'
-  )
-}
-
-function isPotentialContainerElement(elementType: ElementType): boolean {
-  return isDedicatedContainerElement(elementType) || isExpandableContainerElement(elementType)
 }
 
 function isCompactRoutingShape(elementType: ElementType): boolean {
@@ -254,7 +299,7 @@ function orderNodesTopologically<T extends { id: string; parentNodeId?: string |
 
 function getAbsoluteNodeBoundsMap(): Map<string, NodeBounds> {
   const map = new Map<string, NodeBounds>()
-  const view = workspace.activeView
+  const view = renderedView.value
   if (!view) return map
 
   const vnById = new Map(view.nodes.map((n) => [n.id, n]))
@@ -311,7 +356,7 @@ function getAbsoluteNodeBoundsMap(): Map<string, NodeBounds> {
 }
 
 const sequenceRequiredBottomY = computed<number | null>(() => {
-  const view = workspace.activeView
+  const view = renderedView.value
   if (!view || view.viewType !== 'UmlSequence') return null
 
   const vnById = new Map(view.nodes.map((n) => [n.id, n]))
@@ -355,24 +400,39 @@ const sequenceRequiredBottomY = computed<number | null>(() => {
   return Math.round(maxUsedY + 24)
 })
 
+const nodeBoundsById = computed(() => getAbsoluteNodeBoundsMap())
+
+const routingCtrl = useCanvasEdgeRouting({
+  renderedView,
+  liveBoundsById: nodeBoundsById,
+  draggingNodeIds: computed(() => workspace.draggingNodeIds),
+  exportOnly: Boolean(props.exportOnly),
+})
+
+const flowNodesSyncKey = computed(() => {
+  const view = renderedView.value
+  const dropTargetId = dropTargetNodeId.value ?? ''
+  const seqBottomY = sequenceRequiredBottomY.value ?? ''
+  if (!view) return `none|${dropTargetId}|${seqBottomY}`
+  const parts = new Array<string>(view.nodes.length + 1)
+  parts[0] = `${view.id}|${dropTargetId}|${seqBottomY}`
+  for (let i = 0; i < view.nodes.length; i++) {
+    const n = view.nodes[i]
+    parts[i + 1] = `${n.id}:${n.elementId}:${n.parentNodeId ?? ''}:${n.x},${n.y},${n.width},${n.height}`
+  }
+  return parts.join(';')
+})
+
+let lastSyncedViewId: string | null | undefined = undefined
+
 // Reconcile store ViewNodes -> Vue Flow nodes cleanly without disturbing active local drag
 watch(
-  () => ({
-    viewId: workspace.activeView?.id ?? null,
-    dropTargetId: dropTargetNodeId.value,
-    seqBottomY: sequenceRequiredBottomY.value,
-    nodes: workspace.activeView?.nodes.map((n) => ({
-      id: n.id,
-      elementId: n.elementId,
-      parentNodeId: n.parentNodeId ?? null,
-      x: n.x,
-      y: n.y,
-      width: n.width,
-      height: n.height,
-    })),
-  }),
-  (state, prev) => {
-    const incoming = orderNodesTopologically(state.nodes ?? [])
+  flowNodesSyncKey,
+  () => {
+    const view = renderedView.value
+    const dropTargetId = dropTargetNodeId.value
+    const seqBottomY = sequenceRequiredBottomY.value
+    const incoming = orderNodesTopologically(view?.nodes ?? [])
     const existingById = new Map(flowNodes.value.map((n) => [n.id, n]))
     const validIds = new Set(incoming.map((n) => n.id))
 
@@ -385,13 +445,13 @@ watch(
       const isExecution = el?.elementType === 'UML_ExecutionSpecification'
       const expandParent = Boolean(parentNode && !isBoundary && !isExecution)
       const sequenceMinHeight =
-        el?.elementType === 'UML_Lifeline' && state.seqBottomY !== null
-          ? Math.max(170, Math.round(state.seqBottomY - vn.y))
+        el?.elementType === 'UML_Lifeline' && seqBottomY !== null
+          ? Math.max(170, Math.round(seqBottomY - vn.y))
           : undefined
       const nextData = {
         elementId: vn.elementId,
         nodeId: vn.id,
-        isDropTarget: state.dropTargetId === vn.id,
+        isDropTarget: dropTargetId === vn.id,
         sequenceMinHeight,
       }
 
@@ -435,23 +495,20 @@ watch(
 
     flowNodes.value = nextNodes
 
-    // Fit view cleanly when switching to another view or staging a new AI draft
-    if (
-      state.viewId &&
-      state.viewId !== prev?.viewId &&
-      nextNodes.length > 0 &&
-      workspace.elementFocus?.viewId !== state.viewId
-    ) {
-      nextTick(() => {
-        setTimeout(() => {
-          if (workspace.activeView?.id === state.viewId && workspace.elementFocus?.viewId !== state.viewId) {
-            fitView({ padding: 0.2, duration: 240 })
-          }
-        }, 40)
-      })
+    // Fit view cleanly when switching to another view or staging a new AI draft, then end loading state
+    const currentViewId = view?.id ?? null
+    if (currentViewId !== lastSyncedViewId) {
+      lastSyncedViewId = currentViewId
+      routingCtrl.beginViewSwitch(currentViewId)
+      if (currentViewId) {
+        scheduleViewSettle(currentViewId, nextNodes.length > 0)
+      } else if (!isInitialMountDeferred.value) {
+        clearSettleTimers()
+        workspace.finishViewSwitch(null)
+      }
     }
   },
-  { immediate: true, deep: true },
+  { immediate: true },
 )
 
 watch(
@@ -478,12 +535,10 @@ watch(
   },
 )
 
-const nodeBoundsById = computed(() => getAbsoluteNodeBoundsMap())
-
 watch(
   [
     () => workspace.elementFocus,
-    () => workspace.activeView?.id,
+    () => renderedView.value?.id,
     () => dimensions.value.width > 0 && dimensions.value.height > 0,
   ],
   ([focus, viewId, hasViewport]) => {
@@ -507,8 +562,8 @@ watch(
 )
 
 const viewEdgeRoutingBundle = computed(() => {
-  const view = workspace.activeView
-  if (!view) {
+  const view = renderedView.value
+  if (!view || !routingCtrl.isSettledForActiveView.value) {
     return {
       viewLayout: {
         edges: new Map(),
@@ -536,8 +591,35 @@ const viewEdgeRoutingBundle = computed(() => {
     }
   }
 
-  const boundsById = nodeBoundsById.value
-  const allBoundsList = Array.from(boundsById.values())
+  const boundsById = routingCtrl.effectiveRoutingBoundsById.value
+  const sortedCenters = Array.from(boundsById.values(), (n) => ({
+    id: n.id,
+    cx: n.x + n.width / 2,
+    cy: n.y + n.height / 2,
+  })).sort((a, b) => a.cx - b.cx)
+
+  function enclosesAnotherNode(b: NodeBounds): boolean {
+    const minX = b.x
+    const maxX = b.x + b.width
+    const minY = b.y
+    const maxY = b.y + b.height
+    let lo = 0
+    let hi = sortedCenters.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (sortedCenters[mid].cx <= minX) lo = mid + 1
+      else hi = mid
+    }
+    for (let i = lo; i < sortedCenters.length; i++) {
+      const c = sortedCenters[i]
+      if (c.cx >= maxX) break
+      if (c.id !== b.id && c.cy > minY && c.cy < maxY) {
+        return true
+      }
+    }
+    return false
+  }
+
   const isSequenceView = view.viewType === 'UmlSequence'
 
   // Enrich bounds with container, compact-shape and sequence-lifeline metadata for view-wide routing
@@ -555,15 +637,7 @@ const viewEdgeRoutingBundle = computed(() => {
         isContainer = true
       } else if (isPotentialContainerElement(el.elementType)) {
         const hasOversizedFrame = b.width > 290 || b.height > 140
-        const enclosesAnotherNode = allBoundsList.some(
-          (other) =>
-            other.id !== b.id &&
-            other.x + other.width / 2 > b.x &&
-            other.x + other.width / 2 < b.x + b.width &&
-            other.y + other.height / 2 > b.y &&
-            other.y + other.height / 2 < b.y + b.height,
-        )
-        isContainer = hasOversizedFrame || enclosesAnotherNode
+        isContainer = hasOversizedFrame || enclosesAnotherNode(b)
       }
       isCompact = isCompactRoutingShape(el.elementType)
       isSequenceLifeline = isSequenceView && el.elementType === 'UML_Lifeline'
@@ -677,7 +751,9 @@ const viewEdgeRoutingBundle = computed(() => {
     }
   })
 
-  const viewLayout = computeViewEdgeLayout(routingInputs, routingNodesById, view.viewType)
+  const viewLayout = props.exportOnly
+    ? computeViewEdgeLayout(routingInputs, routingNodesById, view.viewType)
+    : viewEdgeRoutingCache.getOrCompute(view.id, routingInputs, routingNodesById, view.viewType)
   return { viewLayout, routingNodesById, edgeMetaById, boundsById }
 })
 
@@ -699,10 +775,12 @@ const autoActivationBarsByNode = computed(() => {
 })
 
 const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
-  const view = workspace.activeView
-  if (!view) return []
+  const view = renderedView.value
+  if (!view || !routingCtrl.isSettledForActiveView.value) return []
 
   const { viewLayout, routingNodesById, edgeMetaById, boundsById } = viewEdgeRoutingBundle.value
+  const draggingIds = workspace.draggingNodeIds
+  const hasActiveDrag = !props.exportOnly && draggingIds.size > 0
 
   return view.edges.map((ve) => {
     const em = edgeMetaById.get(ve.id)!
@@ -724,6 +802,8 @@ const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
     const srcBounds = boundsById.get(ve.sourceNodeId)
     const tgtBounds = boundsById.get(ve.targetNodeId)
     const isSelected = workspace.selectedEdgeId === ve.id
+    const isIncidentToDragged =
+      hasActiveDrag && (draggingIds.has(ve.sourceNodeId) || draggingIds.has(ve.targetNodeId))
 
     return {
       id: ve.id,
@@ -772,14 +852,14 @@ const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
         waypoints: ve.waypoints ?? [],
         sourceAnchorOffset: slot?.sourceAnchorOffset ?? null,
         targetAnchorOffset: slot?.targetAnchorOffset ?? null,
-        routedInteriorPoints: slot?.routedInteriorPoints ?? null,
+        routedInteriorPoints: isIncidentToDragged ? null : (slot?.routedInteriorPoints ?? null),
         isSequenceMessage: slot?.isSequenceMessage ?? false,
         sourceIsExecution: Boolean(routingNodesById.get(ve.sourceNodeId)?.isSequenceExecution),
         targetIsExecution: Boolean(routingNodesById.get(ve.targetNodeId)?.isSequenceExecution),
         sourceBarHalfWidth: slot?.sourceBarHalfWidth ?? 0,
         targetBarHalfWidth: slot?.targetBarHalfWidth ?? 0,
         sequenceY: slot?.sequenceY ?? null,
-        labelPosition: slot?.labelPosition ?? null,
+        labelPosition: isIncidentToDragged ? null : (slot?.labelPosition ?? null),
       },
     }
   })
@@ -1646,11 +1726,27 @@ function onDocumentKeyDown(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('keydown', onDocumentKeyDown)
   document.addEventListener('keydown', onCanvasMenuKey)
+  if (!props.exportOnly) {
+    workspace.registerCanvasMounted(true)
+    if (isInitialMountDeferred.value) {
+      workspace.beginViewLoading(workspace.activeView?.id ?? null)
+      void waitForNextPaint().then(() => {
+        if (!isUnmounted) {
+          isInitialMountDeferred.value = false
+        }
+      })
+    }
+  }
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
+  clearSettleTimers()
   document.removeEventListener('keydown', onDocumentKeyDown)
   document.removeEventListener('keydown', onCanvasMenuKey)
+  if (!props.exportOnly) {
+    workspace.registerCanvasMounted(false)
+  }
   if (copyResetTimer) {
     clearTimeout(copyResetTimer)
     copyResetTimer = null
@@ -1673,6 +1769,15 @@ async function handleCopyViewLink() {
   }, 2000)
   toast.success(`View-Link kopiert: ${url} (Zugriff ab Rolle Lesen)`)
 }
+
+const hasArchiMateNodes = computed(() =>
+  Boolean(
+    workspace.activeView?.nodes.some((n) => {
+      const el = workspace.elementById.get(n.elementId)
+      return Boolean(el && isArchiMateElement(el.elementType))
+    }),
+  ),
+)
 
 async function handleExport(format: 'png' | 'pdf'): Promise<string | null> {
   if (exportingFormat.value) return null
@@ -1704,6 +1809,44 @@ async function handleExport(format: 'png' | 'pdf'): Promise<string | null> {
     return filename
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Export der View fehlgeschlagen.')
+    return null
+  } finally {
+    exportingFormat.value = null
+  }
+}
+
+async function handleExportJson(): Promise<string | null> {
+  if (exportingFormat.value) return null
+  const project = workspace.project
+  const view = workspace.activeView
+  if (!project || !view) return null
+
+  exportingFormat.value = 'json'
+  try {
+    const filename = await exportViewAsJson(project.id, view.id, view.name)
+    toast.success(`View als „${filename}“ exportiert.`)
+    return filename
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'JSON-Export der View fehlgeschlagen.')
+    return null
+  } finally {
+    exportingFormat.value = null
+  }
+}
+
+async function handleExportArchiMate(): Promise<string | null> {
+  if (exportingFormat.value) return null
+  const project = workspace.project
+  const view = workspace.activeView
+  if (!project || !view) return null
+
+  exportingFormat.value = 'archimate'
+  try {
+    const outcome = await exportViewAsArchiMate(project.id, view.id, view.name)
+    toast.success(formatArchiMateExportToast('View', outcome))
+    return outcome.filename
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : 'ArchiMate-XML-Export der View fehlgeschlagen.')
     return null
   } finally {
     exportingFormat.value = null
@@ -1883,6 +2026,22 @@ if (!props.exportOnly) {
       group: 'View',
       available: hasContent,
       run: () => void handleExport('pdf'),
+    },
+    {
+      id: 'view.export-json',
+      label: 'Aktive View als JSON exportieren',
+      keywords: ['json', 'view', 'export', 'sichern', 'download', 'herunterladen'],
+      group: 'View',
+      available: hasView,
+      run: () => void handleExportJson(),
+    },
+    {
+      id: 'view.export-archimate',
+      label: 'Aktive View als ArchiMate-XML exportieren',
+      keywords: ['archimate', 'ameff', 'xml', 'export', 'download', 'herunterladen', 'archi', 'sparx', 'bizzdesign'],
+      group: 'View',
+      available: () => hasView() && hasArchiMateNodes.value,
+      run: () => void handleExportArchiMate(),
     },
     {
       id: 'diagram.copy-link',
@@ -2137,7 +2296,11 @@ defineExpose({
                     ? 'Exportiert PNG …'
                     : exportingFormat === 'pdf'
                       ? 'Exportiert PDF …'
-                      : 'Teilen'
+                      : exportingFormat === 'json'
+                        ? 'Exportiert JSON …'
+                        : exportingFormat === 'archimate'
+                          ? 'Exportiert XML …'
+                          : 'Teilen'
               }}
             </span>
             <ChevronDown :size="12" />
@@ -2173,6 +2336,32 @@ defineExpose({
               @click="close(); handleExport('pdf')"
             >
               <FileText :size="15" /> Als PDF exportieren
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="shell-menu-item"
+              :disabled="workspace.hasStagedAiDraft"
+              title="Aktive View im Format ea-view-v1 als JSON exportieren"
+              @click="close(); handleExportJson()"
+            >
+              <FileJson :size="15" /> Als JSON exportieren
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="shell-menu-item"
+              :disabled="!hasArchiMateNodes || workspace.hasStagedAiDraft"
+              :title="
+                workspace.activeView.nodes.length === 0
+                  ? 'Die View ist leer.'
+                  : !hasArchiMateNodes
+                    ? 'Nur für Views mit ArchiMate-Elementen verfügbar.'
+                    : 'Aktive View im ArchiMate Open Exchange Format (AMEFF) exportieren'
+              "
+              @click="close(); handleExportArchiMate()"
+            >
+              <FileCode2 :size="15" /> Als ArchiMate-XML exportieren
             </button>
           </template>
         </ShellMenu>
@@ -2261,16 +2450,17 @@ defineExpose({
       </div>
     </div>
 
-    <!-- Active Diagram Canvas -->
-    <div
-      v-if="workspace.activeView"
-      ref="flowContainerRef"
-      class="flow-container"
-      :class="{ 'is-tree-drag-over': isTreeDragOver }"
-      @dragover="onTreeDragOver"
-      @dragleave="onTreeDragLeave"
-      @drop="onTreeDrop"
-    >
+    <div class="canvas-stage">
+      <!-- Active Diagram Canvas -->
+      <div
+        v-if="workspace.activeView"
+        ref="flowContainerRef"
+        class="flow-container"
+        :class="{ 'is-tree-drag-over': isTreeDragOver }"
+        @dragover="onTreeDragOver"
+        @dragleave="onTreeDragLeave"
+        @drop="onTreeDrop"
+      >
       <div v-if="isTreeDragOver" class="tree-drop-banner">
         Element hier ablegen, um es in der View zu platzieren
       </div>
@@ -2343,7 +2533,7 @@ defineExpose({
         @select="handleRadialAction"
       />
 
-      <div v-if="workspace.activeView.nodes.length === 0" class="empty-view-overlay">
+      <div v-if="workspace.activeView.nodes.length === 0 && !showViewLoading" class="empty-view-overlay">
         <div class="empty-view-card">
           <h4>Diese View enthält noch keine Elemente</h4>
           <p>
@@ -2411,6 +2601,26 @@ defineExpose({
           </button>
         </div>
       </div>
+    </div>
+
+      <Transition name="view-loading-fade">
+        <div v-if="showViewLoading" class="view-loading-layer" role="status" aria-live="polite">
+          <div class="view-loading-backdrop">
+            <div class="view-loading-card">
+              <div class="view-loading-spinner-wrap" aria-hidden="true">
+                <Loader2 :size="24" class="view-loading-spinner" />
+              </div>
+              <div class="view-loading-title">View wird geladen …</div>
+              <div v-if="loadingTargetView" class="view-loading-name">
+                {{ loadingTargetView.name }}
+              </div>
+              <div v-if="loadingTargetView" class="view-loading-meta">
+                {{ loadingTargetView.nodes.length }} Elemente · {{ loadingTargetView.edges.length }} Beziehungen
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
     </div>
     <div
       v-if="!props.exportOnly"
@@ -2522,10 +2732,114 @@ defineExpose({
   }
 }
 
+.canvas-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
 .flow-container {
   flex: 1;
   position: relative;
   min-height: 0;
+}
+
+.view-loading-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 48;
+  pointer-events: auto;
+}
+
+.view-loading-fade-leave-active {
+  transition: opacity 150ms ease-out;
+}
+
+.view-loading-fade-leave-to {
+  opacity: 0;
+}
+
+.view-loading-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg-app) 82%, transparent);
+  will-change: opacity;
+  transform: translateZ(0);
+  animation: view-loading-reveal 1.16s linear 0ms 1 both;
+}
+
+.view-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 22px 28px;
+  text-align: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.view-loading-spinner-wrap {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 2px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.view-loading-spinner {
+  will-change: transform;
+  transform: translateZ(0);
+  animation: spin 0.85s linear infinite;
+}
+
+.view-loading-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.view-loading-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.view-loading-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+@keyframes view-loading-reveal {
+  0%,
+  86% {
+    opacity: 0.001;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-loading-spinner {
+    animation: none;
+  }
 }
 
 .flow-container :deep(.vue-flow__panel.bottom.left) {

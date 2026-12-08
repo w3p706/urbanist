@@ -43,7 +43,9 @@ public sealed record AdminPersonalAccessTokenDto(
     DateTime? ExpiresAt,
     DateTime? LastUsedAt,
     DateTime? RevokedAt,
-    string Status);
+    string Status,
+    Guid TenantId = default,
+    string TenantName = "");
 
 public sealed record McpViewExportSnapshotDto(
     Guid ProjectId,

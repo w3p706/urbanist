@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import type { CrudCellDto, DataObjectPortfolioItemDto } from '@/types/models'
+import type {
+  CrudCellDto,
+  DataObjectPortfolioItemDto,
+  InformationFlowEdgeDto,
+  InformationFlowNodeDto,
+} from '@/types/models'
 import {
   buildCrudLookup,
+  buildInformationFlowCsvContent,
   cellKey,
   countDataNeeds,
   crudCellText,
   dataHeatLegend,
   dataHeatTone,
   dataSortValue,
+  edgeMatchesObjectFilters,
   filterDataObjects,
   formatPersonalData,
   formatRetention,
@@ -148,5 +155,137 @@ describe('undo patch of the data governance', () => {
     const prev = item('a', { classification: 'Internal' })
     expect(buildDataGovernanceInversePatch(prev, undefined, { classification: 'Internal' })).toBeNull()
     expect(buildDataGovernanceInversePatch(prev, undefined, { residency: 'CH' })).toMatchObject({ residency: null })
+  })
+})
+
+describe('information flow CSV export and object filters (IF-12)', () => {
+  const node = (id: string, title: string, extra: Partial<InformationFlowNodeDto> = {}): InformationFlowNodeDto => ({
+    elementId: id,
+    title,
+    alias: '',
+    elementType: 'ArchiMate_ApplicationComponent',
+    packageId: 'pkg-1',
+    packagePath: 'Applikationen',
+    workspaceId: 'ws-1',
+    workspaceName: 'Workspace',
+    isExternalWorkspace: false,
+    isDeclaredIntegrationPlatform: false,
+    hubClassification: 'None',
+    hubSeverity: 'None',
+    hubReasons: [],
+    incomingFlowCount: 1,
+    outgoingFlowCount: 1,
+    distinctPartnerCount: 2,
+    p2pPartnerCount: 1,
+    betweennessCentrality: 0.1,
+    effectiveRecommendation: 'Sustain',
+    businessCriticality: 'Medium',
+    lifecycleStatus: 'Active',
+    endOfLifeDate: null,
+    organizationalUnit: null,
+    applicationCategory: null,
+    ownerDisplayName: null,
+    viewIds: [],
+    ...extra,
+  })
+
+  it('builds UTF-8 BOM semicolon-separated CSV with exact 16 columns and proper escaping', () => {
+    const nodes = new Map<string, InformationFlowNodeDto>([
+      ['a', node('a', 'Portal; "Web"', { hubClassification: 'None' })],
+      ['b', node('b', 'Kern-ERP', { hubClassification: 'HiddenHub', hubSeverity: 'Error' })],
+    ])
+    const edge: InformationFlowEdgeDto = {
+      edgeKey: 'a->b',
+      sourceElementId: 'a',
+      targetElementId: 'b',
+      couplingType: 'DirectPointToPoint',
+      sources: ['ExplicitFlow', 'CrudDerived'],
+      isBidirectional: true,
+      isFragileP2p: true,
+      p2pSeverity: 'Error',
+      p2pReasons: ['BIDIRECTIONAL_P2P', 'SENSITIVE_UNMANAGED_P2P'],
+      relationshipCount: 2,
+      relationshipIds: ['r1', 'r2'],
+      mediatedVia: [{ elementId: 'if-1', title: 'REST API', elementType: 'ArchiMate_ApplicationInterface', workspaceId: 'ws-1' }],
+      exchangedObjects: [
+        {
+          elementId: 'bo-1',
+          title: 'Kundenstamm',
+          elementType: 'ArchiMate_BusinessObject',
+          realizedBusinessObjectIds: [],
+          classification: 'Confidential',
+          containsPersonalData: true,
+          isSensitive: false,
+          systemOfRecordElementId: null,
+          systemOfRecordTitle: null,
+          hasConflicts: true,
+          derivationKind: 'ExplicitFlowObject',
+        },
+      ],
+    }
+
+    const csv = buildInformationFlowCsvContent([edge], nodes)
+    expect(csv.startsWith('\uFEFF')).toBe(true)
+    const lines = csv.slice(1).split('\r\n')
+    expect(lines).toHaveLength(2)
+    expect(lines[0].split(';')).toEqual([
+      'Quelle',
+      'Quelle Typ',
+      'Quelle Hub-Status',
+      'Ziel',
+      'Ziel Typ',
+      'Ziel Hub-Status',
+      'Kopplungsart',
+      'Quellen',
+      'Bidirektional',
+      'P2P-Risiko',
+      'Risikofaktoren',
+      'Ausgetauschte Objekte',
+      'Personendaten',
+      'Max. Klassifikation',
+      'Vermittelt über',
+      'Anzahl Beziehungen',
+    ])
+    expect(lines[1]).toContain('"Portal; ""Web"""')
+    expect(lines[1]).toContain(';Versteckter Hub;')
+    expect(lines[1]).toContain(';Direkte Punkt-zu-Punkt-Kopplung;')
+    expect(lines[1]).toContain(';Expliziter Flow, CRUD-abgeleitet;')
+    expect(lines[1]).toContain(';Ja;Fehler;')
+    expect(lines[1]).toContain(';Kundenstamm;Ja;Vertraulich;REST API;2')
+  })
+
+  it('filters edges by exchanged object level, classification, personal data and conflicts', () => {
+    const edge: InformationFlowEdgeDto = {
+      edgeKey: 'a->b',
+      sourceElementId: 'a',
+      targetElementId: 'b',
+      couplingType: 'DirectPointToPoint',
+      sources: ['ExplicitFlow'],
+      isBidirectional: false,
+      isFragileP2p: false,
+      p2pSeverity: 'None',
+      p2pReasons: [],
+      relationshipCount: 1,
+      relationshipIds: ['r1'],
+      mediatedVia: [],
+      exchangedObjects: [
+        {
+          elementId: 'do-1',
+          title: 'Vertrag',
+          elementType: 'ArchiMate_DataObject',
+          realizedBusinessObjectIds: [],
+          classification: 'Secret',
+          containsPersonalData: true,
+          isSensitive: true,
+          systemOfRecordElementId: null,
+          systemOfRecordTitle: null,
+          hasConflicts: true,
+          derivationKind: 'CrudAccess',
+        },
+      ],
+    }
+    expect(edgeMatchesObjectFilters(edge, { dlevel: 'DO', dclass: 'Secret', personal: true, conflicts: true })).toBe(true)
+    expect(edgeMatchesObjectFilters(edge, { dlevel: 'BO', dclass: null, personal: false, conflicts: false })).toBe(false)
+    expect(edgeMatchesObjectFilters(edge, { dlevel: null, dclass: 'Public', personal: false, conflicts: false })).toBe(false)
   })
 })

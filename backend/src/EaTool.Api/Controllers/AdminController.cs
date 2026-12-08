@@ -452,12 +452,28 @@ public sealed class AdminController : ControllerBase
     {
         var users = await _db.Users
             .AsNoTracking()
+            .IgnoreQueryFilters()
             .Include(u => u.TeamMemberships)
             .ThenInclude(m => m.Team)
             .OrderBy(u => u.DisplayName)
             .ToListAsync(ct);
 
-        var dtos = users.Select(ToAdminUserDto).ToList();
+        var tenantNames = await _db.Tenants
+            .AsNoTracking()
+            .ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+
+        var tenantMembershipsByUser = (await _db.TenantMemberships
+                .AsNoTracking()
+                .ToListAsync(ct))
+            .GroupBy(m => m.UserId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<TenantMembership>)g.ToList());
+
+        var dtos = users
+            .Select(u => ToAdminUserDto(
+                u,
+                tenantNames,
+                tenantMembershipsByUser.GetValueOrDefault(u.Id, Array.Empty<TenantMembership>())))
+            .ToList();
         return Ok(dtos);
     }
 
@@ -534,6 +550,21 @@ public sealed class AdminController : ControllerBase
             ? new List<UserTeamMembershipDto> { new(initialTeam.Id, initialTeam.Name, initialRole) }
             : new List<UserTeamMembershipDto>();
 
+        var initialTenantName = initialTeam is not null
+            ? await _db.Tenants.AsNoTracking()
+                .Where(t => t.Id == initialTeam.TenantId)
+                .Select(t => t.Name)
+                .SingleOrDefaultAsync(ct) ?? string.Empty
+            : string.Empty;
+
+        var tenants = initialTeam is not null
+            ? new List<AdminUserTenantDto> { new(initialTeam.TenantId, initialTenantName, false) }
+            : new List<AdminUserTenantDto>();
+
+        var teamMemberships = initialTeam is not null
+            ? new List<AdminUserTeamMembershipDto> { new(initialTeam.Id, initialTeam.Name, initialRole, initialTeam.TenantId, initialTenantName) }
+            : new List<AdminUserTeamMembershipDto>();
+
         var dto = new AdminUserDto(
             user.Id,
             user.Email,
@@ -541,7 +572,9 @@ public sealed class AdminController : ControllerBase
             user.IsSuperAdmin,
             user.IsActive,
             user.CreatedAt,
-            memberships);
+            memberships,
+            tenants,
+            teamMemberships);
 
         return StatusCode(StatusCodes.Status201Created, dto);
     }
@@ -554,6 +587,7 @@ public sealed class AdminController : ControllerBase
         CancellationToken ct)
     {
         var user = await _db.Users
+            .IgnoreQueryFilters()
             .Include(u => u.TeamMemberships)
             .ThenInclude(m => m.Team)
             .SingleOrDefaultAsync(u => u.Id == userId, ct);
@@ -633,7 +667,15 @@ public sealed class AdminController : ControllerBase
             await _notifier.RevokeUserAccessAsync(user.Id, projectIds: null, ct);
         }
 
-        return Ok(ToAdminUserDto(user));
+        var tenantNames = await _db.Tenants
+            .AsNoTracking()
+            .ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var userTenantMemberships = await _db.TenantMemberships
+            .AsNoTracking()
+            .Where(m => m.UserId == user.Id)
+            .ToListAsync(ct);
+
+        return Ok(ToAdminUserDto(user, tenantNames, userTenantMemberships));
     }
 
     [Authorize(Policy = AuthorizationPolicies.SuperAdmin)]
@@ -1012,6 +1054,7 @@ public sealed class AdminController : ControllerBase
 
         var query = _db.PersonalAccessTokens
             .AsNoTracking()
+            .IgnoreQueryFilters()
             .Include(t => t.User)
             .Include(t => t.ScopedProject)
             .AsQueryable();
@@ -1025,6 +1068,10 @@ public sealed class AdminController : ControllerBase
             .OrderByDescending(t => t.RevokedAt == null)
             .ThenByDescending(t => t.CreatedAt)
             .ToListAsync(ct);
+
+        var tenantNames = await _db.Tenants
+            .AsNoTracking()
+            .ToDictionaryAsync(t => t.Id, t => t.Name, ct);
 
         var dtos = tokens.Select(t => new AdminPersonalAccessTokenDto(
             Id: t.Id,
@@ -1041,7 +1088,9 @@ public sealed class AdminController : ControllerBase
             ExpiresAt: t.ExpiresAt,
             LastUsedAt: t.LastUsedAt,
             RevokedAt: t.RevokedAt,
-            Status: PersonalAccessTokenHelper.GetStatus(t, now))).ToList();
+            Status: PersonalAccessTokenHelper.GetStatus(t, now),
+            TenantId: t.TenantId,
+            TenantName: tenantNames.GetValueOrDefault(t.TenantId, string.Empty))).ToList();
 
         return Ok(dtos);
     }
@@ -1113,12 +1162,35 @@ public sealed class AdminController : ControllerBase
         return Guid.TryParse(idStr, out var id) ? id : Guid.Empty;
     }
 
-    private static AdminUserDto ToAdminUserDto(AppUser user)
+    private static AdminUserDto ToAdminUserDto(
+        AppUser user,
+        IReadOnlyDictionary<Guid, string> tenantNames,
+        IReadOnlyList<TenantMembership> tenantMemberships)
     {
         var memberships = user.TeamMemberships
             .Where(m => m.Team is not null)
             .OrderBy(m => m.Team!.Name, StringComparer.OrdinalIgnoreCase)
             .Select(m => new UserTeamMembershipDto(m.TeamId, m.Team!.Name, m.Role))
+            .ToList();
+
+        var tenants = tenantMemberships
+            .Select(tm => new AdminUserTenantDto(
+                tm.TenantId,
+                tenantNames.GetValueOrDefault(tm.TenantId, string.Empty),
+                tm.IsTenantAdmin))
+            .OrderBy(t => t.TenantName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var teamMemberships = user.TeamMemberships
+            .Where(m => m.Team is not null)
+            .Select(m => new AdminUserTeamMembershipDto(
+                m.TeamId,
+                m.Team!.Name,
+                m.Role,
+                m.Team.TenantId,
+                tenantNames.GetValueOrDefault(m.Team.TenantId, string.Empty)))
+            .OrderBy(m => m.TenantName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(m => m.TeamName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         return new AdminUserDto(
@@ -1128,7 +1200,9 @@ public sealed class AdminController : ControllerBase
             user.IsSuperAdmin,
             user.IsActive,
             user.CreatedAt,
-            memberships);
+            memberships,
+            tenants,
+            teamMemberships);
     }
 
 }

@@ -582,7 +582,7 @@ public sealed class AiModelChatTests
         var done = await WaitForJobCompletionAsync(alice, projectId, job.JobId);
         Assert.Equal("completed", done.Status);
 
-        Assert.Equal(41, capturedTools.Count);
+        Assert.Equal(42, capturedTools.Count);
 
         static void AssertSchemaNodeIsProviderSafe(string toolName, JsonElement node)
         {
@@ -904,6 +904,93 @@ public sealed class AiModelChatTests
         // Database MUST remain untouched until user confirms "Übernehmen & Speichern"
         var wsAfter = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{projectId}/workspace", JsonOptions))!;
         Assert.Equal(viewCountBefore, wsAfter.Views.Count);
+    }
+
+    [Fact]
+    public async Task ChatTools_UpdateAndReadExternalUrl_ViaUpdateElementFieldsAndGetElementDetails()
+    {
+        var gpmId = "30000000-0000-4000-8000-000000000001";
+        string? capturedDetailsPayload = null;
+        string? capturedInvalidError = null;
+        string? capturedClearedPayload = null;
+
+        var fakeClient = new ScriptedToolChatClient(
+            // 1. Set externalUrl on GPM
+            (_, _) => new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("c-set", "update_element_fields", new Dictionary<string, object?>
+                {
+                    ["elementId"] = gpmId,
+                    ["externalUrl"] = "https://wiki.firma.ch/systems/gpm"
+                })
+            ])),
+            // 2. Read details back and verify externalUrl is present
+            (msgs, _) => new ChatResponse(new ChatMessage(ChatRole.Assistant,
+            [
+                new FunctionCallContent("c-get", "get_element_details", new Dictionary<string, object?>
+                {
+                    ["elementIdOrTitle"] = gpmId
+                })
+            ])),
+            // 3. Attempt invalid scheme (should return tool error and not overwrite)
+            (msgs, _) =>
+            {
+                capturedDetailsPayload = msgs.SelectMany(m => m.Contents).OfType<FunctionResultContent>()
+                    .FirstOrDefault(r => r.CallId == "c-get")?.Result?.ToString();
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant,
+                [
+                    new FunctionCallContent("c-bad", "update_element_fields", new Dictionary<string, object?>
+                    {
+                        ["elementId"] = gpmId,
+                        ["externalUrl"] = "javascript:alert(1)"
+                    })
+                ]));
+            },
+            // 4. Clear externalUrl via clearExternalUrl=true
+            (msgs, _) =>
+            {
+                capturedInvalidError = msgs.SelectMany(m => m.Contents).OfType<FunctionResultContent>()
+                    .FirstOrDefault(r => r.CallId == "c-bad")?.Result?.ToString();
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant,
+                [
+                    new FunctionCallContent("c-clear", "update_element_fields", new Dictionary<string, object?>
+                    {
+                        ["elementId"] = gpmId,
+                        ["clearExternalUrl"] = true
+                    })
+                ]));
+            },
+            (msgs, _) =>
+            {
+                capturedClearedPayload = msgs.SelectMany(m => m.Contents).OfType<FunctionResultContent>()
+                    .FirstOrDefault(r => r.CallId == "c-clear")?.Result?.ToString();
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant, "Link wurde gepflegt und wieder entfernt."));
+            });
+
+        using var factory = new TestWebApplicationFactory(fakeClient);
+        var (alice, _) = await LoginAsync(factory, "alice@example.com", "Demo1234!");
+        var projectId = await CreateProjectAndImportSampleAsync(alice, "gasportfolio-example.v1.json");
+
+        var thread = (await (await alice.PostAsJsonAsync($"/api/projects/{projectId}/ai/chat/threads",
+            new CreateAiChatThreadRequest(AllowMutations: true))).Content.ReadFromJsonAsync<AiChatThreadDetailDto>(JsonOptions))!;
+
+        var sendResp = await alice.PostAsJsonAsync(
+            $"/api/projects/{projectId}/ai/chat/threads/{thread.Id}/messages",
+            new SendAiChatMessageRequest("Setze den Link für GPM, prüfe ihn und entferne ihn wieder.", AllowMutations: true));
+        Assert.Equal(HttpStatusCode.Accepted, sendResp.StatusCode);
+        var started = (await sendResp.Content.ReadFromJsonAsync<AiChatJobStatusResponse>(JsonOptions))!;
+
+        var finished = await WaitForJobCompletionAsync(alice, projectId, started.JobId);
+        Assert.Equal("completed", finished.Status);
+        Assert.NotNull(capturedDetailsPayload);
+        Assert.Contains("https://wiki.firma.ch/systems/gpm", capturedDetailsPayload);
+        Assert.NotNull(capturedInvalidError);
+        Assert.Contains("http://", capturedInvalidError);
+        Assert.NotNull(capturedClearedPayload);
+
+        var ws = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{projectId}/workspace", JsonOptions))!;
+        var gpm = ws.Elements.Single(e => e.Id == Guid.Parse(gpmId));
+        Assert.Null(gpm.ExternalUrl);
     }
 
     private sealed class FakeAiModelCatalogService : IAiModelCatalogService

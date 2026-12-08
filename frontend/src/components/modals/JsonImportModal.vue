@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { X, Upload, FileJson, CheckCircle2, AlertTriangle } from 'lucide-vue-next'
+import { X, Upload, FileJson, CheckCircle2 } from 'lucide-vue-next'
 import { api, ApiError } from '@/services/api'
+import ImportFeedbackPanel from '@/components/modals/ImportFeedbackPanel.vue'
 import type { ImportErrorDto, ImportResultDto } from '@/types/models'
 
 const props = defineProps<{
@@ -126,11 +127,13 @@ async function runImport() {
               </div>
             </div>
           </div>
+
+          <ImportFeedbackPanel :warnings="importResult.warnings ?? []" />
         </template>
 
         <template v-else>
           <div class="alert-info">
-            Der JSON-Import füllt ein <strong>leeres Workspace</strong> atomar mit Modellen, Packages,
+            Der JSON-Import füllt einen <strong>leeren Workspace</strong> atomar mit Modellen, Packages,
             Elementen, Beziehungen und Views. Bei Schema- oder Referenzfehlern wird nichts
             gespeichert.
           </div>
@@ -156,31 +159,10 @@ async function runImport() {
             />
           </div>
 
-          <div v-if="errorMessage" class="alert-error">
-            <div class="err-head">
-              <AlertTriangle :size="16" />
-              <strong>{{ errorMessage }}</strong>
-            </div>
-
-            <div v-if="validationErrors.length > 0" class="error-table-wrap">
-              <table class="error-table">
-                <thead>
-                  <tr>
-                    <th>JSON-Pfad</th>
-                    <th>Entitäts-ID</th>
-                    <th>Fehlermeldung</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(err, idx) in validationErrors" :key="idx">
-                    <td><code>{{ err.jsonPath || '$' }}</code></td>
-                    <td><code>{{ err.entityId || '—' }}</code></td>
-                    <td>{{ err.message }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <ImportFeedbackPanel
+            :error-message="errorMessage"
+            :validation-errors="validationErrors"
+          />
         </template>
       </div>
 
@@ -234,50 +216,6 @@ async function runImport() {
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
-}
-
-.err-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.error-table-wrap {
-  margin-top: 10px;
-  max-height: 220px;
-  overflow: auto;
-  border-radius: var(--radius-sm);
-  border: 1px solid #fecaca;
-  background: #ffffff;
-}
-
-.error-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
-.error-table th,
-.error-table td {
-  text-align: left;
-  padding: 7px 9px;
-  border-bottom: 1px solid #fee2e2;
-  vertical-align: top;
-}
-
-.error-table th {
-  background: #fff5f5;
-  font-weight: 600;
-  color: #991b1b;
-  position: sticky;
-  top: 0;
-}
-
-.error-table code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  word-break: break-all;
 }
 
 .import-success-box {

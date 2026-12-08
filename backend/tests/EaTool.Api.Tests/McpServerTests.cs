@@ -1434,4 +1434,102 @@ public sealed class McpServerTests
         Assert.True(lane.X + lane.Width <= pool.Width && lane.Y + lane.Height <= pool.Height);
         Assert.True(task.X + task.Width <= lane.Width && task.Y + task.Height <= lane.Height);
     }
+
+    [Fact]
+    public async Task McpTools_CreateGetAndUpdateElementExternalUrl_ValidateAndSync()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var fx = await SetupFixtureAsync(factory);
+
+        var pat = (await (await fx.EditorClient.PostAsJsonAsync("/api/mcp/tokens",
+            new CreatePersonalAccessTokenRequest("Link MCP PAT", [McpScopes.Read, McpScopes.Write]))).Content
+            .ReadFromJsonAsync<CreatePersonalAccessTokenResponse>(JsonOptions))!;
+        var mcp = CreatePatClient(factory, pat.RawToken);
+
+        // 1. Reject unsafe scheme in create_element
+        var (badCreateErr, badCreateDoc) = await CallMcpToolAsync(mcp, "create_element", new
+        {
+            projectId = fx.ProjectAId,
+            packageId = fx.PackageId,
+            elementType = ElementTypes.ArchiMateApplicationComponent,
+            title = "Bad Link App",
+            externalUrl = "javascript:alert(1)"
+        });
+        using (badCreateDoc)
+        {
+            Assert.True(badCreateErr);
+        }
+
+        // 2. Create element with valid externalUrl
+        var (createErr, createDoc) = await CallMcpToolAsync(mcp, "create_element", new
+        {
+            projectId = fx.ProjectAId,
+            packageId = fx.PackageId,
+            elementType = ElementTypes.ArchiMateApplicationComponent,
+            title = "SAP S/4HANA",
+            externalUrl = "https://wiki.firma.ch/systems/sap-s4hana"
+        });
+        Guid createdId;
+        using (createDoc)
+        {
+            Assert.False(createErr, createDoc.RootElement.ToString());
+            var el = createDoc.RootElement.GetProperty("element");
+            createdId = el.GetProperty("id").GetGuid();
+            Assert.Equal("https://wiki.firma.ch/systems/sap-s4hana", el.GetProperty("externalUrl").GetString());
+        }
+
+        // 3. Read back via get_element_details
+        var (detailsErr, detailsDoc) = await CallMcpToolAsync(mcp, "get_element_details", new
+        {
+            projectId = fx.ProjectAId,
+            elementIdOrTitle = createdId
+        });
+        using (detailsDoc)
+        {
+            Assert.False(detailsErr, detailsDoc.RootElement.ToString());
+            Assert.Equal("https://wiki.firma.ch/systems/sap-s4hana",
+                detailsDoc.RootElement.GetProperty("externalUrl").GetString());
+        }
+
+        // 4. Update via update_element_fields, then clear via clearExternalUrl=true
+        var (updateErr, updateDoc) = await CallMcpToolAsync(mcp, "update_element_fields", new
+        {
+            projectId = fx.ProjectAId,
+            elementId = createdId,
+            externalUrl = "http://cmdb.firma.ch/ci/sap"
+        });
+        using (updateDoc)
+        {
+            Assert.False(updateErr, updateDoc.RootElement.ToString());
+            Assert.Equal("http://cmdb.firma.ch/ci/sap",
+                updateDoc.RootElement.GetProperty("element").GetProperty("externalUrl").GetString());
+        }
+
+        var (clearErr, clearDoc) = await CallMcpToolAsync(mcp, "update_element_fields", new
+        {
+            projectId = fx.ProjectAId,
+            elementId = createdId,
+            clearExternalUrl = true
+        });
+        using (clearDoc)
+        {
+            Assert.False(clearErr, clearDoc.RootElement.ToString());
+            var elementJson = clearDoc.RootElement.GetProperty("element");
+            Assert.True(!elementJson.TryGetProperty("externalUrl", out var clearedProp) ||
+                        clearedProp.ValueKind == JsonValueKind.Null);
+        }
+
+        // 5. Confirm via get_element_details that externalUrl is null in persistence
+        var (afterClearErr, afterClearDoc) = await CallMcpToolAsync(mcp, "get_element_details", new
+        {
+            projectId = fx.ProjectAId,
+            elementIdOrTitle = createdId
+        });
+        using (afterClearDoc)
+        {
+            Assert.False(afterClearErr, afterClearDoc.RootElement.ToString());
+            Assert.True(!afterClearDoc.RootElement.TryGetProperty("externalUrl", out var afterProp) ||
+                        afterProp.ValueKind == JsonValueKind.Null);
+        }
+    }
 }

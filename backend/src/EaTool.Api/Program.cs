@@ -43,8 +43,15 @@ builder.Services.AddSingleton<PresenceTracker>();
 builder.Services.AddScoped<CollaborationNotifier>();
 builder.Services.AddScoped<ModelImportService>();
 builder.Services.AddScoped<ModelExportService>();
+builder.Services.AddScoped<ViewExportService>();
+builder.Services.AddScoped<ViewImportService>();
+builder.Services.AddScoped<TenantExportService>();
+builder.Services.AddScoped<TenantImportService>();
+builder.Services.AddScoped<ArchiMateExchangeExportService>();
+builder.Services.AddScoped<ArchiMateExchangeImportService>();
 builder.Services.AddScoped<PortfolioService>();
 builder.Services.AddScoped<ModelAnalysisService>();
+builder.Services.AddScoped<InformationFlowService>();
 builder.Services.AddScoped<OwnershipService>();
 builder.Services.AddScoped<EntityQualityService>();
 builder.Services.AddScoped<DataPortfolioService>();
@@ -269,7 +276,12 @@ builder.Services.AddCors(options =>
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials()
-            .WithExposedHeaders("Content-Disposition", "Mcp-Session-Id");
+            .WithExposedHeaders(
+                "Content-Disposition",
+                "Mcp-Session-Id",
+                "X-Export-Skipped-Elements",
+                "X-Export-Skipped-Relationships",
+                "X-Export-Skipped-Views");
     });
 });
 

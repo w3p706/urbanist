@@ -329,4 +329,212 @@ public sealed class ModelExportTests
         // Unauthenticated client receives 401
         Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync($"/api/projects/{project.Id}/export")).StatusCode);
     }
+
+    [Fact]
+    public async Task ExportJson_PreservesElementExternalUrl_AndRejectsInvalidUrlOnImport()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var alice = await CreateAuthenticatedClientAsync(factory, "alice@example.com", "Demo1234!");
+
+        var sourceProject = (await (await alice.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("Link Export Quelle")))
+            .Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+
+        var root = (await (await alice.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/model-roots",
+            new CreateModelRootRequest("ArchiMate", ModelNotations.ArchiMate)))
+            .Content.ReadFromJsonAsync<ModelRootDto>(JsonOptions))!;
+
+        var pkg = (await (await alice.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/packages",
+            new CreatePackageRequest(root.Id, null, "Systeme")))
+            .Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+
+        var elWithLink = (await (await alice.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/elements",
+            new CreateElementRequest(pkg.Id, ElementTypes.ArchiMateApplicationComponent, "SAP S/4HANA",
+                ExternalUrl: "https://wiki.firma.ch/systems/sap-s4hana")))
+            .Content.ReadFromJsonAsync<ModelElementDto>(JsonOptions))!;
+
+        var elWithoutLink = (await (await alice.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/elements",
+            new CreateElementRequest(pkg.Id, ElementTypes.ArchiMateApplicationComponent, "CRM")))
+            .Content.ReadFromJsonAsync<ModelElementDto>(JsonOptions))!;
+
+        var exportResp = await alice.GetAsync($"/api/projects/{sourceProject.Id}/export");
+        Assert.Equal(HttpStatusCode.OK, exportResp.StatusCode);
+        var exportedJson = await exportResp.Content.ReadAsStringAsync();
+        AssertConformsToV1Schema(exportedJson);
+
+        var exportedPayload = JsonSerializer.Deserialize<ImportPayload>(exportedJson, JsonOptions)!;
+        Assert.Equal("https://wiki.firma.ch/systems/sap-s4hana",
+            exportedPayload.Elements.Single(e => e.Id == elWithLink.Id).ExternalUrl);
+        Assert.Null(exportedPayload.Elements.Single(e => e.Id == elWithoutLink.Id).ExternalUrl);
+
+        // Re-import into empty project preserves externalUrl losslessly
+        var targetProject = (await (await alice.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("Link Export Ziel")))
+            .Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+
+        using (var reimportContent = new StringContent(exportedJson, Encoding.UTF8, "application/json"))
+        {
+            var reimportResp = await alice.PostAsync($"/api/projects/{targetProject.Id}/import", reimportContent);
+            Assert.Equal(HttpStatusCode.OK, reimportResp.StatusCode);
+        }
+
+        var targetWs = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>(
+            $"/api/projects/{targetProject.Id}/workspace", JsonOptions))!;
+        Assert.Equal("https://wiki.firma.ch/systems/sap-s4hana",
+            targetWs.Elements.Single(e => e.Title == "SAP S/4HANA").ExternalUrl);
+        Assert.Null(targetWs.Elements.Single(e => e.Title == "CRM").ExternalUrl);
+
+        // Invalid externalUrl in JSON import payload is rejected with semantic path
+        var invalidProject = (await (await alice.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("Link Import Ungültig")))
+            .Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+
+        var jsonDoc = JsonNode.Parse(exportedJson)!;
+        jsonDoc["elements"]![0]!["externalUrl"] = "javascript:alert(1)";
+        using var invalidContent = new StringContent(jsonDoc.ToJsonString(), Encoding.UTF8, "application/json");
+        var invalidResp = await alice.PostAsync($"/api/projects/{invalidProject.Id}/import", invalidContent);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResp.StatusCode);
+
+        var errorResp = (await invalidResp.Content.ReadFromJsonAsync<ImportErrorResponse>(JsonOptions))!;
+        Assert.Contains(errorResp.Errors, e => e.JsonPath == "$.elements[0].externalUrl");
+    }
+
+    [Fact]
+    public async Task ExportJson_RoundTripsDefaultViewId_PackageOwnerTeamName_AndElementAndViewOwners()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var admin = await CreateAuthenticatedClientAsync(factory, "admin@example.com", "Admin1234!");
+
+        var teamOwner = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("Architektur Owner")))
+            .Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+        var teamShared = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("Abteilung Betrieb")))
+            .Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+
+        var editorUser = (await (await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("ws.editor@example.com", "Eva Editor", "Password123!", false, teamOwner.Id, TeamRoles.Editor)))
+            .Content.ReadFromJsonAsync<AdminUserDto>(JsonOptions))!;
+        var opsUser = (await (await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("ws.ops@example.com", "Olaf Ops", "Password123!", false, teamShared.Id, TeamRoles.Editor)))
+            .Content.ReadFromJsonAsync<AdminUserDto>(JsonOptions))!;
+
+        var editor = await CreateAuthenticatedClientAsync(factory, "ws.editor@example.com", "Password123!");
+
+        var sourceProject = (await (await editor.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("RoundTrip Extended", null, teamOwner.Id)))
+            .Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+        (await editor.PutAsJsonAsync($"/api/projects/{sourceProject.Id}/shares/{teamShared.Id}",
+            new UpsertProjectTeamShareRequest(TeamRoles.Editor))).EnsureSuccessStatusCode();
+
+        var root = (await (await editor.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/model-roots",
+            new CreateModelRootRequest("Modell", ModelNotations.Mixed)))
+            .Content.ReadFromJsonAsync<ModelRootDto>(JsonOptions))!;
+        var opsPkg = (await (await editor.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/packages",
+            new CreatePackageRequest(root.Id, null, "Betriebs-Package", OwnerTeamId: teamShared.Id)))
+            .Content.ReadFromJsonAsync<PackageDto>(JsonOptions))!;
+
+        var view = (await (await editor.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/views",
+            new CreateViewRequest(opsPkg.Id, "Startansicht", ViewTypes.ArchiMateLayered, OwnerUserId: opsUser.Id)))
+            .Content.ReadFromJsonAsync<DiagramViewDto>(JsonOptions))!;
+        (await editor.PatchAsJsonAsync($"/api/projects/{sourceProject.Id}",
+            new { defaultViewId = view.Id })).EnsureSuccessStatusCode();
+
+        var procEl = (await (await editor.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/elements",
+            new CreateElementRequest(opsPkg.Id, ElementTypes.ArchiMateBusinessProcess, "Abrechnung", OwnerUserId: editorUser.Id)))
+            .Content.ReadFromJsonAsync<ModelElementDto>(JsonOptions))!;
+        var umlEl = (await (await editor.PostAsJsonAsync($"/api/projects/{sourceProject.Id}/elements",
+            new CreateElementRequest(opsPkg.Id, ElementTypes.UmlClass, "Rechnung", OwnerUserId: opsUser.Id)))
+            .Content.ReadFromJsonAsync<ModelElementDto>(JsonOptions))!;
+
+        var exportedJson = await (await editor.GetAsync($"/api/projects/{sourceProject.Id}/export")).Content.ReadAsStringAsync();
+        AssertConformsToV1Schema(exportedJson);
+
+        var exportedPayload = JsonSerializer.Deserialize<ImportPayload>(exportedJson, JsonOptions)!;
+        Assert.Equal(view.Id, exportedPayload.DefaultViewId);
+        Assert.Equal("Abteilung Betrieb", Assert.Single(exportedPayload.Packages).OwnerTeamName);
+        Assert.Equal("Eva Editor", exportedPayload.Elements.Single(e => e.Id == procEl.Id).Owner);
+        Assert.Equal("Olaf Ops", exportedPayload.Elements.Single(e => e.Id == umlEl.Id).Owner);
+        Assert.Equal("Olaf Ops", Assert.Single(exportedPayload.Views).Owner);
+
+        // Re-import into a second empty workspace that also has teamShared
+        var targetProject = (await (await editor.PostAsJsonAsync("/api/projects",
+            new CreateProjectRequest("Ziel Extended", null, teamOwner.Id)))
+            .Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!;
+        (await editor.PutAsJsonAsync($"/api/projects/{targetProject.Id}/shares/{teamShared.Id}",
+            new UpsertProjectTeamShareRequest(TeamRoles.Editor))).EnsureSuccessStatusCode();
+
+        using var content = new StringContent(exportedJson, Encoding.UTF8, "application/json");
+        var importResp = await editor.PostAsync($"/api/projects/{targetProject.Id}/import", content);
+        Assert.Equal(HttpStatusCode.OK, importResp.StatusCode);
+
+        var targetWs = (await editor.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{targetProject.Id}/workspace", JsonOptions))!;
+        Assert.NotNull(targetWs.Project.DefaultViewId);
+        Assert.Equal(targetWs.Project.DefaultViewId, Assert.Single(targetWs.Views).Id);
+        Assert.Equal(teamShared.Id, Assert.Single(targetWs.Packages).OwnerTeamId);
+        Assert.Equal(editorUser.Id, targetWs.Elements.Single(e => e.Title == "Abrechnung").OwnerUserId);
+        Assert.Equal(opsUser.Id, targetWs.Elements.Single(e => e.Title == "Rechnung").OwnerUserId);
+        Assert.Equal(opsUser.Id, Assert.Single(targetWs.Views).OwnerUserId);
+    }
+
+    [Fact]
+    public async Task CreateProjectFromImport_CreatesWorkspaceAtomically_RollsBackOnInvalidJson_AndEnforcesRbac()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var admin = await CreateAuthenticatedClientAsync(factory, "admin@example.com", "Admin1234!");
+
+        var teamA = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("Import Team A")))
+            .Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+        var teamB = (await (await admin.PostAsJsonAsync("/api/admin/teams",
+            new CreateTeamRequest("Import Team B")))
+            .Content.ReadFromJsonAsync<AdminTeamDto>(JsonOptions))!;
+
+        await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("imp.editor@example.com", "Imp Editor", "Password123!", false, teamA.Id, TeamRoles.Editor));
+        await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("imp.viewer@example.com", "Imp Viewer", "Password123!", false, teamA.Id, TeamRoles.Viewer));
+        await admin.PostAsJsonAsync("/api/admin/users",
+            new CreateUserRequest("imp.outsider@example.com", "Imp Outsider", "Password123!", false, teamB.Id, TeamRoles.Editor));
+
+        var editor = await CreateAuthenticatedClientAsync(factory, "imp.editor@example.com", "Password123!");
+        var viewer = await CreateAuthenticatedClientAsync(factory, "imp.viewer@example.com", "Password123!");
+        var outsider = await CreateAuthenticatedClientAsync(factory, "imp.outsider@example.com", "Password123!");
+
+        var samplePath = FindRepoFile("samples", "gasportfolio-example.v1.json");
+        var sampleJson = await File.ReadAllTextAsync(samplePath, Encoding.UTF8);
+        var sampleModel = JsonSerializer.Deserialize<JsonElement>(sampleJson);
+
+        // 1. Viewer in teamA gets 403 Forbidden
+        var viewerResp = await viewer.PostAsJsonAsync("/api/projects/import",
+            new CreateProjectFromImportRequest("Verboten", null, teamA.Id, sampleModel));
+        Assert.Equal(HttpStatusCode.Forbidden, viewerResp.StatusCode);
+
+        // 2. Outsider from teamB gets 404 NotFound for teamA
+        var outsiderResp = await outsider.PostAsJsonAsync("/api/projects/import",
+            new CreateProjectFromImportRequest("Fremd", null, teamA.Id, sampleModel));
+        Assert.Equal(HttpStatusCode.NotFound, outsiderResp.StatusCode);
+
+        // 3. Invalid model rolls back completely (zero empty workspaces created)
+        var brokenModel = JsonSerializer.Deserialize<JsonElement>("""{"schemaVersion":"invalid","modelRoots":[],"packages":[],"elements":[],"relationships":[],"views":[]}""");
+        var brokenResp = await editor.PostAsJsonAsync("/api/projects/import",
+            new CreateProjectFromImportRequest("Sollte nicht existieren", null, teamA.Id, brokenModel));
+        Assert.Equal(HttpStatusCode.BadRequest, brokenResp.StatusCode);
+        var projectsBefore = (await editor.GetFromJsonAsync<List<ProjectSummaryDto>>("/api/projects", JsonOptions))!;
+        Assert.Empty(projectsBefore);
+
+        // 4. Valid 1-click import succeeds with 201 Created
+        var createResp = await editor.PostAsJsonAsync("/api/projects/import",
+            new CreateProjectFromImportRequest("Gasportfolio 1-Klick", "Direkt aus JSON", teamA.Id, sampleModel));
+        Assert.True(createResp.StatusCode == HttpStatusCode.Created, await createResp.Content.ReadAsStringAsync());
+
+        var created = (await createResp.Content.ReadFromJsonAsync<CreateProjectFromImportResultDto>(JsonOptions))!;
+        Assert.Equal("Gasportfolio 1-Klick", created.Project.Name);
+        Assert.True(created.ImportResult.ElementsImported > 0);
+        Assert.False(created.Project.IsEmpty);
+
+        var projectsAfter = (await editor.GetFromJsonAsync<List<ProjectSummaryDto>>("/api/projects", JsonOptions))!;
+        Assert.Single(projectsAfter);
+        Assert.Equal(created.Project.Id, projectsAfter[0].Id);
+    }
 }

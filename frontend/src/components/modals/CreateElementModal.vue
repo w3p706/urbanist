@@ -5,6 +5,7 @@ import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
 import MarkdownNotesField from '@/components/MarkdownNotesField.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
+import { normalizeExternalUrl } from '@/utils/externalUrl'
 import {
   ARCHIMATE_ELEMENT_DEFS,
   ARCHIMATE_LAYER_META,
@@ -133,6 +134,7 @@ const typeSearch = ref('')
 const elementType = ref<ElementType>(initialDefaults.type)
 const title = ref('')
 const alias = ref('')
+const externalUrl = ref('')
 const stereotype = ref('')
 const attributesText = ref('')
 const operationsText = ref('')
@@ -298,6 +300,12 @@ async function submit() {
     return
   }
 
+  const normalizedLink = normalizeExternalUrl(externalUrl.value)
+  if (!normalizedLink.ok) {
+    errorMsg.value = normalizedLink.error
+    return
+  }
+
   const cleanedTags = tags.value
     .map((t) => ({ key: t.key.trim(), value: t.value.trim() }))
     .filter((t) => t.key.length > 0)
@@ -346,6 +354,7 @@ async function submit() {
         alias: alias.value.trim() || undefined,
         description: description.value.trim() || undefined,
         notes: notes.value.trim() ? notes.value : undefined,
+        externalUrl: normalizedLink.value,
         tags: cleanedTags,
         stereotype: umlStereotype,
         attributes: umlAttributes,
@@ -363,6 +372,7 @@ async function submit() {
         alias: alias.value.trim() || undefined,
         description: description.value.trim() || undefined,
         notes: notes.value.trim() ? notes.value : undefined,
+        externalUrl: normalizedLink.value,
         tags: cleanedTags,
         stereotype: umlStereotype,
         attributes: umlAttributes,
@@ -556,6 +566,18 @@ async function submit() {
                 placeholder="z. B. GPM"
               />
             </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="el-external-url">Link</label>
+            <input
+              id="el-external-url"
+              v-model="externalUrl"
+              type="text"
+              inputmode="url"
+              class="form-input"
+              placeholder="https:// …"
+            />
           </div>
 
           <!-- BPMN 2.0.2 optional properties -->

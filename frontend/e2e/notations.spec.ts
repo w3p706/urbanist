@@ -47,7 +47,7 @@ test.describe('Notations: UML and BPMN render and stay editable (TP-S3, TP-S4)',
     for (const title of ['Order', 'OrderItem', 'BaseEntity', 'IPricingService']) {
       await expect(nodeByTitle(page, title)).toBeVisible()
     }
-    expect(await page.locator('.ea-edge-group').count()).toBeGreaterThan(0)
+    await expect.poll(() => page.locator('.ea-edge-group').count()).toBeGreaterThan(0)
 
     // Selecting a class shows its semantic data in the inspector
     await nodeByTitle(page, 'Order').click()
@@ -56,7 +56,7 @@ test.describe('Notations: UML and BPMN render and stay editable (TP-S3, TP-S4)',
     // Sequence diagram: lifelines and messages are drawn
     await openViewByName(page, workspace, 'Sequenzdiagramm Bestellabschluss')
     await expect.poll(() => page.locator('.vue-flow__node').count()).toBeGreaterThanOrEqual(3)
-    expect(await page.locator('.ea-edge-group').count()).toBeGreaterThan(0)
+    await expect.poll(() => page.locator('.ea-edge-group').count()).toBeGreaterThan(0)
   })
 
   test('BPMN collaboration view shows pools, lanes, tasks and gateways with sequence flows (TP-S4-01, TP-S4-02)', async ({
@@ -86,7 +86,7 @@ test.describe('Notations: UML and BPMN render and stay editable (TP-S3, TP-S4)',
     ]) {
       await expect(nodeByTitle(page, title)).toBeVisible()
     }
-    expect(await page.locator('.ea-edge-group').count()).toBeGreaterThan(0)
+    await expect.poll(() => page.locator('.ea-edge-group').count()).toBeGreaterThan(0)
 
     // The gateway is a regular, selectable element with its own semantic record
     await nodeByTitle(page, 'Auftrag gültig?').click()

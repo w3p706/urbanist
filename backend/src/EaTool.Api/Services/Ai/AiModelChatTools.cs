@@ -175,7 +175,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             CreateTool(
                 GetElementDetailsAsync,
                 "get_element_details",
-                "Lädt sämtliche Details eines einzelnen Elements (inkl. voller Beschreibung, Markdown-Notizen, Tags, UML-Attribute/-Operationen, BPMN-Eigenschaften, aller ein-/ausgehenden Beziehungen und zugehöriger Views)."),
+                "Lädt sämtliche Details eines einzelnen Elements (inkl. voller Beschreibung, Markdown-Notizen, externem Link, Tags, UML-Attribute/-Operationen, BPMN-Eigenschaften, aller ein-/ausgehenden Beziehungen und zugehöriger Views)."),
             CreateTool(
                 SearchRelationshipsAsync,
                 "search_relationships",
@@ -221,6 +221,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 "analyze_element_impact",
                 "Führt eine mehrstufige Auswirkungs- oder Abhängigkeitsanalyse (Wirkungsbereich / Abhängigkeiten / Pfad-Fokus) ab einem beliebigen Element (UUID, Titel oder Alias) inkl. ArchiMate-3.2-Weakest-Link-Ableitung, Schicht-Quoten, gefährdeter Betriebskosten, Kritikalität und optionalem SLA-Ausfallbudget aus."),
             CreateTool(
+                AnalyzeInformationFlowAsync,
+                "analyze_information_flow",
+                "Analysiert den konsolidierten Applikation-zu-Applikation-Informationsfluss über explizite Flow-Beziehungen, Application Interfaces/Services und CRUD-Zugriffe inkl. ausgetauschter Business/Data Objects, Erkennung versteckter Integrations-Hubs (Betweenness-Zentralität) und fragiler Punkt-zu-Punkt-Kopplungen."),
+            CreateTool(
                 GetOwnershipQualityOverviewAsync,
                 "get_ownership_quality_overview",
                 "Liefert die Owner und den einheitlichen Qualitätsscore (0–100 %, Ampel, konkrete Mängel) aller Owner-relevanten Elemente und Views, filterbar nach eigenen, unzugewiesenen oder kritischen Entitäten."),
@@ -231,7 +235,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             CreateTool(
                 CheckModelConsistencyAsync,
                 "check_model_consistency",
-                "Führt einen strukturellen, semantischen und Konsistenz-Check über den Workspace (oder ein Package/eine View) aus: Waisen-Elemente, View-Wiederverwendungsquote, Schichtenkopplung, Principles/Goals/Gaps, Single Points of Failure, Service-/Daten-Redundanzen, White-Spot-Capabilities und Portfolio-/Ausnahme-Widersprüche."),
+                "Führt einen strukturellen, semantischen und Konsistenz-Check über den Workspace (oder ein Package/eine View) aus: Waisen-Elemente, View-Wiederverwendungsquote, Schichtenkopplung, Principles/Goals/Gaps, Single Points of Failure, Service-/Daten-Redundanzen, White-Spot-Capabilities, Portfolio-/Ausnahme-Widersprüche sowie versteckte Integrations-Hubs und fragile Punkt-zu-Punkt-Kopplungen."),
             CreateTool(
                 ShowEntityCardsAsync,
                 "show_entity_cards",
@@ -263,11 +267,11 @@ public sealed partial class AiModelChatTools : IChatToolHost
             list.Add(CreateTool(
                 UpdateElementFieldsAsync,
                 "update_element_fields",
-                "Bearbeitet gezielt Felder eines bestehenden Modellelements (Titel, Alias, Beschreibung, Markdown-Notizen komplett setzen oder anhängen, Tags zusammenführen/ersetzen/entfernen, Stereotyp, Package, Elementtyp, UML-Attribute/-Operationen, BPMN-Felder). Nicht angegebene Parameter bleiben unverändert."));
+                "Bearbeitet gezielt Felder eines bestehenden Modellelements (Titel, Alias, Beschreibung, Markdown-Notizen komplett setzen oder anhängen, externen Link setzen/entfernen, Tags zusammenführen/ersetzen/entfernen, Stereotyp, Package, Elementtyp, UML-Attribute/-Operationen, BPMN-Felder). Nicht angegebene Parameter bleiben unverändert."));
             list.Add(CreateTool(
                 UpdateRelationshipFieldsAsync,
                 "update_relationship_fields",
-                "Bearbeitet gezielt Felder einer bestehenden Beziehung (Name, Beschreibung, Beziehungstyp, AccessType, InfluenceModifier, IsDirected, CRUD-Flags/führende Quelle bei Access, UML-Multiplizitäten/-Rollen/Stereotyp, BPMN DefaultFlow/ConditionExpression). Nicht angegebene Parameter bleiben unverändert."));
+                "Bearbeitet gezielt Felder einer bestehenden Beziehung (Name, Beschreibung, Beziehungstyp, AccessType, InfluenceModifier, IsDirected, CRUD-Flags/führende Quelle bei Access, exchangedObjectIds bei Flow, UML-Multiplizitäten/-Rollen/Stereotyp, BPMN DefaultFlow/ConditionExpression). Nicht angegebene Parameter bleiben unverändert."));
             list.Add(CreateTool(
                 UpdateViewFieldsAsync,
                 "update_view_fields",
@@ -679,6 +683,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             .AsNoTracking()
             .Include(r => r.SourceElement)
             .Include(r => r.TargetElement)
+            .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == _projectId &&
                         (r.SourceElementId == element.Id || r.TargetElementId == element.Id))
             .ToListAsync(ct);
@@ -809,6 +814,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             packagePath = packagePaths.GetValueOrDefault(element.PackageId, string.Empty),
             description = element.Description,
             notes = element.Notes,
+            externalUrl = element.ExternalUrl,
             stereotype = element.Stereotype,
             vendorSupportEndDate = element.VendorSupportEndDate,
             technologyStandardStatus = element.TechnologyStandardStatus,
@@ -857,7 +863,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
                     r.TargetRole,
                     r.Stereotype,
                     r.IsDefaultFlow,
-                    r.ConditionExpression
+                    r.ConditionExpression,
+                    exchangedObjectIds = r.ExchangedObjects.OrderBy(eo => eo.SortOrder).Select(eo => eo.ElementId).ToList()
                 }),
             incomingRelationships = relationships
                 .Where(r => r.TargetElementId == element.Id)
@@ -879,7 +886,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
                     r.TargetRole,
                     r.Stereotype,
                     r.IsDefaultFlow,
-                    r.ConditionExpression
+                    r.ConditionExpression,
+                    exchangedObjectIds = r.ExchangedObjects.OrderBy(eo => eo.SortOrder).Select(eo => eo.ElementId).ToList()
                 }),
             comments = commentsPayload
         };
@@ -908,6 +916,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             .AsNoTracking()
             .Include(r => r.SourceElement)
             .Include(r => r.TargetElement)
+            .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == _projectId);
 
         if (parsedElementId.HasValue)
@@ -971,7 +980,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 r.TargetRole,
                 r.Stereotype,
                 r.IsDefaultFlow,
-                r.ConditionExpression
+                r.ConditionExpression,
+                exchangedObjectIds = r.ExchangedObjects.OrderBy(eo => eo.SortOrder).Select(eo => eo.ElementId).ToList()
             })
         };
     }
@@ -1425,6 +1435,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
         [Description("Optionales BPMN Collection-Flag (Data Objects).")] bool? bpmnIsCollection = null,
         [Description("Optionaler BPMN DataState-Text.")] string? bpmnDataState = null,
         [Description("Optionaler neuer Owner (UUID, E-Mail oder Anzeigename eines aktiven Workspace-Mitglieds) oder 'CLEAR' zum Entfernen. Nur für Owner-relevante Elementtypen.")] string? ownerUserId = null,
+        [Description("Optionaler externer Link (http:// oder https://, max. 2048 Zeichen); zum Entfernen clearExternalUrl=true setzen.")] string? externalUrl = null,
+        [Description("true, um den externen Link explizit zu entfernen.")] bool clearExternalUrl = false,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -1531,6 +1543,22 @@ public sealed partial class AiModelChatTools : IChatToolHost
             return ToolError("update_element_fields", "edit", "Stereotyp darf maximal 100 Zeichen lang sein.");
         }
         if (stereotypeSpecified) changedFields.Add("Stereotyp");
+
+        var externalUrlSpecified = clearExternalUrl || externalUrl is not null;
+        var newExternalUrl = existing.ExternalUrl;
+        if (clearExternalUrl)
+        {
+            newExternalUrl = null;
+        }
+        else if (externalUrl is not null)
+        {
+            if (!ExternalUrlValidator.TryNormalize(externalUrl, out var normalizedExternalUrl, out var urlError))
+            {
+                return ToolError("update_element_fields", "edit", urlError ?? "Ungültiger Link.");
+            }
+            newExternalUrl = normalizedExternalUrl;
+        }
+        if (externalUrlSpecified) changedFields.Add("Link");
 
         if (!DtoMapper.AreCompartmentLinesValid(attributes, "attributes", out var attrError))
         {
@@ -1753,6 +1781,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 if (alias is not null) setters.SetProperty(e => e.Alias, newAlias);
                 if (description is not null) setters.SetProperty(e => e.Description, newDescription);
                 if (notesChanged) setters.SetProperty(e => e.Notes, newNotes);
+                if (externalUrlSpecified) setters.SetProperty(e => e.ExternalUrl, newExternalUrl);
                 if (packageChanged) setters.SetProperty(e => e.PackageId, newPackageId);
                 if (typeChanged) setters.SetProperty(e => e.ElementType, newElementType);
                 if (stereotypeSpecified) setters.SetProperty(e => e.Stereotype, newStereotype);
@@ -1794,23 +1823,46 @@ public sealed partial class AiModelChatTools : IChatToolHost
             }, ct);
         }
 
-        if (tagsModified && resolvedTags is not null)
+        var clearsExchangedObjects = typeChanged &&
+            DataGovernanceElementTypes.IsSupported(existing.ElementType) &&
+            !DataGovernanceElementTypes.IsSupported(newElementType);
+        var affectedFlowRelIds = new List<Guid>();
+
+        if ((tagsModified && resolvedTags is not null) || clearsExchangedObjects)
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
             await ExecuteUpdateAsync();
-            await _db.ElementTags.Where(t => t.ElementId == parsedId).ExecuteDeleteAsync(ct);
-            if (resolvedTags.Count > 0)
+            if (tagsModified && resolvedTags is not null)
             {
-                var tagEntities = resolvedTags.Select((t, i) => new ElementTag
+                await _db.ElementTags.Where(t => t.ElementId == parsedId).ExecuteDeleteAsync(ct);
+                if (resolvedTags.Count > 0)
                 {
-                    Id = Guid.NewGuid(),
-                    ElementId = parsedId,
-                    Key = t.Key,
-                    Value = t.Value,
-                    SortOrder = i
-                }).ToList();
-                _db.ElementTags.AddRange(tagEntities);
-                await _db.SaveChangesAsync(ct);
+                    var tagEntities = resolvedTags.Select((t, i) => new ElementTag
+                    {
+                        Id = Guid.NewGuid(),
+                        ElementId = parsedId,
+                        Key = t.Key,
+                        Value = t.Value,
+                        SortOrder = i
+                    }).ToList();
+                    _db.ElementTags.AddRange(tagEntities);
+                    await _db.SaveChangesAsync(ct);
+                }
+            }
+            if (clearsExchangedObjects)
+            {
+                affectedFlowRelIds = await _db.RelationshipExchangedObjects
+                    .AsNoTracking()
+                    .Where(eo => eo.ElementId == parsedId && eo.Relationship!.ProjectId == _projectId)
+                    .Select(eo => eo.RelationshipId)
+                    .Distinct()
+                    .ToListAsync(ct);
+                if (affectedFlowRelIds.Count > 0)
+                {
+                    await _db.RelationshipExchangedObjects
+                        .Where(eo => eo.ElementId == parsedId && affectedFlowRelIds.Contains(eo.RelationshipId))
+                        .ExecuteDeleteAsync(ct);
+                }
             }
             await tx.CommitAsync(ct);
         }
@@ -1828,6 +1880,19 @@ public sealed partial class AiModelChatTools : IChatToolHost
 
         var dto = updated.ToDto();
         await _notifier.ElementUpdatedAsync(_projectId, dto, ct);
+
+        if (affectedFlowRelIds.Count > 0)
+        {
+            var affectedRels = await _db.ModelRelationships
+                .AsNoTracking()
+                .Include(r => r.ExchangedObjects)
+                .Where(r => r.ProjectId == _projectId && affectedFlowRelIds.Contains(r.Id))
+                .ToListAsync(ct);
+            foreach (var affectedRel in affectedRels)
+            {
+                await _notifier.RelationshipUpdatedAsync(_projectId, affectedRel.ToDto(), ct);
+            }
+        }
 
         if (typeChanged && existing.ElementType == ElementTypes.ArchiMateDeliverable)
         {
@@ -1856,6 +1921,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 dto.ElementType,
                 dto.Description,
                 dto.Notes,
+                dto.ExternalUrl,
                 dto.Stereotype,
                 dto.Tags,
                 dto.Attributes,
@@ -1881,6 +1947,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
         [Description("Optionale BPMN ConditionExpression (SequenceFlow).")] string? conditionExpression = null,
         [Description("Optionale explizite CRUD-Flags einer Access-Beziehung (Teilmenge von C, R, U, D, z. B. 'CRU'). Leerer String löscht die Flags (Fallback auf AccessType).")] string? crudFlags = null,
         [Description("Optional: markiert eine Access-Beziehung als führende Quelle (System of Record) des Datenobjekts.")] bool? isSystemOfRecord = null,
+        [Description("Optionale Liste von Business-Object-/Data-Object-UUIDs für Flow-Beziehungen (leere Liste [] leert die Zuordnung; null = unverändert).")] List<string>? exchangedObjectIds = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -1896,6 +1963,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
         var rel = await _db.ModelRelationships
             .Include(r => r.SourceElement)
             .Include(r => r.TargetElement)
+            .Include(r => r.ExchangedObjects)
             .SingleOrDefaultAsync(r => r.Id == parsedId && r.ProjectId == _projectId, ct);
 
         if (rel is null)
@@ -1980,6 +2048,61 @@ public sealed partial class AiModelChatTools : IChatToolHost
             ? isSystemOfRecord.Value
             : (typeChanged && newType != RelationshipTypes.Access ? false : rel.IsSystemOfRecord);
 
+        List<Guid>? desiredExchangedObjectIds = null;
+        if (exchangedObjectIds is not null)
+        {
+            var parsedList = new List<Guid>(exchangedObjectIds.Count);
+            var seen = new HashSet<Guid>();
+            foreach (var rawId in exchangedObjectIds)
+            {
+                if (!Guid.TryParse(rawId?.Trim(), out var gid))
+                {
+                    return ToolError("update_relationship_fields", "edit", $"Ungültige UUID '{rawId}' in exchangedObjectIds.");
+                }
+                if (seen.Add(gid))
+                {
+                    parsedList.Add(gid);
+                }
+            }
+
+            if (!string.Equals(newType, RelationshipTypes.Flow, StringComparison.Ordinal))
+            {
+                if (parsedList.Count > 0)
+                {
+                    return ToolError("update_relationship_fields", "edit", "exchangedObjectIds sind nur für Flow-Beziehungen zulässig.");
+                }
+                desiredExchangedObjectIds = new List<Guid>();
+            }
+            else
+            {
+                if (parsedList.Count > 0)
+                {
+                    var foundObjs = await _db.ModelElements
+                        .AsNoTracking()
+                        .Where(e => e.ProjectId == _projectId && parsedList.Contains(e.Id))
+                        .Select(e => new { e.Id, e.ElementType })
+                        .ToDictionaryAsync(e => e.Id, ct);
+
+                    foreach (var oid in parsedList)
+                    {
+                        if (!foundObjs.TryGetValue(oid, out var objEl))
+                        {
+                            return ToolError("update_relationship_fields", "edit", $"Das Element „{oid:D}“ wurde in diesem Workspace nicht gefunden.");
+                        }
+                        if (!DataGovernanceElementTypes.IsSupported(objEl.ElementType))
+                        {
+                            return ToolError("update_relationship_fields", "edit", $"Element „{oid:D}“ hat den Typ „{objEl.ElementType}“ und ist als ausgetauschtes Objekt nicht zulässig (erwartet: ArchiMate_BusinessObject oder ArchiMate_DataObject).");
+                        }
+                    }
+                }
+                desiredExchangedObjectIds = parsedList;
+            }
+        }
+        else if (typeChanged && newType != RelationshipTypes.Flow && rel.ExchangedObjects.Count > 0)
+        {
+            desiredExchangedObjectIds = new List<Guid>();
+        }
+
         if (!ArchiMateRelationshipMatrix.ValidateRelationship(
                 rel.SourceElement!.ElementType,
                 rel.TargetElement!.ElementType,
@@ -2017,6 +2140,36 @@ public sealed partial class AiModelChatTools : IChatToolHost
         rel.ConditionExpression = newCondition;
         rel.CrudFlags = newCrudFlags;
         rel.IsSystemOfRecord = newIsSystemOfRecord;
+
+        if (desiredExchangedObjectIds is not null)
+        {
+            var desiredSet = desiredExchangedObjectIds.ToHashSet();
+            var toRemove = rel.ExchangedObjects.Where(eo => !desiredSet.Contains(eo.ElementId)).ToList();
+            foreach (var item in toRemove)
+            {
+                rel.ExchangedObjects.Remove(item);
+                _db.RelationshipExchangedObjects.Remove(item);
+            }
+
+            var existingByElementId = rel.ExchangedObjects.ToDictionary(eo => eo.ElementId);
+            for (var i = 0; i < desiredExchangedObjectIds.Count; i++)
+            {
+                var oid = desiredExchangedObjectIds[i];
+                if (existingByElementId.TryGetValue(oid, out var existingEntry))
+                {
+                    existingEntry.SortOrder = i;
+                }
+                else
+                {
+                    rel.ExchangedObjects.Add(new RelationshipExchangedObject
+                    {
+                        RelationshipId = rel.Id,
+                        ElementId = oid,
+                        SortOrder = i
+                    });
+                }
+            }
+        }
 
         await _db.SaveChangesAsync(ct);
 

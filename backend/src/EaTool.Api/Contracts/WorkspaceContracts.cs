@@ -102,7 +102,8 @@ public sealed record ModelElementDto(
     string? OwnerDisplayName = null,
     CatalogReferenceDto? CatalogReference = null,
     decimal? TechnologyAnnualCost = null,
-    DataGovernanceDto? DataGovernance = null);
+    DataGovernanceDto? DataGovernance = null,
+    string? ExternalUrl = null);
 
 /// <summary>Data-governance attributes of a Business Object / Data Object (null on all other element types).</summary>
 public sealed record DataGovernanceDto(
@@ -156,7 +157,11 @@ public sealed record ModelRelationshipDto(
     bool? IsDefaultFlow = null,
     string? ConditionExpression = null,
     string? CrudFlags = null,
-    bool IsSystemOfRecord = false);
+    bool IsSystemOfRecord = false,
+    IReadOnlyList<Guid>? ExchangedObjectIds = null)
+{
+    public IReadOnlyList<Guid> ExchangedObjectIds { get; init; } = ExchangedObjectIds ?? Array.Empty<Guid>();
+}
 
 public sealed record ViewNodeDto(
     Guid Id,
@@ -413,7 +418,8 @@ public sealed record CreateElementRequest(
     bool? BpmnIsCollection = null,
     string? BpmnDataState = null,
     string? Notes = null,
-    Guid? OwnerUserId = null);
+    Guid? OwnerUserId = null,
+    string? ExternalUrl = null);
 
 /// <summary>
 /// Column-granular partial PATCH request for ModelElement. Distinguishes omitted fields from explicit null
@@ -442,7 +448,8 @@ public sealed class PatchElementRequest
         bool? BpmnIsExpanded = null,
         bool? BpmnIsCollection = null,
         string? BpmnDataState = null,
-        string? Notes = null)
+        string? Notes = null,
+        string? ExternalUrl = null)
     {
         this.Title = Title;
         this.Alias = Alias;
@@ -462,8 +469,10 @@ public sealed class PatchElementRequest
         this.BpmnIsCollection = BpmnIsCollection;
         this.BpmnDataState = BpmnDataState;
         this.Notes = Notes;
+        this.ExternalUrl = ExternalUrl;
 
         StereotypeSpecified = Stereotype is not null;
+        ExternalUrlSpecified = ExternalUrl is not null;
         BpmnEventDefinitionSpecified = BpmnEventDefinition is not null;
         BpmnIsInterruptingSpecified = BpmnIsInterrupting.HasValue;
         BpmnLoopCharacteristicSpecified = BpmnLoopCharacteristic is not null;
@@ -478,6 +487,7 @@ public sealed class PatchElementRequest
     public string? Alias { get; set; }
     public string? Description { get; set; }
     public string? Notes { get; set; }
+    public string? ExternalUrl { get; set; }
     public Guid? PackageId { get; set; }
     public string? ElementType { get; set; }
     public List<ElementTagDto>? Tags { get; set; }
@@ -495,6 +505,7 @@ public sealed class PatchElementRequest
     public Guid? OwnerUserId { get; set; }
 
     [JsonIgnore] public bool OwnerUserIdSpecified { get; set; }
+    [JsonIgnore] public bool ExternalUrlSpecified { get; set; }
     [JsonIgnore] public bool StereotypeSpecified { get; set; }
     [JsonIgnore] public bool BpmnEventDefinitionSpecified { get; set; }
     [JsonIgnore] public bool BpmnIsInterruptingSpecified { get; set; }
@@ -529,7 +540,8 @@ public sealed record CreateRelationshipRequest(
     bool? IsDefaultFlow = null,
     string? ConditionExpression = null,
     string? CrudFlags = null,
-    bool? IsSystemOfRecord = null);
+    bool? IsSystemOfRecord = null,
+    IReadOnlyList<Guid>? ExchangedObjectIds = null);
 
 public sealed record CreateRelationshipResponse(
     ModelRelationshipDto Relationship,
@@ -708,7 +720,8 @@ public sealed record CreateElementAndNodeRequest(
     bool? BpmnIsExpanded = null,
     bool? BpmnIsCollection = null,
     string? BpmnDataState = null,
-    string? Notes = null);
+    string? Notes = null,
+    string? ExternalUrl = null);
 
 public sealed record CreateElementAndNodeResponse(
     ModelElementDto Element,
@@ -1037,12 +1050,16 @@ public sealed class PatchRelationshipRequest
     public string? ConditionExpression { get; set; }
     public string? CrudFlags { get; set; }
     public bool IsSystemOfRecord { get; set; }
+    public IReadOnlyList<Guid>? ExchangedObjectIds { get; set; }
 
     [JsonIgnore]
     public bool CrudFlagsSpecified { get; set; }
 
     [JsonIgnore]
     public bool IsSystemOfRecordSpecified { get; set; }
+
+    [JsonIgnore]
+    public bool ExchangedObjectIdsSpecified { get; set; }
 
     [JsonIgnore]
     public bool AccessTypeSpecified { get; set; }
@@ -1197,6 +1214,34 @@ public sealed class PatchRelationshipRequestConverter : JsonConverter<PatchRelat
                 else if (prop.Value.ValueKind is JsonValueKind.True or JsonValueKind.False) result.IsSystemOfRecord = prop.Value.GetBoolean();
                 else throw new JsonException("Invalid value for isSystemOfRecord.");
             }
+            else if (string.Equals(prop.Name, "exchangedObjectIds", StringComparison.OrdinalIgnoreCase))
+            {
+                result.ExchangedObjectIdsSpecified = true;
+                if (prop.Value.ValueKind == JsonValueKind.Null)
+                {
+                    result.ExchangedObjectIds = Array.Empty<Guid>();
+                }
+                else if (prop.Value.ValueKind == JsonValueKind.Array)
+                {
+                    var ids = new List<Guid>();
+                    foreach (var item in prop.Value.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var parsed))
+                        {
+                            ids.Add(parsed);
+                        }
+                        else
+                        {
+                            throw new JsonException("Each entry in exchangedObjectIds must be a valid UUID string.");
+                        }
+                    }
+                    result.ExchangedObjectIds = ids;
+                }
+                else
+                {
+                    throw new JsonException("Invalid value for exchangedObjectIds.");
+                }
+            }
         }
 
         return result;
@@ -1267,6 +1312,23 @@ public sealed class PatchRelationshipRequestConverter : JsonConverter<PatchRelat
         {
             writer.WriteBoolean("isSystemOfRecord", value.IsSystemOfRecord);
         }
+        if (value.ExchangedObjectIdsSpecified)
+        {
+            writer.WritePropertyName("exchangedObjectIds");
+            if (value.ExchangedObjectIds is null)
+            {
+                writer.WriteNullValue();
+            }
+            else
+            {
+                writer.WriteStartArray();
+                foreach (var id in value.ExchangedObjectIds)
+                {
+                    writer.WriteStringValue(id);
+                }
+                writer.WriteEndArray();
+            }
+        }
         writer.WriteEndObject();
     }
 }
@@ -1319,6 +1381,11 @@ public sealed class PatchElementRequestConverter : JsonConverter<PatchElementReq
             else if (string.Equals(prop.Name, "notes", StringComparison.OrdinalIgnoreCase))
             {
                 result.Notes = prop.Value.ValueKind == JsonValueKind.Null ? null : prop.Value.GetString();
+            }
+            else if (string.Equals(prop.Name, "externalUrl", StringComparison.OrdinalIgnoreCase))
+            {
+                result.ExternalUrlSpecified = true;
+                result.ExternalUrl = ReadOptionalTrimmedString(prop.Value, "externalUrl");
             }
             else if (string.Equals(prop.Name, "packageId", StringComparison.OrdinalIgnoreCase))
             {
@@ -1407,6 +1474,11 @@ public sealed class PatchElementRequestConverter : JsonConverter<PatchElementReq
         if (value.Alias is not null) writer.WriteString("alias", value.Alias);
         if (value.Description is not null) writer.WriteString("description", value.Description);
         if (value.Notes is not null) writer.WriteString("notes", value.Notes);
+        if (value.ExternalUrlSpecified)
+        {
+            if (value.ExternalUrl is not null) writer.WriteString("externalUrl", value.ExternalUrl);
+            else writer.WriteNull("externalUrl");
+        }
         if (value.PackageId.HasValue) writer.WriteString("packageId", value.PackageId.Value);
         if (value.ElementType is not null) writer.WriteString("elementType", value.ElementType);
         if (value.Tags is not null)

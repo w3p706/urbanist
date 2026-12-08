@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { LogOut, Plug, Presentation, ShieldCheck, UserCheck } from 'lucide-vue-next'
+import { LogOut, Plug, Presentation, Settings, UserCheck } from 'lucide-vue-next'
 import AiAudienceSettingsModal from '@/components/modals/AiAudienceSettingsModal.vue'
 import ShellMenu from '@/components/shell/ShellMenu.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{
+  activeTenantId?: string | null
+  activeTenantName?: string | null
   /** Whether the person administers the active tenant (tenant admin); platform admins always see the entry. */
   isActiveTenantAdmin: boolean
 }>()
@@ -18,8 +20,10 @@ const showAudienceSettings = ref(false)
 const auth = useAuthStore()
 
 const initials = computed(() => (auth.user?.displayName || 'U').trim().slice(0, 2).toUpperCase())
-/** Same rule as before on the workspace overview: platform admins and admins of the active tenant. */
-const canAdminister = computed(() => auth.isSuperAdmin || props.isActiveTenantAdmin)
+const canOpenTenantSettings = computed(() =>
+  Boolean(props.activeTenantId && (auth.isSuperAdmin || props.isActiveTenantAdmin)),
+)
+const canOpenSystemSettings = computed(() => auth.isSuperAdmin)
 
 function go(close: () => void, to: Parameters<typeof router.push>[0]) {
   close()
@@ -47,15 +51,30 @@ function go(close: () => void, to: Parameters<typeof router.push>[0]) {
       <button type="button" role="menuitem" class="shell-menu-item" @click="close(false); showAudienceSettings = true">
         <Presentation :size="15" /> KI-Zielgruppe
       </button>
-      <button
-        v-if="canAdminister"
-        type="button"
-        role="menuitem"
-        class="shell-menu-item"
-        @click="go(close, { name: 'admin' })"
-      >
-        <ShieldCheck :size="15" /> Administration
-      </button>
+      <template v-if="canOpenTenantSettings || canOpenSystemSettings">
+        <div class="shell-menu-sep" role="separator" />
+        <button
+          v-if="canOpenTenantSettings && activeTenantId"
+          type="button"
+          role="menuitem"
+          class="shell-menu-item"
+          @click="go(close, { name: 'tenant-admin', params: { tenantId: activeTenantId, tab: 'teams' } })"
+        >
+          <Settings :size="15" />
+          <span>
+            Mandanten-Einstellungen<span v-if="activeTenantName" class="user-menu-tenant"> · {{ activeTenantName }}</span>
+          </span>
+        </button>
+        <button
+          v-if="canOpenSystemSettings"
+          type="button"
+          role="menuitem"
+          class="shell-menu-item"
+          @click="go(close, { name: 'platform-admin-tenants' })"
+        >
+          <Settings :size="15" /> System-Einstellungen
+        </button>
+      </template>
       <div class="shell-menu-sep" role="separator" />
       <button type="button" role="menuitem" class="shell-menu-item" @click="close(false); emit('logout')">
         <LogOut :size="15" /> Abmelden
@@ -107,5 +126,10 @@ function go(close: () => void, to: Parameters<typeof router.push>[0]) {
   color: var(--text-muted);
   font-size: 12px;
   text-overflow: ellipsis;
+}
+
+.user-menu-tenant {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 </style>

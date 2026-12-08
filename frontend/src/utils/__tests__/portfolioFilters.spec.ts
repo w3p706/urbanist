@@ -322,5 +322,45 @@ describe('data filters in the URL state', () => {
     const merged = mergePortfolioFilterQuery({ level: 'BO', personal: '1', other: 'keep' }, state)
     expect(merged).toEqual({ other: 'keep', dview: 'list' })
   })
+
+  it('round-trips information flow parameters (dview=flow, ifsrc, ifdiag, iflife, iflinked, iflayout, focus)', () => {
+    const state = parsePortfolioFilters({
+      dview: 'flow',
+      ifsrc: 'crud,flow',
+      ifdiag: 'hubs',
+      iflife: '1',
+      iflinked: 'true',
+      iflayout: 'hub',
+      focus: 'app-123',
+    })
+    expect(state).toMatchObject({
+      dview: 'flow',
+      ifsrc: ['flow', 'crud'],
+      ifdiag: 'hubs',
+      iflife: true,
+      iflinked: true,
+      iflayout: 'hub',
+      focus: 'app-123',
+    })
+    expect(serializePortfolioFilters(state)).toEqual({
+      dview: 'flow',
+      ifsrc: 'flow,crud',
+      ifdiag: 'hubs',
+      iflife: '1',
+      iflinked: '1',
+      iflayout: 'hub',
+      focus: 'app-123',
+    })
+
+    const emptySrc = parsePortfolioFilters({ ifsrc: 'none' })
+    expect(emptySrc.ifsrc).toEqual([])
+    expect(serializePortfolioFilters(emptySrc)).toEqual({ ifsrc: 'none' })
+
+    const bogus = parsePortfolioFilters({ ifsrc: 'bogus', ifdiag: 'unknown', iflayout: 'spiral', focus: '   ' })
+    expect(bogus.ifsrc).toEqual(['flow', 'iface', 'crud'])
+    expect(bogus.ifdiag).toBe('all')
+    expect(bogus.iflayout).toBe('lr')
+    expect(bogus.focus).toBeNull()
+  })
 })
 

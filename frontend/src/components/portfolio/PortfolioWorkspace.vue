@@ -111,7 +111,7 @@ async function exportMatrix(kind: 'png' | 'pdf') {
   if (subpage.value === 'data') {
     const src = dataExportSource.value
     if (!src?.exportImage || exporting.value) {
-      toast.error('Bitte zuerst die Landkarte oder die CRUD-Matrix anzeigen.')
+      toast.error('Bitte zuerst die Landkarte, die CRUD-Matrix oder den Informationsfluss anzeigen.')
       return
     }
     exporting.value = true
@@ -293,7 +293,15 @@ function onBodyScroll() {
                 </button>
               </template>
               <button type="button" role="menuitem" class="shell-menu-item" @click="close(); exportCsv()">
-                {{ subpage === 'data' ? (dataExportSource?.kind === 'crud' ? 'CRUD-Matrix als CSV' : 'Dateninventar als CSV') : 'Liste als CSV' }}
+                {{
+                  subpage === 'data'
+                    ? dataExportSource?.kind === 'crud'
+                      ? 'CRUD-Matrix als CSV'
+                      : dataExportSource?.kind === 'flow'
+                        ? 'Informationsfluss als CSV'
+                        : 'Dateninventar als CSV'
+                    : 'Liste als CSV'
+                }}
                 <span class="shell-menu-item-end">aktuelle Filter</span>
               </button>
             </template>

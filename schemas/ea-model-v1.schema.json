@@ -65,6 +65,10 @@
         "$ref": "#/$defs/view"
       }
     },
+    "defaultViewId": {
+      "$ref": "#/$defs/nullableUuid",
+      "default": null
+    },
     "applicationPortfolio": {
       "oneOf": [
         {
@@ -111,6 +115,28 @@
       "oneOf": [
         {
           "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullableNameString": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 200
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullableEmailString": {
+      "oneOf": [
+        {
+          "type": "string",
+          "maxLength": 256
         },
         {
           "type": "null"
@@ -481,6 +507,10 @@
         "sortOrder": {
           "type": "integer",
           "default": 0
+        },
+        "ownerTeamName": {
+          "$ref": "#/$defs/nullableNameString",
+          "default": null
         }
       }
     },
@@ -514,6 +544,10 @@
         "sortOrder": {
           "type": "integer",
           "default": 0
+        },
+        "ownerTeamName": {
+          "$ref": "#/$defs/nullableNameString",
+          "default": null
         }
       }
     },
@@ -551,6 +585,18 @@
         "notes": {
           "type": "string",
           "default": ""
+        },
+        "externalUrl": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "tags": {
           "type": "array",
@@ -700,6 +746,22 @@
         },
         "lastReviewedAt": {
           "$ref": "#/$defs/nullableIsoDate",
+          "default": null
+        },
+        "owner": {
+          "$ref": "#/$defs/nullableNameString",
+          "default": null
+        },
+        "ownerEmail": {
+          "$ref": "#/$defs/nullableEmailString",
+          "default": null
+        },
+        "dataStewardEmail": {
+          "$ref": "#/$defs/nullableEmailString",
+          "default": null
+        },
+        "lastReviewedByEmail": {
+          "$ref": "#/$defs/nullableEmailString",
           "default": null
         },
         "dataGovernance": {
@@ -1083,6 +1145,20 @@
             }
           ],
           "default": null
+        },
+        "exchangedObjectIds": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/uuid"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       }
     },
@@ -1239,6 +1315,14 @@
           "type": "boolean",
           "default": false
         },
+        "owner": {
+          "$ref": "#/$defs/nullableNameString",
+          "default": null
+        },
+        "ownerEmail": {
+          "$ref": "#/$defs/nullableEmailString",
+          "default": null
+        },
         "nodes": {
           "type": "array",
           "items": {
@@ -1316,6 +1400,10 @@
         "sortOrder": {
           "type": "integer",
           "default": 0
+        },
+        "ownerTeamName": {
+          "$ref": "#/$defs/nullableNameString",
+          "default": null
         }
       }
     },
