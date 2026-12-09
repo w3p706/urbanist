@@ -33,6 +33,7 @@ public sealed class EaToolDbContext : DbContext
     public DbSet<ModelRelationship> ModelRelationships => Set<ModelRelationship>();
     public DbSet<RelationshipExchangedObject> RelationshipExchangedObjects => Set<RelationshipExchangedObject>();
     public DbSet<DiagramView> DiagramViews => Set<DiagramView>();
+    public DbSet<Viewpoint> Viewpoints => Set<Viewpoint>();
     public DbSet<ViewNode> ViewNodes => Set<ViewNode>();
     public DbSet<ViewEdge> ViewEdges => Set<ViewEdge>();
     public DbSet<ModelComment> ModelComments => Set<ModelComment>();
@@ -381,6 +382,19 @@ public sealed class EaToolDbContext : DbContext
         modelBuilder.Entity<ModelRelationship>(entity =>
         {
             entity.HasKey(x => x.Id);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ModelRelationships_SourceEndpoint",
+                    "(\"SourceElementId\" IS NULL) <> (\"SourceRelationshipId\" IS NULL)");
+                table.HasCheckConstraint("CK_ModelRelationships_TargetEndpoint",
+                    "(\"TargetElementId\" IS NULL) <> (\"TargetRelationshipId\" IS NULL)");
+                table.HasCheckConstraint("CK_ModelRelationships_NotBetweenRelationships",
+                    "\"SourceRelationshipId\" IS NULL OR \"TargetRelationshipId\" IS NULL");
+            });
+            entity.HasOne(x => x.SourceRelationship).WithMany()
+                .HasForeignKey(x => x.SourceRelationshipId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.TargetRelationship).WithMany()
+                .HasForeignKey(x => x.TargetRelationshipId).OnDelete(DeleteBehavior.Cascade);
             entity.Property(x => x.RelationshipType).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
             entity.Property(x => x.Description).IsRequired();
@@ -441,6 +455,7 @@ public sealed class EaToolDbContext : DbContext
             entity.HasIndex(x => x.ShortCode).IsUnique();
             entity.HasIndex(x => x.ProjectId);
             entity.HasIndex(x => x.PackageId);
+            entity.HasIndex(x => x.ViewpointId);
 
             entity.HasOne(x => x.Project)
                 .WithMany(p => p.Views)
@@ -462,6 +477,22 @@ public sealed class EaToolDbContext : DbContext
             entity.HasOne(x => x.OwnerUser)
                 .WithMany()
                 .HasForeignKey(x => x.OwnerUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Viewpoint>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.NormalizedName).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Stakeholders).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.Concerns).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(4000).IsRequired();
+            entity.HasIndex(x => new { x.TenantId, x.NormalizedName }).IsUnique();
+            entity.HasQueryFilter(x => ActiveTenantId == null || x.TenantId == ActiveTenantId);
+            entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.UpdatedByUser).WithMany().HasForeignKey(x => x.UpdatedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
@@ -492,6 +523,19 @@ public sealed class EaToolDbContext : DbContext
         modelBuilder.Entity<ViewEdge>(entity =>
         {
             entity.HasKey(x => x.Id);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ViewEdges_SourceEndpoint",
+                    "(\"SourceNodeId\" IS NULL) <> (\"SourceEdgeId\" IS NULL)");
+                table.HasCheckConstraint("CK_ViewEdges_TargetEndpoint",
+                    "(\"TargetNodeId\" IS NULL) <> (\"TargetEdgeId\" IS NULL)");
+                table.HasCheckConstraint("CK_ViewEdges_NotBetweenEdges",
+                    "\"SourceEdgeId\" IS NULL OR \"TargetEdgeId\" IS NULL");
+            });
+            entity.HasOne(x => x.SourceEdge).WithMany()
+                .HasForeignKey(x => x.SourceEdgeId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.TargetEdge).WithMany()
+                .HasForeignKey(x => x.TargetEdgeId).OnDelete(DeleteBehavior.Cascade);
             entity.Property(x => x.SourceHandle).HasMaxLength(20);
             entity.Property(x => x.TargetHandle).HasMaxLength(20);
             entity.HasIndex(x => x.ViewId);

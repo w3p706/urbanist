@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ViewpointSelect from '@/components/viewpoints/ViewpointSelect.vue'
+import { isArchiMateRelationship, relationshipEndLabel, relationshipEndpointTypes } from '@/utils/relationshipEndpoints'
+import { getAllowedRelationshipTypesInGraph } from '@/utils/junctionRules'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Copy,
@@ -36,7 +39,6 @@ import {
   VIEW_STATUS_LABELS,
   VIEW_TYPE_LABELS,
   dataLevelOf,
-  getAllowedRelationshipTypes,
   getViewBadgeClass,
   isArchiMateElement,
   isBpmnElement,
@@ -88,6 +90,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  browseViewpoints: []
   'open-publication': []
   'create-relationship': [
     payload: {
@@ -211,6 +214,19 @@ onBeforeUnmount(() => {
   stopResizing()
   window.removeEventListener('resize', onWindowResize)
 })
+
+const viewpointSelectVersion = ref(0)
+
+async function changeViewpoint(id: string) {
+  const view = workspace.activeView
+  if (!view) return
+  try {
+    await workspace.updateView(view.id, { viewpointId: id || null })
+  } catch (error) {
+    viewpointSelectVersion.value++
+    toast.error(error instanceof Error ? error.message : 'Der Viewpoint konnte nicht gespeichert werden.')
+  }
+}
 
 const activeViewOwner = computed(() =>
   workspace.activeView ? workspace.getEffectivePackageOwner(workspace.activeView.packageId) : null,
@@ -432,8 +448,8 @@ const activeCommentTarget = computed<{
   if (selectedEdgeRelationship.value) {
     const rel = selectedEdgeRelationship.value
     if (!workspace.relationships.some((r) => r.id === rel.id)) return null
-    const src = workspace.elementById.get(rel.sourceElementId)?.title ?? '?'
-    const tgt = workspace.elementById.get(rel.targetElementId)?.title ?? '?'
+    const src = relationshipEndLabel(rel.sourceElementId, rel.sourceRelationshipId, workspace.elementById, workspace.relationshipById)
+    const tgt = relationshipEndLabel(rel.targetElementId, rel.targetRelationshipId, workspace.elementById, workspace.relationshipById)
     return {
       targetType: 'Relationship',
       targetId: rel.id,
@@ -469,12 +485,21 @@ const showCommentsTab = computed(
     ),
 )
 
+function selectedRelationshipEndLabel(elementId: string | null, relationshipId?: string | null) {
+  return relationshipEndLabel(elementId, relationshipId, workspace.elementById, workspace.relationshipById)
+}
+
+function selectRelationshipEndpoint(elementId: string | null, relationshipId?: string | null) {
+  if (elementId) workspace.selectElement(elementId)
+  else if (relationshipId) workspace.selectRelationship(relationshipId)
+}
+
 const selectedEdgeEndpoints = computed(() => {
   const rel = selectedEdgeRelationship.value
   if (!rel) return { src: undefined, tgt: undefined }
   return {
-    src: workspace.elementById.get(rel.sourceElementId),
-    tgt: workspace.elementById.get(rel.targetElementId),
+    src: workspace.elementById.get(rel.sourceElementId ?? ''),
+    tgt: workspace.elementById.get(rel.targetElementId ?? ''),
   }
 })
 
@@ -529,8 +554,16 @@ const showEdgeUmlMultiplicity = computed(
 
 const allowedSelectedRelTypes = computed<RelationshipType[]>(() => {
   const { src, tgt } = selectedEdgeEndpoints.value
+  const relationship = selectedEdgeRelationship.value
+  const endpointId = relationship?.sourceRelationshipId ?? relationship?.targetRelationshipId
+  if (endpointId) {
+    return relationshipEndpointTypes(
+      (src ?? tgt)?.elementType, Boolean(relationship?.sourceRelationshipId),
+      isArchiMateRelationship(endpointId, workspace.relationshipById, workspace.elementById),
+    )
+  }
   if (!src || !tgt) return []
-  return getAllowedRelationshipTypes(src.elementType, tgt.elementType)
+  return getAllowedRelationshipTypesInGraph(src.id, tgt.id, workspace.elementById, workspace.relationships, selectedEdgeRelationship.value?.id)
 })
 
 function syncRelFormFromStore(rel: typeof selectedEdgeRelationship.value) {
@@ -709,8 +742,9 @@ async function saveRelationshipDetails() {
 
 function notationModeOfRelationship(relationshipId: string): 'ArchiMate' | 'UML' | 'BPMN' | 'Cross' {
   const rel = workspace.relationships.find((r) => r.id === relationshipId)
-  const src = rel ? workspace.elementById.get(rel.sourceElementId) : undefined
-  const tgt = rel ? workspace.elementById.get(rel.targetElementId) : undefined
+  const src = rel ? workspace.elementById.get(rel.sourceElementId ?? '') : undefined
+  const tgt = rel ? workspace.elementById.get(rel.targetElementId ?? '') : undefined
+  if (rel?.sourceRelationshipId || rel?.targetRelationshipId) return 'ArchiMate'
   if (!src || !tgt) return 'Cross'
   if (isArchiMateElement(src.elementType) && isArchiMateElement(tgt.elementType)) return 'ArchiMate'
   if (isUmlElement(src.elementType) && isUmlElement(tgt.elementType)) return 'UML'
@@ -1425,11 +1459,10 @@ const navSections = computed(() => {
               <button
                 type="button"
                 class="target-link"
-                @click="workspace.selectElement(selectedEdgeRelationship.sourceElementId)"
+                @click="selectRelationshipEndpoint(selectedEdgeRelationship.sourceElementId, selectedEdgeRelationship.sourceRelationshipId)"
               >
                 {{
-                  workspace.elementById.get(selectedEdgeRelationship.sourceElementId)?.title ??
-                  'Unbekannt'
+                  selectedRelationshipEndLabel(selectedEdgeRelationship.sourceElementId, selectedEdgeRelationship.sourceRelationshipId)
                 }}
               </button>
             </div>
@@ -1438,11 +1471,10 @@ const navSections = computed(() => {
               <button
                 type="button"
                 class="target-link"
-                @click="workspace.selectElement(selectedEdgeRelationship.targetElementId)"
+                @click="selectRelationshipEndpoint(selectedEdgeRelationship.targetElementId, selectedEdgeRelationship.targetRelationshipId)"
               >
                 {{
-                  workspace.elementById.get(selectedEdgeRelationship.targetElementId)?.title ??
-                  'Unbekannt'
+                  selectedRelationshipEndLabel(selectedEdgeRelationship.targetElementId, selectedEdgeRelationship.targetRelationshipId)
                 }}
               </button>
             </div>
@@ -2013,6 +2045,13 @@ const navSections = computed(() => {
             </div>
 
           </fieldset>
+
+          <ViewpointSelect v-if="workspace.activeView.viewType.startsWith('ArchiMate')"
+            :key="`${workspace.activeView.id}:${viewpointSelectVersion}`" id="insp-viewpoint"
+            :disabled="!workspace.canEditActiveViewContent" :model-value="workspace.activeView.viewpointId ?? ''"
+            :viewpoints="workspace.viewpoints" :highlight="workspace.highlightViewpointDeviations"
+            @update:model-value="changeViewpoint" @update:highlight="workspace.highlightViewpointDeviations = $event"
+            @browse="emit('browseViewpoints')" />
         </InspectorSection>
 
         <InspectorSection

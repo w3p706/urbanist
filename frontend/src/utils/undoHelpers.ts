@@ -357,6 +357,7 @@ export interface UpdateViewPayload {
   status?: ViewStatus
   isLocked?: boolean
   ownerUserId?: string | null
+  viewpointId?: string | null
 }
 
 export function buildViewInversePatch(
@@ -389,6 +390,10 @@ export function buildViewInversePatch(
   if ('isLocked' in patch && patch.isLocked !== undefined) {
     inverse.isLocked = Boolean(prev.isLocked)
     if (Boolean(patch.isLocked) !== Boolean(prev.isLocked)) changed = true
+  }
+  if (patch.viewpointId !== undefined) {
+    inverse.viewpointId = prev.viewpointId ?? null
+    if (patch.viewpointId !== inverse.viewpointId) changed = true
   }
   if ('ownerUserId' in patch) {
     inverse.ownerUserId = prev.ownerUserId ?? null

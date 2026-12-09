@@ -44,7 +44,9 @@ public sealed class ImportController : ControllerBase
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var rawJson = await reader.ReadToEndAsync(ct);
 
-        var outcome = await _importService.ImportAsync(projectId, rawJson, ct);
+        var outcome = await _importService.ImportAsync(projectId, rawJson, ct,
+            Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : null,
+            User.HasClaim("isSuperAdmin", "true"));
         if (outcome.StatusCode == StatusCodes.Status200OK && outcome.Result is not null)
         {
             return Ok(outcome.Result);
@@ -133,7 +135,8 @@ public sealed class ImportController : ControllerBase
             elementMatchMode,
             access,
             currentUserId,
-            ct);
+            ct,
+            User.HasClaim("isSuperAdmin", "true"));
 
         if (outcome.StatusCode == StatusCodes.Status201Created && outcome.Result is not null)
         {

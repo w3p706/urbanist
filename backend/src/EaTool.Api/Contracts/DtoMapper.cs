@@ -226,7 +226,9 @@ public static class DtoMapper
                 .OrderBy(o => o.SortOrder)
                 .ThenBy(o => o.ElementId)
                 .Select(o => o.ElementId)
-                .ToList());
+                .ToList(),
+            rel.SourceRelationshipId,
+            rel.TargetRelationshipId);
 
     public static ViewNodeDto ToDto(this ViewNode node) =>
         new(node.Id, node.ViewId, node.ElementId, node.X, node.Y, node.Width, node.Height, node.ParentNodeId);
@@ -240,7 +242,9 @@ public static class DtoMapper
             edge.TargetNodeId,
             edge.SourceHandle,
             edge.TargetHandle,
-            DeserializeWaypoints(edge.WaypointsJson));
+            DeserializeWaypoints(edge.WaypointsJson),
+            edge.SourceEdgeId,
+            edge.TargetEdgeId);
 
     public static DiagramViewDto ToDto(this DiagramView view) =>
         new(
@@ -260,7 +264,8 @@ public static class DtoMapper
             view.UpdatedByUserId,
             view.UpdatedByUser?.DisplayName,
             view.OwnerUserId,
-            view.OwnerUserId.HasValue ? view.OwnerUser?.DisplayName : null);
+            view.OwnerUserId.HasValue ? view.OwnerUser?.DisplayName : null,
+            view.ViewpointId);
 
     public static CommentDto ToDto(this ModelComment comment) =>
         new(

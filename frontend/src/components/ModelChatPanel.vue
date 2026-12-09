@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relationshipEndLabel } from '@/utils/relationshipEndpoints'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Focus, Plug } from 'lucide-vue-next'
 import { useAiChatSession } from '@/composables/useAiChatSession'
@@ -69,8 +70,8 @@ const focusContextLabel = computed(() => {
   if (workspace.selectedElement) {
     parts.push(`Element: ${workspace.selectedElement.title}`)
   } else if (workspace.selectedRelationship) {
-    const src = workspace.elementById.get(workspace.selectedRelationship.sourceElementId)?.title ?? '?'
-    const tgt = workspace.elementById.get(workspace.selectedRelationship.targetElementId)?.title ?? '?'
+    const src = relationshipEndLabel(workspace.selectedRelationship.sourceElementId, workspace.selectedRelationship.sourceRelationshipId, workspace.elementById, workspace.relationshipById)
+    const tgt = relationshipEndLabel(workspace.selectedRelationship.targetElementId, workspace.selectedRelationship.targetRelationshipId, workspace.elementById, workspace.relationshipById)
     parts.push(`Beziehung: ${src} → ${tgt}`)
   }
   if (workspace.activeView) {

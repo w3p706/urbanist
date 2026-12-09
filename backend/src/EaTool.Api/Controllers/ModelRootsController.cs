@@ -113,6 +113,7 @@ public sealed class ModelRootsController : ControllerBase
         }
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
 
         var clearedDefault = 0;
         if (packageIds.Count > 0)
@@ -133,9 +134,10 @@ public sealed class ModelRootsController : ControllerBase
             if (elementIds.Count > 0)
             {
                 var relIds = await _db.ModelRelationships
-                    .Where(r => r.ProjectId == projectId && (elementIds.Contains(r.SourceElementId) || elementIds.Contains(r.TargetElementId)))
+                    .Where(r => r.ProjectId == projectId && (elementIds.Contains(r.SourceElementId!.Value) || elementIds.Contains(r.TargetElementId!.Value)))
                     .Select(r => r.Id)
                     .ToListAsync(ct);
+                relIds = await RelationshipCascadeHelper.CollectRelationshipsAsync(_db, projectId, relIds, ct);
 
                 var nodeIdsForElements = await _db.ViewNodes
                     .Where(n => elementIds.Contains(n.ElementId))
@@ -149,7 +151,7 @@ public sealed class ModelRootsController : ControllerBase
 
                 if (nodeIdsForElements.Count > 0)
                 {
-                    await _db.ViewEdges.Where(e => nodeIdsForElements.Contains(e.SourceNodeId) || nodeIdsForElements.Contains(e.TargetNodeId)).ExecuteDeleteAsync(ct);
+                    await _db.ViewEdges.Where(e => nodeIdsForElements.Contains(e.SourceNodeId!.Value) || nodeIdsForElements.Contains(e.TargetNodeId!.Value)).ExecuteDeleteAsync(ct);
                     await _db.ViewNodes.Where(n => nodeIdsForElements.Contains(n.Id)).ExecuteDeleteAsync(ct);
                 }
 

@@ -1,3 +1,4 @@
+import type { ViewpointDto, SaveViewpoint } from '@/types/models'
 import type {
   PublicPortfolio,
   AccessType,
@@ -1020,8 +1021,12 @@ export const api = {
   createRelationship(
     projectId: string,
     payload: {
-      sourceElementId: string
-      targetElementId: string
+      sourceElementId?: string
+      targetElementId?: string
+      sourceRelationshipId?: string
+      sourceEdgeId?: string
+      targetRelationshipId?: string
+      targetEdgeId?: string
       relationshipType: RelationshipType
       name?: string
       description?: string
@@ -1094,6 +1099,25 @@ export const api = {
     return request<ResolvedViewLinkDto>(`/views/by-code/${encodeURIComponent(shortCode.trim())}`)
   },
 
+  listWorkspaceViewpoints(projectId: string): Promise<ViewpointDto[]> {
+    return request(`/projects/${projectId}/viewpoints`)
+  },
+
+  listTenantViewpoints(tenantId: string): Promise<ViewpointDto[]> {
+    return request(`/tenants/${tenantId}/viewpoints`)
+  },
+
+  saveViewpoint(tenantId: string, payload: SaveViewpoint, id?: string): Promise<ViewpointDto> {
+    return request(`/tenants/${tenantId}/viewpoints${id ? `/${id}` : ''}`, {
+      method: id ? 'PATCH' : 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  deleteViewpoint(tenantId: string, id: string): Promise<void> {
+    return request(`/tenants/${tenantId}/viewpoints/${id}`, { method: 'DELETE' })
+  },
+
   createView(
     projectId: string,
     payload: {
@@ -1103,6 +1127,7 @@ export const api = {
       description?: string
       status?: ViewStatus
       ownerUserId?: string | null
+      viewpointId?: string | null
     },
   ): Promise<DiagramViewDto> {
     return request<DiagramViewDto>(`/projects/${projectId}/views`, {
@@ -1123,6 +1148,7 @@ export const api = {
       isLocked?: boolean
       /** Explicit null clears the owner. */
       ownerUserId?: string | null
+      viewpointId?: string | null
     },
   ): Promise<DiagramViewDto> {
     return request<DiagramViewDto>(`/projects/${projectId}/views/${viewId}`, {
@@ -1256,8 +1282,10 @@ export const api = {
     payload: {
       id?: string
       relationshipId: string
-      sourceNodeId: string
-      targetNodeId: string
+      sourceNodeId?: string | null
+      sourceEdgeId?: string | null
+      targetNodeId?: string | null
+      targetEdgeId?: string | null
       sourceHandle?: EdgeHandleId | null
       targetHandle?: EdgeHandleId | null
       waypoints?: EdgeWaypointDto[]

@@ -12,8 +12,10 @@ import {
   type EdgeMouseEvent,
   type EdgeUpdateEvent,
 } from '@vue-flow/core'
+import EdgeAnchorNode from '@/components/canvas/EdgeAnchorNode.vue'
+import { isArchiMateRelationship, relationshipEndpointTypes } from '@/utils/relationshipEndpoints'
 import { Background } from '@vue-flow/background'
-import { Controls } from '@vue-flow/controls'
+import CanvasControls from '@/components/canvas/CanvasControls.vue'
 import { MiniMap } from '@vue-flow/minimap'
 import {
   isDedicatedContainerElement,
@@ -25,7 +27,7 @@ import {
   MapPin,
   Maximize,
   Minimize,
-  LocateFixed,
+  Fullscreen,
   LayoutGrid,
   Plus,
   Share2,
@@ -110,6 +112,10 @@ const emit = defineEmits<{
   'place-existing-element': []
   'create-relationship': [
     payload?: {
+      sourceRelationshipId?: string
+      sourceEdgeId?: string
+      targetRelationshipId?: string
+      targetEdgeId?: string
       sourceElementId?: string
       targetElementId?: string
       viewId?: string
@@ -132,17 +138,27 @@ const toast = useToastStore()
 const undoShortcut = computed(() => undoShortcutLabel('undo', isMacPlatform()))
 const redoShortcut = computed(() => undoShortcutLabel('redo', isMacPlatform()))
 const {
+  id: vueFlowId,
   fitView,
   setCenter,
   dimensions,
   updateNode,
   getNodes,
+  setEdges,
   getSelectedNodes,
   getSelectedEdges,
   screenToFlowCoordinate,
 } = useVueFlow()
 
 const flowNodes = ref<Node[]>([])
+const edgeMidpoints = ref(new Map<string, { x: number; y: number }>())
+const edgeAnchorId = (edgeId: string) => `edge-anchor:${edgeId}`
+
+function isViewpointDeviation(elementId: string): boolean {
+  const element = workspace.elementById.get(elementId)
+  return !props.exportOnly && workspace.highlightViewpointDeviations && !!element && !workspace.allowsViewpointElement(element.elementType)
+}
+
 const dropTargetNodeId = ref<string | null>(null)
 const isTreeDragOver = ref(false)
 const flowContainerRef = ref<HTMLElement | null>(null)
@@ -384,7 +400,7 @@ const sequenceRequiredBottomY = computed<number | null>(() => {
   let maxUsedY = maxExecBottom
 
   for (const ve of view.edges) {
-    if (!participantIds.has(ve.sourceNodeId) || !participantIds.has(ve.targetNodeId)) continue
+    if (!ve.sourceNodeId || !ve.targetNodeId || !participantIds.has(ve.sourceNodeId) || !participantIds.has(ve.targetNodeId)) continue
     const wps = ve.waypoints ?? []
     const isSelf = ve.sourceNodeId === ve.targetNodeId
     hasContent = true
@@ -408,6 +424,56 @@ const routingCtrl = useCanvasEdgeRouting({
   draggingNodeIds: computed(() => workspace.draggingNodeIds),
   exportOnly: Boolean(props.exportOnly),
 })
+
+const connectableEdgeId = computed(() => {
+  if (props.exportOnly || !workspace.canEditActiveViewContent) return null
+  const edge = renderedView.value?.edges.find((candidate) => candidate.id === workspace.selectedEdgeId)
+  return edge && isArchiMateRelationship(edge.relationshipId, workspace.relationshipById, workspace.elementById)
+    ? edge.id : null
+})
+
+const requiredEdgeAnchors = computed(() => {
+  const required = new Set<string>()
+  if (connectableEdgeId.value) required.add(connectableEdgeId.value)
+  for (const edge of renderedView.value?.edges ?? []) {
+    if (edge.sourceEdgeId) required.add(edge.sourceEdgeId)
+    if (edge.targetEdgeId) required.add(edge.targetEdgeId)
+  }
+  return required
+})
+
+const anchorNodes = computed<Node[]>(() => {
+  const nodes: Node[] = []
+  for (const edgeId of requiredEdgeAnchors.value) {
+    const midpoint = edgeMidpoints.value.get(edgeId)
+    if (!midpoint) continue
+    nodes.push({
+      id: edgeAnchorId(edgeId),
+      type: 'edgeAnchor',
+      position: midpoint,
+      data: { active: connectableEdgeId.value === edgeId },
+      zIndex: 26,
+      draggable: false,
+      selectable: false,
+      focusable: false,
+      connectable: connectableEdgeId.value === edgeId,
+      style: { pointerEvents: 'none' },
+    })
+  }
+  return nodes
+})
+
+function updateEdgeMidpoint(edgeId: string, point: { x: number; y: number }) {
+  const previous = edgeMidpoints.value.get(edgeId)
+  if (previous?.x === point.x && previous.y === point.y) return
+  edgeMidpoints.value.set(edgeId, point)
+}
+
+watch(anchorNodes, (anchors) => {
+  flowNodes.value = [...flowNodes.value.filter((node) => node.type !== 'edgeAnchor'), ...anchors]
+})
+
+watch(() => renderedView.value?.id, () => edgeMidpoints.value.clear())
 
 const flowNodesSyncKey = computed(() => {
   const view = renderedView.value
@@ -493,7 +559,7 @@ watch(
       }
     })
 
-    flowNodes.value = nextNodes
+    flowNodes.value = [...nextNodes, ...anchorNodes.value]
 
     // Fit view cleanly when switching to another view or staging a new AI draft, then end loading state
     const currentViewId = view?.id ?? null
@@ -671,12 +737,12 @@ const viewEdgeRoutingBundle = computed(() => {
     }
   >()
 
-  const routingInputs: EdgeRoutingInput[] = view.edges.map((ve, orderIndex) => {
+  const routingInputs: EdgeRoutingInput[] = view.edges.flatMap((ve, orderIndex) => {
     const rel = workspace.relationshipById.get(ve.relationshipId)
     const relType = rel?.relationshipType ?? 'Association'
     const meta = RELATIONSHIP_TYPE_META[relType]
-    const srcEl = rel ? workspace.elementById.get(rel.sourceElementId) : undefined
-    const tgtEl = rel ? workspace.elementById.get(rel.targetElementId) : undefined
+    const srcEl = rel?.sourceElementId ? workspace.elementById.get(rel.sourceElementId) : undefined
+    const tgtEl = rel?.targetElementId ? workspace.elementById.get(rel.targetElementId) : undefined
     const cross = isCrossNotationRelationship(srcEl?.elementType, tgtEl?.elementType)
     const isUmlPair = Boolean(
       srcEl && tgtEl && isUmlElement(srcEl.elementType) && isUmlElement(tgtEl.elementType),
@@ -738,7 +804,8 @@ const viewEdgeRoutingBundle = computed(() => {
       tooltip,
     })
 
-    return {
+    if (!ve.sourceNodeId || !ve.targetNodeId) return []
+    return [{
       id: ve.id,
       sourceNodeId: ve.sourceNodeId,
       targetNodeId: ve.targetNodeId,
@@ -748,7 +815,7 @@ const viewEdgeRoutingBundle = computed(() => {
       label: labelText,
       relationshipType: relType,
       orderIndex,
-    }
+    }]
   })
 
   const viewLayout = props.exportOnly
@@ -774,6 +841,11 @@ const autoActivationBarsByNode = computed(() => {
   return result
 })
 
+// Vue Flow drops edges whose endpoints are not in its node store yet.
+const mountedEdgeAnchors = computed(() => new Set(
+  getNodes.value.filter((node) => node.type === 'edgeAnchor').map((node) => node.id),
+))
+
 const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
   const view = renderedView.value
   if (!view || !routingCtrl.isSettledForActiveView.value) return []
@@ -782,7 +854,12 @@ const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
   const draggingIds = workspace.draggingNodeIds
   const hasActiveDrag = !props.exportOnly && draggingIds.size > 0
 
-  return view.edges.map((ve) => {
+  return view.edges.flatMap((ve) => {
+    const sourceId = ve.sourceNodeId ?? (ve.sourceEdgeId ? edgeAnchorId(ve.sourceEdgeId) : null)
+    const targetId = ve.targetNodeId ?? (ve.targetEdgeId ? edgeAnchorId(ve.targetEdgeId) : null)
+    if (!sourceId || !targetId ||
+        (ve.sourceEdgeId && !mountedEdgeAnchors.value.has(sourceId)) ||
+        (ve.targetEdgeId && !mountedEdgeAnchors.value.has(targetId))) return []
     const em = edgeMetaById.get(ve.id)!
     const {
       rel,
@@ -799,22 +876,22 @@ const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
     } = em
 
     const slot = viewLayout.edges.get(ve.id)
-    const srcBounds = boundsById.get(ve.sourceNodeId)
-    const tgtBounds = boundsById.get(ve.targetNodeId)
+    const srcBounds = boundsById.get(sourceId)
+    const tgtBounds = boundsById.get(targetId)
     const isSelected = workspace.selectedEdgeId === ve.id
     const isIncidentToDragged =
-      hasActiveDrag && (draggingIds.has(ve.sourceNodeId) || draggingIds.has(ve.targetNodeId))
+      hasActiveDrag && (draggingIds.has(sourceId) || draggingIds.has(targetId))
 
-    return {
+    return [{
       id: ve.id,
-      source: ve.sourceNodeId,
-      target: ve.targetNodeId,
-      sourceHandle: slot?.effectiveSourceHandle ?? 'right',
-      targetHandle: slot?.effectiveTargetHandle ?? 'left',
+      source: sourceId,
+      target: targetId,
+      sourceHandle: ve.sourceEdgeId ? 'source' : slot?.effectiveSourceHandle ?? ve.sourceHandle ?? 'right',
+      targetHandle: ve.targetEdgeId ? 'target' : slot?.effectiveTargetHandle ?? ve.targetHandle ?? 'left',
       type: 'eaEdge',
       label: labelText || undefined,
       animated: false,
-      updatable: isSelected && !slot?.isSequenceMessage,
+      updatable: isSelected && !ve.sourceEdgeId && !ve.targetEdgeId && !slot?.isSequenceMessage,
       zIndex: isSelected ? 25 : 5,
       style: {
         stroke: strokeColor,
@@ -825,6 +902,8 @@ const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
         viewId: view.id,
         relationshipId: ve.relationshipId,
         relationshipType: relType,
+        isViewpointDeviation: !props.exportOnly && workspace.highlightViewpointDeviations &&
+          workspace.activeViewpoint?.relationshipTypes.includes(relType) === false,
         isUmlPair,
         isBpmnPair,
         sourceIsBpmnActivity,
@@ -850,20 +929,25 @@ const flowEdges = computed<Edge<EaEdgeData>[]>(() => {
         targetWidth: tgtBounds?.width ?? 230,
         targetHeight: tgtBounds?.height ?? 108,
         waypoints: ve.waypoints ?? [],
+        sourceEdgeAnchor: ve.sourceEdgeId ? edgeMidpoints.value.get(ve.sourceEdgeId) : undefined,
+        targetEdgeAnchor: ve.targetEdgeId ? edgeMidpoints.value.get(ve.targetEdgeId) : undefined,
         sourceAnchorOffset: slot?.sourceAnchorOffset ?? null,
         targetAnchorOffset: slot?.targetAnchorOffset ?? null,
         routedInteriorPoints: isIncidentToDragged ? null : (slot?.routedInteriorPoints ?? null),
         isSequenceMessage: slot?.isSequenceMessage ?? false,
-        sourceIsExecution: Boolean(routingNodesById.get(ve.sourceNodeId)?.isSequenceExecution),
-        targetIsExecution: Boolean(routingNodesById.get(ve.targetNodeId)?.isSequenceExecution),
+        sourceIsExecution: Boolean(routingNodesById.get(sourceId)?.isSequenceExecution),
+        targetIsExecution: Boolean(routingNodesById.get(targetId)?.isSequenceExecution),
         sourceBarHalfWidth: slot?.sourceBarHalfWidth ?? 0,
         targetBarHalfWidth: slot?.targetBarHalfWidth ?? 0,
         sequenceY: slot?.sequenceY ?? null,
         labelPosition: isIncidentToDragged ? null : (slot?.labelPosition ?? null),
       },
-    }
+    }]
   })
 })
+
+// Install edges after Vue Flow has reconciled the nodes for this render.
+watch(flowEdges, (edges) => setEdges(edges), { flush: 'post' })
 
 function onNodeClick(event: NodeMouseEvent) {
   const nodeData = event.node.data as { elementId: string; nodeId: string }
@@ -1416,13 +1500,81 @@ async function onNodeDragStop(event: NodeDragEvent) {
   }
 }
 
+let connectionStart: { nodeId?: string; handleId: string | null } | null = null
+
+function onConnectStart(event: { nodeId?: string; handleId: string | null }) {
+  connectionStart = event
+}
+
+function onConnectEnd(event?: MouseEvent | TouchEvent) {
+  const start = connectionStart
+  connectionStart = null
+  const view = workspace.activeView
+  if (!event || !start?.nodeId || !view || !workspace.canEditActiveViewContent) return
+  const point = 'changedTouches' in event ? event.changedTouches[0] : event
+  if (!point) return
+  const target = document.elementsFromPoint(point.clientX, point.clientY)
+    .map((element) => element.closest('.vue-flow__edge[data-id]'))
+    .find((edge) => edge && flowContainerRef.value?.contains(edge))
+  const targetEdge = view.edges.find((edge) => edge.id === target?.getAttribute('data-id'))
+  const sourceNode = view.nodes.find((node) => node.id === start.nodeId)
+  if (!targetEdge) return
+  if (!sourceNode) {
+    if (start.nodeId.startsWith('edge-anchor:')) {
+      toast.info('Zwischen zwei Beziehungen ist keine Verbindung zulässig.')
+    }
+    return
+  }
+  const sourceElement = workspace.elementById.get(sourceNode.elementId)
+  if (!relationshipEndpointTypes(
+    sourceElement?.elementType,
+    false,
+    isArchiMateRelationship(targetEdge.relationshipId, workspace.relationshipById, workspace.elementById),
+  ).length) {
+    toast.info('Für diese Kante und dieses Element ist keine Verbindung zulässig.')
+    return
+  }
+  emit('create-relationship', {
+    sourceElementId: sourceNode.elementId,
+    targetRelationshipId: targetEdge.relationshipId,
+    viewId: view.id,
+    sourceNodeId: sourceNode.id,
+    targetEdgeId: targetEdge.id,
+    sourceHandle: isValidEdgeHandle(start.handleId) ? start.handleId : undefined,
+    lockEndpoints: true,
+  })
+}
+
 function onConnect(connection: Connection) {
+  connectionStart = null
   if (!workspace.canEdit) return
   if (!workspace.activeView || !connection.source || !connection.target) return
   if (connection.source === connection.target) return
 
   const srcNode = workspace.activeView.nodes.find((n) => n.id === connection.source)
   const tgtNode = workspace.activeView.nodes.find((n) => n.id === connection.target)
+  if (!srcNode && tgtNode) {
+    const sourceEdge = workspace.activeView.edges.find((edge) => edgeAnchorId(edge.id) === connection.source)
+    if (!sourceEdge) return
+    const targetElement = workspace.elementById.get(tgtNode.elementId)
+    if (!relationshipEndpointTypes(
+      targetElement?.elementType, true,
+      isArchiMateRelationship(sourceEdge.relationshipId, workspace.relationshipById, workspace.elementById),
+    ).length) {
+      toast.info('Für diese Kante und dieses Element ist keine Verbindung zulässig.')
+      return
+    }
+    emit('create-relationship', {
+      sourceRelationshipId: sourceEdge.relationshipId,
+      targetElementId: tgtNode.elementId,
+      viewId: workspace.activeView.id,
+      sourceEdgeId: sourceEdge.id,
+      targetNodeId: tgtNode.id,
+      targetHandle: isValidEdgeHandle(connection.targetHandle) ? connection.targetHandle : undefined,
+      lockEndpoints: true,
+    })
+    return
+  }
   if (!srcNode || !tgtNode) return
 
   emit('create-relationship', {
@@ -1854,6 +2006,7 @@ async function handleExportArchiMate(): Promise<string | null> {
 }
 
 function miniMapNodeColor(node: Node) {
+  if (node.type === 'edgeAnchor') return 'transparent'
   const elementId = (node.data as { elementId?: string })?.elementId
   const el = elementId ? workspace.elementById.get(elementId) : undefined
   if (!el) return '#94a3b8'
@@ -1869,6 +2022,11 @@ function isTreeElementDrag(event: DragEvent): boolean {
 
 function onTreeDragOver(event: DragEvent) {
   if (!workspace.canEditActiveViewContent || !workspace.activeView || !isTreeElementDrag(event)) return
+  const dragged = workspace.elementById.get(workspace.draggingTreeElementId ?? '')
+  if (dragged && !workspace.allowsViewpointElement(dragged.elementType)) {
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+    return
+  }
   event.preventDefault()
   if (event.dataTransfer) {
     event.dataTransfer.dropEffect = 'copy'
@@ -1919,6 +2077,10 @@ async function onTreeDrop(event: DragEvent) {
 
   const el = workspace.elementById.get(elementId)
   if (!el) return
+  if (!workspace.allowsViewpointElement(el.elementType)) {
+    toast.info(`„${el.title}“ ist im Viewpoint „${workspace.activeViewpoint?.name}“ nicht vorgesehen.`)
+    return
+  }
 
   const meta = ELEMENT_TYPE_META[el.elementType]
   const w = meta.defaultWidth
@@ -2373,7 +2535,7 @@ defineExpose({
           aria-label="Ansicht einpassen"
           @click="handleFitView"
         >
-          <LocateFixed :size="14" />
+          <Fullscreen :size="14" />
         </button>
         <button
           class="btn btn-ghost btn-sm"
@@ -2465,8 +2627,8 @@ defineExpose({
         Element hier ablegen, um es in der View zu platzieren
       </div>
       <VueFlow
+        :id="vueFlowId"
         v-model:nodes="flowNodes"
-        :edges="flowEdges"
         :nodes-draggable="workspace.canEditActiveViewContent"
         :nodes-connectable="workspace.canEditActiveViewContent"
         :edges-updatable="workspace.canEditActiveViewContent"
@@ -2490,7 +2652,9 @@ defineExpose({
         @selection-drag-start="onNodeDragStart"
         @selection-drag="onNodeDrag"
         @selection-drag-stop="onNodeDragStop"
+        @connect-start="onConnectStart"
         @connect="onConnect"
+        @connect-end="onConnectEnd"
       >
         <template #node-eaElement="nodeProps">
           <EaElementNode
@@ -2498,7 +2662,12 @@ defineExpose({
             :selected="nodeProps.selected"
             :data="nodeProps.data"
             :auto-activation-bars="autoActivationBarsByNode.get(nodeProps.id)"
+            :class="{ 'viewpoint-deviation': isViewpointDeviation(nodeProps.data.elementId) }"
           />
+        </template>
+
+        <template #node-edgeAnchor="nodeProps">
+          <EdgeAnchorNode :active="nodeProps.data.active" />
         </template>
 
         <template #edge-eaEdge="edgeProps">
@@ -2517,11 +2686,14 @@ defineExpose({
             :selected="edgeProps.selected"
             :animated="edgeProps.animated"
             :data="edgeProps.data"
+            :track-midpoint="requiredEdgeAnchors.has(edgeProps.id)"
+            :show-connection-anchor="connectableEdgeId === edgeProps.id"
+            @midpoint="updateEdgeMidpoint(edgeProps.id, $event)"
           />
         </template>
 
         <Background pattern-color="#cbd5e1" :gap="20" :size="1.2" />
-        <Controls position="bottom-left" />
+        <CanvasControls :fullscreen="props.fullscreen" @toggle-fullscreen="emit('toggle-fullscreen')" />
         <MiniMap position="bottom-right" :node-color="miniMapNodeColor" pannable zoomable />
       </VueFlow>
 
@@ -2846,6 +3018,12 @@ defineExpose({
   margin-bottom: 26px;
 }
 
+/* Same line icons as the toolbar instead of the filled defaults of Vue Flow */
+.flow-container :deep(.vue-flow__controls-button svg) {
+  max-width: 14px;
+  max-height: 14px;
+}
+
 .canvas-version-watermark {
   position: absolute;
   left: 15px;
@@ -2876,6 +3054,11 @@ defineExpose({
   background: rgba(39, 100, 134, 0.05);
   pointer-events: none;
   z-index: 40;
+}
+
+.viewpoint-deviation {
+  outline: 3px dashed var(--warning);
+  outline-offset: 3px;
 }
 
 .tree-drop-banner {
@@ -2977,16 +3160,16 @@ defineExpose({
   color: var(--text-secondary);
 }
 .btn-ai {
-  background: #f5f3ff;
-  color: #5b21b6;
-  border: 1px solid #c4b5fd;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-ring);
   font-weight: 600;
 }
 
 .btn-ai:hover:not(:disabled) {
-  background: #ede9fe;
-  border-color: #8b5cf6;
-  color: #4c1d95;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-hover);
 }
 
 .no-view-actions {

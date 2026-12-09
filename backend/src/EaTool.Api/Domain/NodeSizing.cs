@@ -66,7 +66,7 @@ public static class NodeSizing
 
         if (ArchiMateRelationshipMatrix.IsArchiMateElement(elementType))
         {
-            return true;
+            return !ElementTypes.IsJunction(elementType);
         }
 
         if (UmlRelationshipMatrix.IsUmlElement(elementType))

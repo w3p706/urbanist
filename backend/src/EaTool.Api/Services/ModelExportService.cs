@@ -420,6 +420,12 @@ public sealed class ModelExportService
             ? project.Name
             : $"{project.Name} – {project.Description}";
 
+        var referenceIds = views.Where(v => v.ViewpointId.HasValue).Select(v => v.ViewpointId!.Value).Distinct().ToArray();
+        var definitions = referenceIds.Length == 0 ? [] : await _db.Viewpoints.AsNoTracking()
+            .Where(v => v.TenantId == project.TenantId && referenceIds.Contains(v.Id))
+            .OrderBy(v => v.Name).ToListAsync(ct);
+        var customIds = definitions.Select(v => v.Id).ToHashSet();
+
         var payload = new ImportPayload
         {
             SchemaVersion = "1.0",
@@ -448,7 +454,8 @@ public sealed class ModelExportService
             }).ToList(),
             Elements = elements.Select(el => ModelExportMapper.MapElement(el, includeUserEmails)).ToList(),
             Relationships = relationships.Select(ModelExportMapper.MapRelationship).ToList(),
-            Views = views.Select(v => MapView(v, includeUserEmails)).ToList(),
+            Views = views.Select(v => MapView(v, includeUserEmails, customIds)).ToList(),
+            Viewpoints = definitions.Count == 0 ? null : definitions.Select(ViewpointService.ToExport).ToList(),
             DefaultViewId = project.DefaultViewId.HasValue && views.Any(v => v.Id == project.DefaultViewId.Value)
                 ? project.DefaultViewId
                 : null,
@@ -466,13 +473,15 @@ public sealed class ModelExportService
 
     private static string? FormatIsoDate(DateOnly? date) => ModelExportMapper.FormatIsoDate(date);
 
-    private static ImportView MapView(DiagramView view, bool includeUserEmails) =>
+    private static ImportView MapView(DiagramView view, bool includeUserEmails, HashSet<Guid> customIds) =>
         new()
         {
             Id = view.Id,
             PackageId = view.PackageId,
             Name = view.Name,
             ViewType = view.ViewType,
+            ViewpointId = view.ViewpointId is { } id &&
+                (customIds.Contains(id) || ArchiMateExampleViewpoints.ById.ContainsKey(id)) ? id : null,
             Description = view.Description ?? string.Empty,
             Status = string.IsNullOrWhiteSpace(view.Status) ? ViewStatuses.Draft : view.Status,
             IsLocked = view.IsLocked ? true : null,

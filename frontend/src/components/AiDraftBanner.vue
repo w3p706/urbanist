@@ -11,6 +11,8 @@ import {
   Loader2,
   Wand2,
   LayoutGrid,
+  Link2,
+  Plus,
 } from 'lucide-vue-next'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
@@ -92,10 +94,12 @@ async function handleOptimizeLayout() {
           </strong>
           <div class="stat-chips">
             <span class="stat-chip chip-existing">
-              ● {{ stats?.reusedElements ?? 0 }} bestehend
+              <Link2 :size="11" />
+              {{ stats?.reusedElements ?? 0 }} bestehend
             </span>
             <span class="stat-chip chip-new">
-              ✦ {{ stats?.newElements ?? 0 }} neu
+              <Plus :size="11" />
+              {{ stats?.newElements ?? 0 }} neu
             </span>
             <span class="stat-chip chip-rel">
               {{ (stats?.reusedRelationships ?? 0) + (stats?.newRelationships ?? 0) }} Beziehungen
@@ -275,6 +279,9 @@ async function handleOptimizeLayout() {
 }
 
 .stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 600;
   padding: 1px 7px;

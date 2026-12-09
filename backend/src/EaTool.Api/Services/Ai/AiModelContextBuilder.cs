@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using EaTool.Api.Domain;
+using EaTool.Api.Contracts;
 
 namespace EaTool.Api.Services.Ai;
 
@@ -12,7 +13,8 @@ public sealed record AiProjectSnapshot(
     IReadOnlyList<ModelElement> Elements,
     IReadOnlyList<ModelRelationship> Relationships,
     DiagramView? ActiveView,
-    IReadOnlyDictionary<Guid, string> PackagePaths);
+    IReadOnlyDictionary<Guid, string> PackagePaths,
+    ViewpointDto? ActiveViewpoint = null);
 
 public sealed class AiModelContextBuilder
 {
@@ -152,6 +154,8 @@ public sealed class AiModelContextBuilder
         if (snapshot.ActiveView is not null)
         {
             sb.AppendLine($"### AKTIVE VIEW: \"{snapshot.ActiveView.Name}\" (viewType={snapshot.ActiveView.ViewType})");
+            if (snapshot.ActiveViewpoint is not null)
+                sb.AppendLine(ViewpointService.PromptContext(snapshot.ActiveViewpoint));
             var elById = snapshot.Elements.ToDictionary(e => e.Id);
             foreach (var node in snapshot.ActiveView.Nodes)
             {
@@ -190,17 +194,34 @@ public sealed class AiModelContextBuilder
         sb.AppendLine();
 
         var relevantRelationships = snapshot.Relationships
-            .Where(r => selectedIds.Contains(r.SourceElementId) && selectedIds.Contains(r.TargetElementId))
+            .Where(relationship =>
+                (relationship.SourceElementId is not { } source || selectedIds.Contains(source)) &&
+                (relationship.TargetElementId is not { } target || selectedIds.Contains(target)))
             .Take(MaxCatalogRelationships)
             .ToList();
 
         if (relevantRelationships.Count > 0)
         {
+            var relationshipsById = snapshot.Relationships.ToDictionary(relationship => relationship.Id);
+            var titles = snapshot.Elements.ToDictionary(element => element.Id, element => element.Title);
+            string DescribeEndpoint(Guid? elementId, Guid? relationshipId, int depth = 0)
+            {
+                if (elementId is { } element)
+                    return depth == 0 ? $"{element:D}" : titles.GetValueOrDefault(element) ?? $"{element:D}";
+                if (relationshipId is not { } id || depth >= 16 || !relationshipsById.TryGetValue(id, out var relationship))
+                    return $"{relationshipId:D}";
+                var source = DescribeEndpoint(relationship.SourceElementId, relationship.SourceRelationshipId, depth + 1);
+                var target = DescribeEndpoint(relationship.TargetElementId, relationship.TargetRelationshipId, depth + 1);
+                return $"(Beziehung {relationship.RelationshipType}: {source} → {target}, {id:D})";
+            }
+
             sb.AppendLine($"### EXISTING_RELATIONSHIPS ({relevantRelationships.Count}):");
             foreach (var rel in relevantRelationships)
             {
                 var namePart = string.IsNullOrWhiteSpace(rel.Name) ? "" : $" \"{rel.Name}\"";
-                sb.AppendLine($"- {rel.Id:D} | {rel.SourceElementId:D} --[{rel.RelationshipType}{namePart}]--> {rel.TargetElementId:D}");
+                var source = DescribeEndpoint(rel.SourceElementId, rel.SourceRelationshipId);
+                var target = DescribeEndpoint(rel.TargetElementId, rel.TargetRelationshipId);
+                sb.AppendLine($"- {rel.Id:D} | {source} --[{rel.RelationshipType}{namePart}]--> {target}");
             }
             sb.AppendLine();
         }
@@ -304,16 +325,17 @@ public sealed class AiModelContextBuilder
                 break;
             }
 
-            if (includedIds.Contains(rel.SourceElementId) &&
-                !includedIds.Contains(rel.TargetElementId) &&
-                elById.TryGetValue(rel.TargetElementId, out var target))
+            if (!rel.IsElementToElement()) continue;
+            if (includedIds.Contains(rel.SourceElementId!.Value) &&
+                !includedIds.Contains(rel.TargetElementId!.Value) &&
+                elById.TryGetValue(rel.TargetElementId!.Value, out var target))
             {
                 includedIds.Add(target.Id);
                 result.Add(target);
             }
-            else if (includedIds.Contains(rel.TargetElementId) &&
-                     !includedIds.Contains(rel.SourceElementId) &&
-                     elById.TryGetValue(rel.SourceElementId, out var source))
+            else if (includedIds.Contains(rel.TargetElementId!.Value) &&
+                     !includedIds.Contains(rel.SourceElementId!.Value) &&
+                     elById.TryGetValue(rel.SourceElementId!.Value, out var source))
             {
                 includedIds.Add(source.Id);
                 result.Add(source);
@@ -396,6 +418,7 @@ public sealed class AiModelContextBuilder
         sb.AppendLine("- Technology & Physical: ArchiMate_Node, ArchiMate_Device, ArchiMate_SystemSoftware, ArchiMate_TechnologyCollaboration, ArchiMate_TechnologyInterface, ArchiMate_Path, ArchiMate_CommunicationNetwork, ArchiMate_TechnologyFunction, ArchiMate_TechnologyProcess, ArchiMate_TechnologyInteraction, ArchiMate_TechnologyEvent, ArchiMate_TechnologyService, ArchiMate_Artifact, ArchiMate_Equipment, ArchiMate_Facility, ArchiMate_DistributionNetwork, ArchiMate_Material");
         sb.AppendLine("- Motivation: ArchiMate_Stakeholder, ArchiMate_Driver, ArchiMate_Assessment, ArchiMate_Goal, ArchiMate_Outcome, ArchiMate_Principle, ArchiMate_Requirement, ArchiMate_Constraint, ArchiMate_Meaning, ArchiMate_Value");
         sb.AppendLine("- Implementation & Migration: ArchiMate_WorkPackage, ArchiMate_Deliverable, ArchiMate_ImplementationEvent, ArchiMate_Plateau, ArchiMate_Gap");
+        sb.AppendLine("- Beziehungskonnektoren: ArchiMate_AndJunction und ArchiMate_OrJunction (Titel optional). Alle Kettenbeziehungen müssen denselben Typ haben. Dieser Typ muss für jedes verbundene Quelle-Ziel-Paar direkt erlaubt sein. Aggregation oder Composition von Plateau, Grouping oder Location zählt als Zugehörigkeit.");
         sb.AppendLine("- Composite: ArchiMate_Grouping, ArchiMate_Location");
         sb.AppendLine();
         sb.AppendLine("WICHTIGE ARCHIMATE-3.2-RICHTUNGSREGELN:");
@@ -411,7 +434,7 @@ public sealed class AiModelContextBuilder
         sb.AppendLine("- Hierarchien ohne Container (z. B. übergeordneter ValueStream -> Teil-ValueStreams, Capability -> Teil-Capabilities) bildest du über explizite `Composition`- oder `Aggregation`-Beziehungen ab, nicht über `parentRefId`.");
         if (!string.IsNullOrWhiteSpace(requestedViewType))
         {
-            sb.AppendLine($"- Verwende genau den gewünschten Viewpoint `{requestedViewType}`.");
+            sb.AppendLine($"- Verwende genau den gewünschten Diagrammtyp `{requestedViewType}`.");
         }
     }
 

@@ -120,6 +120,11 @@ public static class ElementTypes
 
     // ArchiMate 3.2 — Composite / Other Elements (2)
     public const string ArchiMateGrouping = "ArchiMate_Grouping";
+    public const string ArchiMateAndJunction = "ArchiMate_AndJunction";
+    public const string ArchiMateOrJunction = "ArchiMate_OrJunction";
+
+    public static bool IsJunction(string? type) => type is ArchiMateAndJunction or ArchiMateOrJunction;
+
     public const string ArchiMateLocation = "ArchiMate_Location";
 
     // UML 2.5.1 — Class & Structure Elements (10)
@@ -305,7 +310,7 @@ public static class ElementTypes
         ArchiMateGap,
         // Composite
         ArchiMateGrouping,
-        ArchiMateLocation,
+        ArchiMateLocation, ArchiMateAndJunction, ArchiMateOrJunction,
         // UML 2.5.1 — Class & Structure
         UmlClass,
         UmlAbstractClass,
@@ -537,7 +542,10 @@ public static class AccessTypes
 
 public static class ViewTypes
 {
-    // ArchiMate 3.2 Viewpoints (7)
+    public static bool IsArchiMate(string? value) =>
+        value is not null && value.StartsWith("ArchiMate", StringComparison.Ordinal) && Allowed.Contains(value);
+
+    // ArchiMate 3.2 diagram types (7)
     public const string ArchiMateLayered = "ArchiMateLayered";
     public const string ArchiMateApplication = "ArchiMateApplication";
     public const string ArchiMateBusiness = "ArchiMateBusiness";

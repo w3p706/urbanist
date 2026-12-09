@@ -27,6 +27,7 @@ import { exportViewAsJson } from '@/utils/projectJsonExport'
 import { viewMatchesExplorerFilters } from '@/utils/explorerTree'
 import {
   ELEMENT_TYPE_META,
+  getElementDisplayName,
   VIEW_STATUS_LABELS,
   getElementPalette,
   isArchiMateViewType,
@@ -86,7 +87,7 @@ function packageTreeHasMatch(packageId: string, q: string): boolean {
   )
   if (hasViewMatch) return true
 
-  const hasElMatch = workspace.elements.some(
+  const hasElMatch = workspace.viewpointElements.some(
     (e) =>
       e.packageId === packageId &&
       (e.title.toLowerCase().includes(q) || Boolean(e.alias && e.alias.toLowerCase().includes(q))),
@@ -177,7 +178,7 @@ function viewStatusClass(status?: ViewStatus): string {
 }
 
 const allPackageElements = computed(() =>
-  workspace.elements
+  workspace.viewpointElements
     .filter((e) => e.packageId === props.pkg.id)
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.title.localeCompare(b.title)),
 )
@@ -237,8 +238,8 @@ async function handlePlaceInActiveView(el: ModelElementDto) {
     const edgeCount = res.addedEdges?.length ?? 0
     toast.success(
       edgeCount > 0
-        ? `„${el.title}“ in aktiver View platziert (${edgeCount} ${edgeCount === 1 ? 'Beziehung' : 'Beziehungen'} ergänzt).`
-        : `„${el.title}“ in aktiver View platziert.`,
+        ? `„${getElementDisplayName(el)}“ in aktiver View platziert (${edgeCount} ${edgeCount === 1 ? 'Beziehung' : 'Beziehungen'} ergänzt).`
+        : `„${getElementDisplayName(el)}“ in aktiver View platziert.`,
     )
   } catch (err) {
     toast.error(err instanceof Error ? err.message : 'Element konnte nicht platziert werden.')
@@ -779,8 +780,8 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
         :draggable="workspace.canEdit"
         :title="
           workspace.canEdit
-            ? `${el.title}${el.alias ? ` (${el.alias})` : ''} · Ziehen zum Sortieren, in Package verschieben oder auf der View platzieren`
-            : `${el.title}${el.alias ? ` (${el.alias})` : ''}`
+            ? `${getElementDisplayName(el)}${el.alias ? ` (${el.alias})` : ''} · Ziehen zum Sortieren, in Package verschieben oder auf der View platzieren`
+            : `${getElementDisplayName(el)}${el.alias ? ` (${el.alias})` : ''}`
         "
         :style="{ paddingLeft: `${26 + depth * 14}px` }"
         @click="workspace.selectElement(el.id)"
@@ -807,8 +808,8 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
         >
           <ArchiMateIcon :type="el.elementType" :size="12" />
         </span>
-        <span class="row-label" :title="`${el.title}${el.alias ? ` (${el.alias})` : ''}`">
-          {{ el.title }}
+        <span class="row-label" :title="`${getElementDisplayName(el)}${el.alias ? ` (${el.alias})` : ''}`">
+          {{ getElementDisplayName(el) }}
           <span v-if="el.alias" class="alias-tag">{{ el.alias }}</span>
         </span>
         <Link2
@@ -915,12 +916,18 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
   position: relative;
 }
 
+.tree-row {
+  --row-bg: var(--bg-hover);
+}
+
 .tree-row:hover {
   background: var(--bg-hover);
 }
 
-.tree-row:hover .row-actions {
+.tree-row:hover .row-actions,
+.tree-row:focus-within .row-actions {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .tree-row.is-draggable {
@@ -959,6 +966,7 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
 }
 
 .tree-row.is-anchor {
+  --row-bg: var(--accent-soft);
   box-shadow: inset 2px 0 0 var(--accent);
   background: var(--accent-soft);
 }
@@ -1008,7 +1016,7 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
 }
 
 .view-icon.is-uml {
-  color: #6366f1;
+  color: var(--uml-border);
   flex-shrink: 0;
 }
 
@@ -1090,12 +1098,14 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
 }
 
 .view-row.active {
+  --row-bg: var(--accent-soft);
   background: var(--accent-soft);
   color: var(--archi-text);
   font-weight: 600;
 }
 
 .element-row.selected {
+  --row-bg: #e2e8f0;
   background: #e2e8f0;
   font-weight: 600;
 }
@@ -1155,13 +1165,21 @@ async function onElementDrop(event: DragEvent, targetEl: ModelElementDto) {
   flex-shrink: 0;
 }
 
+/* Overlay: takes no layout space, fades in over the row end on hover */
 .row-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  padding: 0 4px 0 18px;
+  border-radius: 0 5px 5px 0;
+  background: linear-gradient(to right, transparent, var(--row-bg) 16px);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.12s ease;
-  flex-shrink: 0;
 }
 
 .mini-action {

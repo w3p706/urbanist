@@ -159,7 +159,7 @@ public sealed class ArchiMateExportTests
     }
 
     [Fact]
-    public async Task ExportProjectArchiMate_All60Elements11Relationships7Viewpoints_ConformsToXsd()
+    public async Task ExportProjectArchiMate_All62ElementTypes11Relationships7Viewpoints_ConformsToXsd()
     {
         using var factory = new TestWebApplicationFactory();
         var (alice, _) = await LoginAsync(factory, "alice@example.com", "Demo1234!");
@@ -180,7 +180,7 @@ public sealed class ArchiMateExportTests
             .Where(t => t.StartsWith("ArchiMate_", StringComparison.Ordinal))
             .OrderBy(t => t, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(60, archiElementTypes.Count);
+        Assert.Equal(62, archiElementTypes.Count);
 
         var createdElements = new Dictionary<string, ModelElementDto>(StringComparer.Ordinal);
         foreach (var elType in archiElementTypes)
@@ -189,7 +189,7 @@ public sealed class ArchiMateExportTests
                 new CreateElementRequest(
                     PackageId: pkg.Id,
                     ElementType: elType,
-                    Title: $"Elem {elType}",
+                    Title: elType == ElementTypes.ArchiMateAndJunction ? "" : $"Elem {elType}",
                     Description: $"Beschreibung für {elType}",
                     Notes: $"Notiz für {elType}"));
             resp.EnsureSuccessStatusCode();
@@ -254,7 +254,7 @@ public sealed class ArchiMateExportTests
         var exportedElementTypes = doc.Descendants(Ns + "element")
             .Select(e => e.Attribute(Xsi + "type")?.Value)
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(60, exportedElementTypes.Count);
+        Assert.Equal(62, exportedElementTypes.Count);
         foreach (var elType in archiElementTypes)
         {
             Assert.Contains(elType["ArchiMate_".Length..], exportedElementTypes);

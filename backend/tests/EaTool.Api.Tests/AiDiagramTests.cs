@@ -589,8 +589,8 @@ public sealed class AiDiagramTests
                     ws.Elements.Single(el => el.Id == n.ElementId).Title)).ToList(),
                 Edges: view.Edges.Select(e => new AiLayoutEdgeInput(
                     e.Id.ToString("D"),
-                    e.SourceNodeId.ToString("D"),
-                    e.TargetNodeId.ToString("D"),
+                    e.SourceNodeId!.Value.ToString("D"),
+                    e.TargetNodeId!.Value.ToString("D"),
                     ws.Relationships.Single(r => r.Id == e.RelationshipId).RelationshipType)).ToList(),
                 ReasoningEffort: "low"));
 

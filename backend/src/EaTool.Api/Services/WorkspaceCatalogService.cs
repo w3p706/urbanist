@@ -143,6 +143,8 @@ public sealed class WorkspaceCatalogService(EaToolDbContext db, ProjectAccessSer
         var source = await db.ModelElements.Include(e => e.Project).SingleOrDefaultAsync(e => e.ProjectId == projectId && e.Id == elementId, ct);
         if (source == null) return NotFound();
         if (source.CatalogEntryId.HasValue || !await permissions.CanEditPackageAsync(access, projectId, source.PackageId, ct)) return Forbid();
+        if (ElementTypes.IsJunction(source.ElementType))
+            return BadRequest(new { message = "Beziehungskonnektoren können nicht im Mandantenkatalog veröffentlicht werden." });
         var owner = string.IsNullOrWhiteSpace(request.Owner) ? null : request.Owner.Trim();
         var capDomainRole = string.IsNullOrWhiteSpace(request.CapabilityDomainRole) ? null : request.CapabilityDomainRole.Trim();
         var capDifferentiation = string.IsNullOrWhiteSpace(request.CapabilityDifferentiation) ? null : request.CapabilityDifferentiation.Trim();

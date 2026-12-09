@@ -161,7 +161,8 @@ public sealed record ApplyAiDiagramRequest(
     string? SuggestedModelNotation,
     string? SuggestedPackageName,
     IReadOnlyList<ApplyAiNodeRequest> Nodes,
-    IReadOnlyList<ApplyAiEdgeRequest> Edges);
+    IReadOnlyList<ApplyAiEdgeRequest> Edges,
+    Guid? ViewpointId = null);
 
 public sealed record ApplyAiDiagramResponse(
     DiagramViewDto View,

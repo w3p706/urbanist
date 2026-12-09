@@ -1021,6 +1021,8 @@ public sealed class AiModelChatService
                 if (activeView is not null)
                 {
                     sb.AppendLine($"- Aktive View: \"{activeView.Name}\" (viewId={activeView.Id:D}, viewType={activeView.ViewType}, {activeView.Nodes.Count} Darstellungen)");
+                    var viewpoint = await new ViewpointService(_db).FindForWorkspaceAsync(projectId, activeView.ViewpointId, ct);
+                    if (viewpoint is not null) sb.AppendLine($"  - {ViewpointService.PromptContext(viewpoint)}");
                     var nodePreview = activeView.Nodes
                         .Where(n => n.Element is not null)
                         .Take(25)
@@ -1057,7 +1059,13 @@ public sealed class AiModelChatService
 
                 if (selRel is not null)
                 {
-                    sb.AppendLine($"- Ausgewählte Beziehung: {selRel.SourceElement?.Title} --[{selRel.RelationshipType} {selRel.Name}]--> {selRel.TargetElement?.Title} (relationshipId={selRel.Id:D})");
+                    var source = selRel.SourceRelationshipId is { } sourceId
+                        ? (await RelationshipEndpointResolver.ResolveAsync(_db, projectId, null, sourceId, ct))?.Label
+                        : selRel.SourceElement?.Title;
+                    var target = selRel.TargetRelationshipId is { } targetId
+                        ? (await RelationshipEndpointResolver.ResolveAsync(_db, projectId, null, targetId, ct))?.Label
+                        : selRel.TargetElement?.Title;
+                    sb.AppendLine($"- Ausgewählte Beziehung: {source} --[{selRel.RelationshipType} {selRel.Name}]--> {target} (relationshipId={selRel.Id:D})");
                 }
             }
         }

@@ -18,6 +18,7 @@ import {
   Save,
   Target,
   Trash2,
+  Zap,
 } from 'lucide-vue-next'
 import { api } from '@/services/api'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -2051,7 +2052,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
                         ← {{ appFlowNodeById.get(edge.sourceElementId)?.title ?? edge.sourceElementId }}
                       </button>
                       <span class="if-flow-meta">{{ INFORMATION_FLOW_COUPLING_LABELS[edge.couplingType] }}</span>
-                      <span v-if="edge.isFragileP2p" class="if-flow-p2p">⚡ Fragil</span>
+                      <span v-if="edge.isFragileP2p" class="if-flow-p2p"><Zap :size="11" /> Fragil</span>
                       <span v-if="edge.exchangedObjects.length > 0" class="if-flow-objs">
                         {{ edge.exchangedObjects.map((o) => o.title).join(', ') }}
                       </span>
@@ -2068,7 +2069,7 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
                         → {{ appFlowNodeById.get(edge.targetElementId)?.title ?? edge.targetElementId }}
                       </button>
                       <span class="if-flow-meta">{{ INFORMATION_FLOW_COUPLING_LABELS[edge.couplingType] }}</span>
-                      <span v-if="edge.isFragileP2p" class="if-flow-p2p">⚡ Fragil</span>
+                      <span v-if="edge.isFragileP2p" class="if-flow-p2p"><Zap :size="11" /> Fragil</span>
                       <span v-if="edge.exchangedObjects.length > 0" class="if-flow-objs">
                         {{ edge.exchangedObjects.map((o) => o.title).join(', ') }}
                       </span>
@@ -3138,6 +3139,9 @@ const assignableRecommendations: PortfolioAssignableRecommendation[] = [
 }
 
 .if-flow-p2p {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 1px 6px;
   border-radius: 5px;
   background: #fef2f2;

@@ -294,7 +294,7 @@ export interface AdminUserTeamMembershipDto {
   tenantName: string
 }
 
-export type TenantAdminTab = 'teams' | 'members' | 'settings'
+export type TenantAdminTab = 'teams' | 'members' | 'settings' | 'viewpoints'
 export type PlatformAdminSection = 'tenants' | 'users' | 'ai' | 'mcp'
 
 export interface AdminUserDto {
@@ -498,8 +498,10 @@ export interface ModelElementDto {
 export interface ModelRelationshipDto {
   id: string
   projectId: string
-  sourceElementId: string
-  targetElementId: string
+  sourceElementId: string | null
+  sourceRelationshipId?: string | null
+  targetElementId: string | null
+  targetRelationshipId?: string | null
   relationshipType: RelationshipType
   name: string
   description: string
@@ -543,14 +545,39 @@ export interface ViewEdgeDto {
   id: string
   viewId: string
   relationshipId: string
-  sourceNodeId: string
-  targetNodeId: string
+  sourceNodeId: string | null
+  sourceEdgeId?: string | null
+  targetNodeId: string | null
+  targetEdgeId?: string | null
   sourceHandle?: EdgeHandleId | null
   targetHandle?: EdgeHandleId | null
   waypoints?: EdgeWaypointDto[]
 }
 
+export interface ViewpointDto {
+  id: string
+  name: string
+  stakeholders: string
+  concerns: string
+  description: string
+  elementTypes: ElementType[]
+  relationshipTypes: RelationshipType[]
+  isBuiltIn: boolean
+  category: string
+  section?: string | null
+  scope?: string | null
+  purposes?: string[] | null
+  contents?: string[] | null
+  suggestedViewType?: ViewType | null
+  viewCount?: number | null
+  workspaceCount?: number | null
+}
+
+export type SaveViewpoint = Pick<ViewpointDto,
+  'name' | 'stakeholders' | 'concerns' | 'description' | 'elementTypes' | 'relationshipTypes' | 'purposes' | 'contents'>
+
 export interface DiagramViewDto {
+  viewpointId?: string | null
   id: string
   projectId: string
   packageId: string
@@ -617,6 +644,9 @@ export interface MentionableUserDto {
 }
 
 export interface ProjectWorkspaceDto {
+  viewpoints?: ViewpointDto[]
+  tenantId?: string
+  canManageViewpoints?: boolean
   project: ProjectSummaryDto
   modelRoots: ModelRootDto[]
   packages: PackageDto[]
@@ -919,6 +949,10 @@ export const ELEMENT_TYPE_META: Record<ElementType, ElementTypeMeta> = {
   ...BPMN_TYPE_META,
 }
 
+export function getElementDisplayName(element: Pick<ModelElementDto, 'title' | 'elementType'>): string {
+  return element.title || ELEMENT_TYPE_META[element.elementType].shortLabel
+}
+
 export const ARCHIMATE_ELEMENT_TYPES: ArchiMateElementType[] = ARCHIMATE_ELEMENT_DEFS.map(
   (d) => d.type,
 )
@@ -966,7 +1000,7 @@ export const UML_BEHAVIOR_VIEW_TYPES: UmlBehaviorViewType[] = [
 export const BPMN_VIEW_TYPES: BpmnViewType[] = ['BpmnProcess', 'BpmnCollaboration']
 
 export const VIEW_TYPE_LABELS: Record<ViewType, string> = {
-  // ArchiMate 3.2 Viewpoints (7)
+  // ArchiMate 3.2 diagram types (7)
   ArchiMateLayered: 'ArchiMate-Schichtensicht (Alle Layer)',
   ArchiMateApplication: 'ArchiMate-Applikationssicht',
   ArchiMateBusiness: 'ArchiMate-Geschäftssicht',

@@ -31,6 +31,7 @@ builder.Services.AddDbContext<EaToolDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddScoped<ViewpointService>();
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddSingleton<SignalRTicketManager>();

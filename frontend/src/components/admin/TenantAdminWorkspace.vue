@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TenantViewpointsTab from './TenantViewpointsTab.vue'
 import { computed, ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { api } from '@/services/api'
@@ -38,7 +39,7 @@ const platformUsers = ref<AdminUserDto[]>([])
 const loadError = ref('')
 
 function resolveTenantTab(raw?: string): TenantAdminTab {
-  if (raw === 'members' || raw === 'settings') return raw
+  if (raw === 'members' || raw === 'settings' || raw === 'viewpoints') return raw
   return 'teams'
 }
 
@@ -63,6 +64,7 @@ const subtitle = computed(() => {
 const tabs = computed<SettingsPageTab[]>(() => [
   { key: 'teams', label: 'Teams & Einladungen', count: teams.value.length, to: tabRoute('teams') },
   { key: 'members', label: 'Mitglieder & Zugriff', count: tenantMembers.value.length, to: tabRoute('members') },
+  { key: 'viewpoints', label: 'Viewpoints', to: tabRoute('viewpoints') },
   { key: 'settings', label: 'Allgemein & Daten', to: tabRoute('settings') },
 ])
 
@@ -137,6 +139,7 @@ watch(() => props.tenantId, () => void loadData(), { immediate: true })
         :platform-users="platformUsers"
         @reload="loadData"
       />
+      <TenantViewpointsTab v-else-if="activeTab === 'viewpoints'" :tenant-id="tenantId" />
       <TenantSettingsTab
         v-else
         :summary="summary"

@@ -35,7 +35,11 @@ const result = computed(() => comparePlateaus(data.items.value, fromId.value, to
 const groupOrder: CompareGroupKey[] = ['comesIn', 'transition', 'drops', 'unchanged']
 
 const gaps = computed(() =>
-  findGapsBetween(workspace.elements, workspace.relationships, fromId.value, toId.value),
+  findGapsBetween(workspace.elements, workspace.relationships.flatMap((relationship) =>
+    relationship.sourceElementId && relationship.targetElementId
+      ? [{ ...relationship, sourceElementId: relationship.sourceElementId, targetElementId: relationship.targetElementId }]
+      : [],
+  ), fromId.value, toId.value),
 )
 
 function titleOf(id: string | null): string {

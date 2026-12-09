@@ -176,10 +176,10 @@ public static class DataGovernanceCalculator
             list.Add(value);
         }
 
-        foreach (var rel in relationships)
+        foreach (var rel in relationships.Where(r => r.IsElementToElement()))
         {
-            if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !elementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            if (!elementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt))
             {
                 continue;
             }
@@ -232,10 +232,10 @@ public static class DataGovernanceCalculator
         var accessRelationships = new List<ModelRelationship>();
         var flowRelationships = new List<ModelRelationship>();
 
-        foreach (var rel in relationships)
+        foreach (var rel in relationships.Where(r => r.IsElementToElement()))
         {
-            if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !elementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            if (!elementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt))
             {
                 continue;
             }
@@ -295,10 +295,10 @@ public static class DataGovernanceCalculator
             }
         }
 
-        foreach (var rel in accessRelationships)
+        foreach (var rel in accessRelationships.Where(r => r.IsElementToElement()))
         {
-            var accessor = elementsById[rel.SourceElementId];
-            var data = elementsById[rel.TargetElementId];
+            var accessor = elementsById[rel.SourceElementId!.Value];
+            var data = elementsById[rel.TargetElementId!.Value];
             var flags = EffectiveFlags(rel);
             var isExplicit = !string.IsNullOrEmpty(CrudFlags.Normalize(rel.CrudFlags));
 

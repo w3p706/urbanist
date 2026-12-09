@@ -168,6 +168,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 GetModelOverviewAsync,
                 "get_model_overview",
                 "Liefert eine vollständige Strukturübersicht des Workspaces: Modelle, Package-Pfadbaum, alle Views sowie Element- und Beziehungsstatistiken nach Notation/Typ."),
+            CreateTool(ListViewpointsAsync, "list_viewpoints", ListViewpointsDescription),
             CreateTool(
                 SearchElementsAsync,
                 "search_elements",
@@ -275,7 +276,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             list.Add(CreateTool(
                 UpdateViewFieldsAsync,
                 "update_view_fields",
-                "Aktualisiert Name, Beschreibung, Status und/oder verantwortlichen Owner einer bestehenden View."));
+                "Aktualisiert Name, Beschreibung, Status, verantwortlichen Owner und/oder Viewpoint einer bestehenden View."));
             list.Add(CreateTool(
                 AlignViewRowsAsync,
                 "align_view_rows",
@@ -400,6 +401,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 v.Id,
                 v.Name,
                 v.ViewType,
+                v.ViewpointId,
                 v.Description,
                 v.PackageId,
                 v.ShortCode,
@@ -421,6 +423,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 .AsNoTracking()
                 .CountAsync(c => c.ProjectId == _projectId && c.ParentCommentId == null && !c.IsResolved, ct);
         }
+
+        var viewpointNames = views.Any(v => v.ViewpointId.HasValue)
+            ? (await GetWorkspaceViewpointsAsync(ct)).ToDictionary(v => v.Id, v => v.Name)
+            : new Dictionary<Guid, string>();
 
         RecordCall("get_model_overview", "read", "Modell-Übersicht geladen", true);
 
@@ -445,6 +451,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 v.Id,
                 v.Name,
                 v.ViewType,
+                viewpointName = v.ViewpointId is { } id ? viewpointNames.GetValueOrDefault(id) : null,
                 v.ShortCode,
                 v.Status,
                 v.IsLocked,
@@ -804,6 +811,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
             targetId: element.Id,
             targetLabel: element.Title);
 
+        var endpointLabels = await LoadRelationshipEndpointLabelsAsync(relationships, ct);
+
         return new
         {
             id = element.Id,
@@ -852,8 +861,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
                     r.Name,
                     r.Description,
                     targetId = r.TargetElementId,
-                    targetTitle = r.TargetElement?.Title ?? "?",
-                    targetType = r.TargetElement?.ElementType ?? "?",
+                    targetTitle = r.TargetRelationshipId is { } targetRelationship ? endpointLabels.GetValueOrDefault(targetRelationship) : r.TargetElement?.Title,
+                    targetRelationshipId = r.TargetRelationshipId,
+                    targetKind = r.TargetRelationshipId.HasValue ? "Relationship" : "Element",
+                    targetType = r.TargetRelationshipId.HasValue ? "Relationship" : r.TargetElement?.ElementType,
                     r.AccessType,
                     r.InfluenceModifier,
                     r.IsDirected,
@@ -875,8 +886,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
                     r.Name,
                     r.Description,
                     sourceId = r.SourceElementId,
-                    sourceTitle = r.SourceElement?.Title ?? "?",
-                    sourceType = r.SourceElement?.ElementType ?? "?",
+                    sourceTitle = r.SourceRelationshipId is { } sourceRelationship ? endpointLabels.GetValueOrDefault(sourceRelationship) : r.SourceElement?.Title,
+                    sourceRelationshipId = r.SourceRelationshipId,
+                    sourceKind = r.SourceRelationshipId.HasValue ? "Relationship" : "Element",
+                    sourceType = r.SourceRelationshipId.HasValue ? "Relationship" : r.SourceElement?.ElementType,
                     r.AccessType,
                     r.InfluenceModifier,
                     r.IsDirected,
@@ -937,6 +950,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
         }
 
         var items = await dbQuery.ToListAsync(ct);
+        var endpointLabels = await LoadRelationshipEndpointLabelsAsync(items, ct);
+
 
         if (!string.IsNullOrWhiteSpace(query))
         {
@@ -946,7 +961,9 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 r.Description.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 r.RelationshipType.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 (r.SourceElement?.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (r.SourceRelationshipId is { } sourceId && endpointLabels.GetValueOrDefault(sourceId)?.Contains(q, StringComparison.OrdinalIgnoreCase) == true) ||
                 (r.TargetElement?.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (r.TargetRelationshipId is { } targetId && endpointLabels.GetValueOrDefault(targetId)?.Contains(q, StringComparison.OrdinalIgnoreCase) == true) ||
                 (r.ConditionExpression?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (r.SourceRole?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (r.TargetRole?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
@@ -966,11 +983,15 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 r.Name,
                 r.Description,
                 sourceId = r.SourceElementId,
-                sourceTitle = r.SourceElement?.Title ?? "?",
-                sourceType = r.SourceElement?.ElementType ?? "?",
+                sourceTitle = r.SourceRelationshipId is { } sourceRelationship ? endpointLabels.GetValueOrDefault(sourceRelationship) : r.SourceElement?.Title,
+                    sourceRelationshipId = r.SourceRelationshipId,
+                    sourceKind = r.SourceRelationshipId.HasValue ? "Relationship" : "Element",
+                sourceType = r.SourceRelationshipId.HasValue ? "Relationship" : r.SourceElement?.ElementType,
                 targetId = r.TargetElementId,
-                targetTitle = r.TargetElement?.Title ?? "?",
-                targetType = r.TargetElement?.ElementType ?? "?",
+                targetTitle = r.TargetRelationshipId is { } targetRelationship ? endpointLabels.GetValueOrDefault(targetRelationship) : r.TargetElement?.Title,
+                    targetRelationshipId = r.TargetRelationshipId,
+                    targetKind = r.TargetRelationshipId.HasValue ? "Relationship" : "Element",
+                targetType = r.TargetRelationshipId.HasValue ? "Relationship" : r.TargetElement?.ElementType,
                 r.AccessType,
                 r.InfluenceModifier,
                 r.IsDirected,
@@ -1034,6 +1055,13 @@ public sealed partial class AiModelChatTools : IChatToolHost
             return ToolError("get_view_details", "read", $"View '{viewIdOrName}' wurde nicht gefunden.");
         }
 
+        var viewpoint = await FindViewpointAsync(view.ViewpointId, ct);
+        var deviatingElements = view.Nodes.Where(n => n.Element is not null && viewpoint is not null &&
+                !viewpoint.ElementTypes.Contains(n.Element.ElementType))
+            .Select(n => new { n.ElementId, n.Element!.Title, n.Element.ElementType }).Distinct().ToList();
+        var deviatingEdgeCount = view.Edges.Count(e => e.Relationship is not null && viewpoint is not null &&
+            !viewpoint.RelationshipTypes.Contains(e.Relationship.RelationshipType));
+
         var nodeById = view.Nodes.ToDictionary(n => n.Id);
         object? commentsPayload = null;
         if (_canComment)
@@ -1072,6 +1100,13 @@ public sealed partial class AiModelChatTools : IChatToolHost
             view.Id,
             view.Name,
             view.ViewType,
+            viewpoint = viewpoint is null ? null : new { viewpoint.Id, viewpoint.Name, viewpoint.IsBuiltIn },
+            viewpointDeviations = viewpoint is null ? null : new
+            {
+                elementCount = deviatingElements.Count,
+                relationshipCount = deviatingEdgeCount,
+                elements = deviatingElements.Take(20),
+            },
             view.ShortCode,
             viewUrl = BuildStudioViewUrl(view.ShortCode),
             view.Description,
@@ -1103,9 +1138,15 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 relationshipType = e.Relationship?.RelationshipType ?? "?",
                 name = e.Relationship?.Name ?? "",
                 sourceElementId = e.Relationship?.SourceElementId,
-                sourceTitle = nodeById.TryGetValue(e.SourceNodeId, out var sn) ? sn.Element?.Title : null,
+                sourceRelationshipId = e.Relationship?.SourceRelationshipId,
+                e.SourceNodeId,
+                e.SourceEdgeId,
+                sourceTitle = e.SourceNodeId is { } sourceNodeId && nodeById.TryGetValue(sourceNodeId, out var sn) ? sn.Element?.Title : null,
                 targetElementId = e.Relationship?.TargetElementId,
-                targetTitle = nodeById.TryGetValue(e.TargetNodeId, out var tn) ? tn.Element?.Title : null,
+                targetRelationshipId = e.Relationship?.TargetRelationshipId,
+                e.TargetNodeId,
+                e.TargetEdgeId,
+                targetTitle = e.TargetNodeId is { } targetNodeId && nodeById.TryGetValue(targetNodeId, out var tn) ? tn.Element?.Title : null,
                 conditionExpression = e.Relationship?.ConditionExpression,
                 isDefaultFlow = e.Relationship?.IsDefaultFlow
             }),
@@ -1449,6 +1490,11 @@ public sealed partial class AiModelChatTools : IChatToolHost
             return ToolError("update_element_fields", "edit", $"Ungültige elementId '{elementId}'.");
         }
 
+        await using var graphTransaction = elementType is not null
+            ? await _db.Database.BeginTransactionAsync(ct) : null;
+        if (graphTransaction is not null)
+            await RelationshipRuleService.LockWorkspaceAsync(_db, _projectId, ct);
+
         var existing = await _db.ModelElements
             .AsNoTracking()
             .Include(e => e.Tags)
@@ -1495,7 +1541,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
         var newTitle = existing.Title;
         if (title is not null)
         {
-            if (string.IsNullOrWhiteSpace(title))
+            if (string.IsNullOrWhiteSpace(title) && !ElementTypes.IsJunction(existing.ElementType))
             {
                 return ToolError("update_element_fields", "edit", "Titel darf nicht leer sein.");
             }
@@ -1611,6 +1657,9 @@ public sealed partial class AiModelChatTools : IChatToolHost
 
             if (!string.Equals(trimmedType, existing.ElementType, StringComparison.Ordinal))
             {
+                if (ElementTypes.IsJunction(trimmedType) != ElementTypes.IsJunction(existing.ElementType))
+                    return ToolError("update_element_fields", "edit", "Du kannst bei einem Konnektor nur zwischen And Junction und Or Junction wechseln.");
+
                 typeChanged = true;
                 var syncPointTypeError = await SynchronizationPointCleanupHelper.ValidateTypeChangeAsync(
                     _db, _projectId, parsedId, existing.ElementType, trimmedType, ct);
@@ -1618,13 +1667,20 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 {
                     return ToolError("update_element_fields", "edit", syncPointTypeError);
                 }
-                var incidentRels = await _db.ModelRelationships
+                var endpointError = await RelationshipRuleService.ValidateElementTypeChangeForRelationshipEndpointsAsync(
+                    _db, _projectId, parsedId, trimmedType, ct);
+                if (endpointError is not null)
+                    return ToolError("update_element_fields", "edit", endpointError);
+
+                var incidentRels = await _db.ModelRelationships.ElementToElement()
                     .AsNoTracking()
                     .Where(r => r.ProjectId == _projectId && (r.SourceElementId == parsedId || r.TargetElementId == parsedId))
                     .Select(r => new
                     {
+                        r.Id,
                         r.RelationshipType,
                         r.SourceElementId,
+                        r.TargetElementId,
                         SourceType = r.SourceElement!.ElementType,
                         TargetType = r.TargetElement!.ElementType
                     })
@@ -1639,6 +1695,17 @@ public sealed partial class AiModelChatTools : IChatToolHost
                         return ToolError("update_element_fields", "edit",
                             $"Elementtyp kann nicht auf '{trimmedType}' geändert werden, da bestehende Beziehung '{rel.RelationshipType}' ({effSrc} -> {effTgt}) laut Metamodell unzulässig wäre.");
                     }
+                }
+
+                var junctionEdges = incidentRels.Where(rel => ElementTypes.IsJunction(rel.SourceType) || ElementTypes.IsJunction(rel.TargetType))
+                    .Select(rel => new JunctionGraphRelationship(rel.Id, rel.SourceElementId!.Value, rel.TargetElementId!.Value, rel.RelationshipType))
+                    .ToList();
+                if (junctionEdges.Count > 0)
+                {
+                    var rules = await RelationshipRuleService.ValidateJunctionChangesAsync(_db, _projectId, junctionEdges,
+                        new Dictionary<Guid, string> { [parsedId] = trimmedType }, ct);
+                    if (rules.Errors.FirstOrDefault() is { } violation)
+                        return ToolError("update_element_fields", "edit", violation.Message);
                 }
 
                 newElementType = trimmedType;
@@ -1830,7 +1897,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
 
         if ((tagsModified && resolvedTags is not null) || clearsExchangedObjects)
         {
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            await using var tx = graphTransaction is null ? await _db.Database.BeginTransactionAsync(ct) : null;
             await ExecuteUpdateAsync();
             if (tagsModified && resolvedTags is not null)
             {
@@ -1864,12 +1931,14 @@ public sealed partial class AiModelChatTools : IChatToolHost
                         .ExecuteDeleteAsync(ct);
                 }
             }
-            await tx.CommitAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
         }
         else
         {
             await ExecuteUpdateAsync();
         }
+
+        if (graphTransaction is not null) await graphTransaction.CommitAsync(ct);
 
         var updated = await _db.ModelElements
             .AsNoTracking()
@@ -1960,9 +2029,12 @@ public sealed partial class AiModelChatTools : IChatToolHost
             return ToolError("update_relationship_fields", "edit", $"Ungültige relationshipId '{relationshipId}'.");
         }
 
+        await using var graphTransaction = relationshipType is not null
+            ? await _db.Database.BeginTransactionAsync(ct) : null;
+        if (graphTransaction is not null)
+            await RelationshipRuleService.LockWorkspaceAsync(_db, _projectId, ct);
+
         var rel = await _db.ModelRelationships
-            .Include(r => r.SourceElement)
-            .Include(r => r.TargetElement)
             .Include(r => r.ExchangedObjects)
             .SingleOrDefaultAsync(r => r.Id == parsedId && r.ProjectId == _projectId, ct);
 
@@ -1971,9 +2043,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
             return ToolError("update_relationship_fields", "edit", $"Beziehung '{parsedId}' wurde nicht gefunden.");
         }
 
+        var source = await RelationshipEndpointResolver.ResolveAsync(_db, _projectId, rel.SourceElementId, rel.SourceRelationshipId, ct);
+        var target = await RelationshipEndpointResolver.ResolveAsync(_db, _projectId, rel.TargetElementId, rel.TargetRelationshipId, ct);
         var (access, owners) = await ResolveAccessAndOwnersAsync(ct);
-        if ((rel.SourceElement!.CatalogEntryId.HasValue || !access.CanEditPackageOwner(owners.GetValueOrDefault(rel.SourceElement.PackageId))) &&
-            (rel.TargetElement!.CatalogEntryId.HasValue || !access.CanEditPackageOwner(owners.GetValueOrDefault(rel.TargetElement.PackageId))))
+        if (source is null || target is null || (!source.CanAuthor(access, owners) && !target.CanAuthor(access, owners)))
         {
             return ToolError("update_relationship_fields", "edit", "Keine Schreibberechtigung zum Bearbeiten dieser Beziehung.");
         }
@@ -2103,9 +2176,9 @@ public sealed partial class AiModelChatTools : IChatToolHost
             desiredExchangedObjectIds = new List<Guid>();
         }
 
-        if (!ArchiMateRelationshipMatrix.ValidateRelationship(
-                rel.SourceElement!.ElementType,
-                rel.TargetElement!.ElementType,
+        if (!ArchiMateRelationshipEndpointRules.ValidateRelationship(
+                source.Type,
+                target.Type,
                 newType,
                 newAccessType,
                 newInfluenceModifier,
@@ -2123,6 +2196,14 @@ public sealed partial class AiModelChatTools : IChatToolHost
                 newIsSystemOfRecord))
         {
             return ToolError("update_relationship_fields", "edit", validationError ?? "Ungültige Beziehungseigenschaften.");
+        }
+
+        if (typeChanged && (ElementTypes.IsJunction(source.Type.ElementType) || ElementTypes.IsJunction(target.Type.ElementType)))
+        {
+            var candidate = JunctionGraphRelationship.From(rel) with { RelationshipType = newType };
+            var rules = await RelationshipRuleService.ValidateJunctionChangesAsync(_db, _projectId, [candidate], null, ct);
+            if (rules.Errors.FirstOrDefault() is { } violation)
+                return ToolError("update_relationship_fields", "edit", violation.Message);
         }
 
         rel.RelationshipType = newType;
@@ -2172,11 +2253,12 @@ public sealed partial class AiModelChatTools : IChatToolHost
         }
 
         await _db.SaveChangesAsync(ct);
+        if (graphTransaction is not null) await graphTransaction.CommitAsync(ct);
 
         var dto = rel.ToDto();
         await _notifier.RelationshipUpdatedAsync(_projectId, dto, ct);
 
-        var label = $"{rel.SourceElement.Title} → {rel.TargetElement.Title}";
+        var label = $"{source.Label} → {target.Label}";
         RecordCall(
             "update_relationship_fields",
             "edit",
@@ -2195,6 +2277,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
         [Description("Neue View-Beschreibung (optional).")] string? description = null,
         [Description("Optionaler neuer View-Status: Draft, InReview, Approved oder Deprecated.")] string? status = null,
         [Description("Optionaler neuer View-Owner (UUID, E-Mail oder Anzeigename eines aktiven Workspace-Mitglieds) oder 'CLEAR' zum Entfernen.")] string? ownerUserId = null,
+        [Description("Optionaler Viewpoint als UUID oder Name (siehe list_viewpoints) oder CLEAR zum Entfernen.")] string? viewpointId = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -2206,6 +2289,10 @@ public sealed partial class AiModelChatTools : IChatToolHost
         {
             return ToolError("update_view_fields", "edit", $"Ungültige viewId '{viewId}'.");
         }
+
+        await using var viewpointTx = string.IsNullOrWhiteSpace(viewpointId)
+            ? null : await _db.Database.BeginTransactionAsync(ct);
+        if (viewpointTx is not null) await new ViewpointService(_db).LockWorkspaceTenantAsync(_projectId, ct);
 
         var view = await _db.DiagramViews
             .AsSplitQuery()
@@ -2224,6 +2311,18 @@ public sealed partial class AiModelChatTools : IChatToolHost
         if (!hasPackageAuthority && !access.IsEntityOwner(view.OwnerUserId))
         {
             return ToolError("update_view_fields", "edit", "Keine Schreibberechtigung: Diese View gehört einer anderen Abteilung.");
+        }
+
+        if (view.IsLocked)
+            return ToolError("update_view_fields", "edit", "Die View ist schreibgeschützt. Bitte hebe zuerst den Schreibschutz auf.");
+
+        var viewpoint = await FindViewpointAsync(view.ViewpointId, ct);
+        if (!string.IsNullOrWhiteSpace(viewpointId))
+        {
+            var resolved = await ResolveViewpointInputAsync(viewpointId, view.ViewType, ct);
+            if (resolved.Error is not null) return ToolError("update_view_fields", "edit", resolved.Error);
+            viewpoint = resolved.Viewpoint;
+            view.ViewpointId = viewpoint?.Id;
         }
 
         if (!string.IsNullOrWhiteSpace(ownerUserId))
@@ -2255,11 +2354,6 @@ public sealed partial class AiModelChatTools : IChatToolHost
             view.Status = trimmedStatus;
         }
 
-        if (view.IsLocked)
-        {
-            return ToolError("update_view_fields", "edit", "Die View ist schreibgeschützt. Bitte hebe zuerst den Schreibschutz auf.");
-        }
-
         if (name is not null)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -2275,6 +2369,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
         }
 
         await _db.SaveChangesAsync(ct);
+        if (viewpointTx is not null) await viewpointTx.CommitAsync(ct);
         if (view.OwnerUserId.HasValue)
         {
             await _db.Entry(view).Reference(v => v.OwnerUser).LoadAsync(ct);
@@ -2291,7 +2386,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
             targetId: dto.Id,
             targetLabel: dto.Name);
 
-        return new { updated = true, view = new { dto.Id, dto.Name, dto.Description, dto.ViewType } };
+        return new { updated = true, view = new { dto.Id, dto.Name, dto.Description, dto.ViewType, dto.ViewpointId, viewpointName = viewpoint?.Name } };
     }
 
     private async Task<object> UpdatePackageFieldsAsync(
@@ -2425,6 +2520,21 @@ public sealed partial class AiModelChatTools : IChatToolHost
         _onToolExecuted?.Invoke(entry);
     }
 
+    private async Task<Dictionary<Guid, string>> LoadRelationshipEndpointLabelsAsync(
+        IEnumerable<ModelRelationship> relationships, CancellationToken ct)
+    {
+        var ids = relationships.SelectMany(relationship =>
+            new[] { relationship.SourceRelationshipId, relationship.TargetRelationshipId }).OfType<Guid>().Distinct();
+        var labels = new Dictionary<Guid, string>();
+        foreach (var id in ids)
+        {
+            var endpoint = await RelationshipEndpointResolver.ResolveAsync(_db, _projectId, null, id, ct);
+            if (endpoint is not null)
+                labels[id] = endpoint.Label;
+        }
+        return labels;
+    }
+
     private async Task<string?> ResolveCommentTargetLabelAsync(string targetType, Guid targetId, CancellationToken ct)
     {
         switch (targetType)
@@ -2442,13 +2552,8 @@ public sealed partial class AiModelChatTools : IChatToolHost
                     .SingleOrDefaultAsync(ct);
 
             case CommentTargetTypes.Relationship:
-                var rel = await _db.ModelRelationships.AsNoTracking()
-                    .Include(r => r.SourceElement)
-                    .Include(r => r.TargetElement)
-                    .Where(r => r.Id == targetId && r.ProjectId == _projectId)
-                    .Select(r => new { Src = r.SourceElement!.Title, Tgt = r.TargetElement!.Title })
-                    .SingleOrDefaultAsync(ct);
-                return rel is null ? null : $"{rel.Src} → {rel.Tgt}";
+                var endpoint = await RelationshipEndpointResolver.ResolveAsync(_db, _projectId, null, targetId, ct);
+                return endpoint?.Label;
 
             default:
                 return null;
@@ -2533,7 +2638,7 @@ public sealed partial class AiModelChatTools : IChatToolHost
     private async Task<object> ProposeNewDiagramViewAsync(
         [Description("Ausführliche Beschreibung, welche Elemente, Abläufe, Rollen oder Beziehungen in der neuen View dargestellt werden sollen.")] string prompt,
         [Description("Notation der neuen View: 'ArchiMate', 'UML' oder 'BPMN' (Standard: ArchiMate).")] string? notation = "ArchiMate",
-        [Description("Optionaler konkreter Diagrammtyp/Viewpoint, z. B. ArchiMateLayered, ArchiMateApplication, UmlClass, UmlComponent, UmlSequence, BpmnCollaboration, BpmnProcess.")] string? viewType = null,
+        [Description("Optionaler konkreter Diagrammtyp, z. B. ArchiMateLayered, ArchiMateApplication, UmlClass, UmlComponent, UmlSequence, BpmnCollaboration, BpmnProcess.")] string? viewType = null,
         [Description("Optionaler gewünschter Name für die neue View.")] string? viewName = null,
         [Description("Optionale Ziel-Package-UUID für die neue View.")] string? targetPackageId = null,
         [Description("Optional: true, falls ausschliesslich bestehende Modellelemente wiederverwendet und keine neuen Elemente angelegt werden sollen.")] bool reuseOnly = false,
@@ -2673,6 +2778,11 @@ public sealed partial class AiModelChatTools : IChatToolHost
             targetId: resolvedViewId.Value,
             targetLabel: draft.ProposedViewName);
 
+        var viewpointId = await _db.DiagramViews.AsNoTracking()
+            .Where(v => v.ProjectId == _projectId && v.Id == resolvedViewId)
+            .Select(v => v.ViewpointId).SingleOrDefaultAsync(ct);
+        var viewpoint = await FindViewpointAsync(viewpointId, ct);
+
         return new
         {
             stagedOnCanvas = true,
@@ -2684,6 +2794,9 @@ public sealed partial class AiModelChatTools : IChatToolHost
             reusedRelationships = draft.Stats.ReusedRelationships,
             newRelationships = draft.Stats.NewRelationships,
             warnings = draft.Warnings,
+            viewpointHints = DescribeViewpointDeviations(viewpoint,
+                draft.Elements.Select(e => (e.Title, e.ElementType)),
+                draft.Relationships.Select(r => r.RelationshipType)),
             elementTitles = draft.Elements.Select(e => $"{(e.IsExisting ? "[Bestehend]" : "[Neu]")} {e.Title} ({e.ElementType})").ToList()
         };
     }

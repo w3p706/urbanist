@@ -827,11 +827,11 @@ public sealed class ArchiMateImportTests
                 </archimate:element>
               </archimate:elements>
               <archimate:relationships>
+                <archimate:relationship identifier="id-rel-to-rel" source="id-rel-access" target="id-data-1" xsi:type="archimate:AssociationRelationship"/>
                 <archimate:relationship identifier="id-rel-access" source="id-app-1" target="id-data-1" xsi:type="archimate:AccessRelationship" accessType="ReadWrite">
                   <archimate:name>liest/schreibt</archimate:name>
                 </archimate:relationship>
                 <archimate:relationship identifier="id-rel-junc" source="id-app-1" target="id-junc-1" xsi:type="archimate:TriggeringRelationship"/>
-                <archimate:relationship identifier="id-rel-to-rel" source="id-rel-access" target="id-data-1" xsi:type="archimate:AssociationRelationship"/>
                 <archimate:relationship identifier="id-rel-invalid-matrix" source="id-data-1" target="id-app-1" xsi:type="archimate:AssignmentRelationship"/>
               </archimate:relationships>
               <archimate:views>
@@ -845,6 +845,7 @@ public sealed class ArchiMateImportTests
                       <archimate:node identifier="id-n-junc" elementRef="id-junc-1" xsi:type="archimate:Element" x="400" y="100" w="20" h="20"/>
                     </archimate:node>
                     <archimate:node identifier="id-n-label" xsi:type="archimate:Label" x="10" y="10" w="100" h="40"/>
+                    <archimate:connection identifier="id-c-link" source="id-c-nest" target="id-n-data" relationshipRef="id-rel-to-rel" xsi:type="archimate:Relationship"/>
                     <archimate:connection identifier="id-c-nest" source="id-n-app" target="id-n-data" relationshipRef="id-rel-access" xsi:type="archimate:NestingRelationship">
                       <archimate:bendpoint x="220" y="150"/>
                     </archimate:connection>
@@ -862,23 +863,23 @@ public sealed class ArchiMateImportTests
         var strictResp = await alice.PostAsync($"/api/projects/{ws.Id}/import/archimate?mode=empty&strict=true", XmlContent(externalXml));
         Assert.Equal(HttpStatusCode.BadRequest, strictResp.StatusCode);
 
-        // strict=false -> 200 OK, matrix violation + junction + rel-to-rel + visual nodes/lines skipped with warnings
+        // Tolerant import retains the incomplete connector and skips invalid constructs.
         var tolerantResp = await alice.PostAsync($"/api/projects/{ws.Id}/import/archimate?mode=empty&strict=false", XmlContent(externalXml));
         Assert.Equal(HttpStatusCode.OK, tolerantResp.StatusCode);
         var res = (await tolerantResp.Content.ReadFromJsonAsync<ArchiMateImportResultDto>(JsonOptions))!;
 
-        Assert.Equal(3, res.ElementsImported); // app, data, goal
-        Assert.Equal(1, res.SkippedElements); // AndJunction
-        Assert.Equal(1, res.RelationshipsImported); // Access
-        Assert.Equal(3, res.SkippedRelationships); // junc, rel-to-rel, matrix violation
+        Assert.Equal(4, res.ElementsImported);
+        Assert.Equal(0, res.SkippedElements);
+        Assert.Equal(3, res.RelationshipsImported);
+        Assert.Equal(1, res.SkippedRelationships);
         Assert.Equal(2, res.ViewsImported);
-        Assert.Equal(2, res.NodesImported);
-        Assert.Equal(3, res.SkippedNodes); // Container, Label, Junction node
-        Assert.Equal(1, res.EdgesImported); // NestingRelationship
-        Assert.Equal(1, res.SkippedEdges); // Line
+        Assert.Equal(3, res.NodesImported);
+        Assert.Equal(2, res.SkippedNodes);
+        Assert.Equal(2, res.EdgesImported);
+        Assert.Equal(1, res.SkippedEdges);
 
-        Assert.Contains(res.Warnings, w => w.Code == "UNSUPPORTED_JUNCTION_SKIPPED");
-        Assert.Contains(res.Warnings, w => w.Code == "RELATIONSHIP_TO_RELATIONSHIP_SKIPPED");
+        Assert.Contains(res.Warnings, w => w.Code == "JUNCTION_INCOMPLETE");
+        Assert.DoesNotContain(res.Warnings, w => w.Code == "RELATIONSHIP_TO_RELATIONSHIP_SKIPPED");
         Assert.Contains(res.Warnings, w => w.Code == "MATRIX_VIOLATION_SKIPPED");
         Assert.Contains(res.Warnings, w => w.Code == "VISUAL_NODE_SKIPPED");
         Assert.Contains(res.Warnings, w => w.Code == "VISUAL_LINE_SKIPPED");
@@ -901,12 +902,98 @@ public sealed class ArchiMateImportTests
         Assert.Equal(120d, nApp.X);
         Assert.Equal(90d, nApp.Y);
 
-        var nData = appView.Nodes.Single(n => n.ElementId != appEl.Id);
+        var dataEl = wsData.Elements.Single(e => e.ElementType == ElementTypes.ArchiMateDataObject);
+        var nData = appView.Nodes.Single(n => n.ElementId == dataEl.Id);
         Assert.Equal(nApp.Id, nData.ParentNodeId);
         Assert.Equal(30d, nData.X);
         Assert.Equal(30d, nData.Y);
         Assert.Equal(220d, nData.Width);
         Assert.Equal(100d, nData.Height);
+    }
+
+    [Fact]
+    public async Task JunctionsRoundTripThroughArchiMateXmlAndWorkspaceJson()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var (alice, _) = await LoginAsync(factory, "alice@example.com", "Demo1234!");
+        async Task<Guid> CreateWorkspace(string name)
+        {
+            using var response = await alice.PostAsJsonAsync("/api/projects", new CreateProjectRequest(name));
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<ProjectSummaryDto>(JsonOptions))!.Id;
+        }
+
+        var source = await CreateWorkspace("Konnektoren");
+        const string xml = """
+            <model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="model">
+              <name>Konnektoren</name>
+              <elements>
+                <element identifier="a" xsi:type="BusinessProcess"><name>Start</name></element>
+                <element identifier="b" xsi:type="BusinessProcess"><name>Ziel</name></element>
+                <element identifier="j1" xsi:type="AndJunction"/>
+                <element identifier="j2" xsi:type="OrJunction"><name>Entscheid</name></element>
+              </elements>
+              <relationships>
+                <relationship identifier="r1" source="a" target="j1" xsi:type="Triggering"/>
+                <relationship identifier="r2" source="j1" target="j2" xsi:type="Triggering"/>
+                <relationship identifier="r3" source="j2" target="b" xsi:type="Triggering"/>
+              </relationships>
+              <views><diagrams><view identifier="v" xsi:type="Diagram">
+                <name>Prozess</name>
+                <node identifier="n1" elementRef="a" xsi:type="Element" x="0" y="0" w="100" h="80"/>
+                <node identifier="n2" elementRef="j1" xsi:type="Element" x="130" y="30" w="15" h="15"/>
+                <node identifier="n3" elementRef="j2" xsi:type="Element" x="170" y="30" w="20" h="20"/>
+                <node identifier="n4" elementRef="b" xsi:type="Element" x="220" y="0" w="100" h="80"/>
+                <connection identifier="c1" source="n1" target="n2" relationshipRef="r1" xsi:type="Relationship"/>
+                <connection identifier="c2" source="n2" target="n3" relationshipRef="r2" xsi:type="Relationship"/>
+                <connection identifier="c3" source="n3" target="n4" relationshipRef="r3" xsi:type="Relationship"/>
+              </view></diagrams></views>
+            </model>
+            """;
+
+        using var invalidImport = await alice.PostAsync($"/api/projects/{source}/import/archimate?strict=true",
+            XmlContent(xml.Replace("target=\"j2\" xsi:type=\"Triggering\"", "target=\"j2\" xsi:type=\"Flow\"")));
+        Assert.Equal(HttpStatusCode.BadRequest, invalidImport.StatusCode);
+        using var import = await alice.PostAsync($"/api/projects/{source}/import/archimate?strict=true", XmlContent(xml));
+        Assert.True(import.IsSuccessStatusCode, await import.Content.ReadAsStringAsync());
+        var result = (await import.Content.ReadFromJsonAsync<ArchiMateImportResultDto>(JsonOptions))!;
+        Assert.Equal(0, result.SkippedRelationships);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Code == "JUNCTION_INCOMPLETE");
+
+        var original = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{source}/workspace", JsonOptions))!;
+        var originalAnd = original.Elements.Single(element => element.ElementType == ElementTypes.ArchiMateAndJunction);
+        var originalOr = original.Elements.Single(element => element.ElementType == ElementTypes.ArchiMateOrJunction);
+        using var rejected = await alice.PostAsJsonAsync($"/api/projects/{source}/relationships",
+            new CreateRelationshipRequest(originalOr.Id, originalAnd.Id, RelationshipTypes.Flow));
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Contains("JUNCTION_MIXED_RELATIONSHIP_TYPES", await rejected.Content.ReadAsStringAsync());
+
+        var xmlTarget = await CreateWorkspace("XML-Roundtrip");
+        var exportedXml = await alice.GetStringAsync($"/api/projects/{source}/export/archimate");
+        using var reimportXml = await alice.PostAsync($"/api/projects/{xmlTarget}/import/archimate?strict=true", XmlContent(exportedXml));
+        Assert.True(reimportXml.IsSuccessStatusCode, await reimportXml.Content.ReadAsStringAsync());
+
+        var jsonTarget = await CreateWorkspace("JSON-Roundtrip");
+        var exportedJson = await alice.GetStringAsync($"/api/projects/{source}/export");
+        using var reimportJson = await alice.PostAsync($"/api/projects/{jsonTarget}/import",
+            new StringContent(exportedJson, Encoding.UTF8, "application/json"));
+        Assert.True(reimportJson.IsSuccessStatusCode, await reimportJson.Content.ReadAsStringAsync());
+
+        foreach (var target in new[] { xmlTarget, jsonTarget })
+        {
+            var workspace = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{target}/workspace", JsonOptions))!;
+            var and = workspace.Elements.Single(element => element.ElementType == ElementTypes.ArchiMateAndJunction);
+            var or = workspace.Elements.Single(element => element.ElementType == ElementTypes.ArchiMateOrJunction);
+            Assert.Empty(and.Title);
+            Assert.Equal("Entscheid", or.Title);
+            Assert.Equal(3, workspace.Relationships.Count);
+            Assert.All(workspace.Relationships, relationship => Assert.Equal(RelationshipTypes.Triggering, relationship.RelationshipType));
+            Assert.Contains(workspace.Relationships, relationship => relationship.SourceElementId == and.Id && relationship.TargetElementId == or.Id);
+            var view = Assert.Single(workspace.Views);
+            Assert.Equal(3, view.Edges.Count);
+            Assert.Equal(15d, Assert.Single(view.Nodes, node => node.ElementId == and.Id).Width);
+            Assert.Contains(view.Nodes, node => node.ElementId == or.Id);
+        }
     }
 
     [Fact]
@@ -946,8 +1033,8 @@ public sealed class ArchiMateImportTests
         Assert.Equal(HttpStatusCode.OK, dryEmptyResp.StatusCode);
         var dryEmpty = (await dryEmptyResp.Content.ReadFromJsonAsync<ArchiMateImportResultDto>(JsonOptions))!;
         Assert.True(dryEmpty.DryRun);
-        Assert.Equal(1, dryEmpty.ElementsImported);
-        Assert.Equal(1, dryEmpty.SkippedElements);
+        Assert.Equal(2, dryEmpty.ElementsImported);
+        Assert.Equal(0, dryEmpty.SkippedElements);
         Assert.Equal(1, dryEmpty.ViewsImported);
 
         var wsAfterEmptyDry = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{emptyWs.Id}/workspace", JsonOptions))!;
@@ -969,7 +1056,7 @@ public sealed class ArchiMateImportTests
         var dryMerge = (await dryMergeResp.Content.ReadFromJsonAsync<ArchiMateImportResultDto>(JsonOptions))!;
         Assert.True(dryMerge.DryRun);
         Assert.Equal(1, dryMerge.ElementsMatched);
-        Assert.Equal(0, dryMerge.ElementsImported);
+        Assert.Equal(1, dryMerge.ElementsImported);
         Assert.Equal(1, dryMerge.ViewsImported);
 
         var wsAfterMergeDry = (await alice.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{emptyWs.Id}/workspace", JsonOptions))!;

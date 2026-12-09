@@ -248,8 +248,8 @@ describe('useCanvasEdgeRouting + viewEdgeRoutingCache integration', () => {
       }
       const edges: EdgeRoutingInput[] = view.edges.map((ve, idx) => ({
         id: ve.id,
-        sourceNodeId: ve.sourceNodeId,
-        targetNodeId: ve.targetNodeId,
+        sourceNodeId: ve.sourceNodeId!,
+        targetNodeId: ve.targetNodeId!,
         label: 'Uses',
         relationshipType: 'Serving',
         orderIndex: idx,
@@ -324,8 +324,8 @@ describe('useCanvasEdgeRouting + viewEdgeRoutingCache integration', () => {
       }
       const edges: EdgeRoutingInput[] = viewA.edges.map((ve, idx) => ({
         id: ve.id,
-        sourceNodeId: ve.sourceNodeId,
-        targetNodeId: ve.targetNodeId,
+        sourceNodeId: ve.sourceNodeId!,
+        targetNodeId: ve.targetNodeId!,
         orderIndex: idx,
       }))
       return viewEdgeRoutingCache.getOrCompute(viewA.id, edges, nodesById, viewA.viewType, computeSpy)

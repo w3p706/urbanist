@@ -14,10 +14,13 @@ Verbindliche Begriffe und Schreibweisen für alle sichtbaren Texte: Frontend, Fe
 | --- | --- | --- | --- |
 | **Mandant** | Organisation, die Teams und Workspaces bündelt | Tenant, Organisation | `Tenant` nur im Code |
 | **Workspace** (Pl. **Workspaces**) | Sammlung von Modellen, Views und Daten eines Teams | Arbeitsbereich, Projekt | gemäss `AGENTS.md`; Code bleibt `Project` |
+| **Viewpoint** | Wiederverwendbare Vorgabe für eine ArchiMate-View mit Zielgruppe, Anliegen und vorgesehenen Typen | Viewpoint | Die View speichert eine optionale Zuordnung |
+| **Diagrammtyp** | Art eines Diagramms | ViewType | Beispiele sind ArchiMate Layered oder UML-Klassendiagramm |
 | **Modell** | Model Root einer Notation (ArchiMate, UML, BPMN, Mixed) | Model Root, Modellwurzel | Bereichsname „Modell“ meint den Bereich mit Explorer und Canvas |
 | **Package** | Ordner im Modell | Ordner, Paket | „Ordner (Package)“ als Label wird zu „Package“ |
 | **Element** | Semantisches Modellobjekt | Komponente, Objekt, Entität (ausser 1.3) | „Komponente“ nur für den Typ *Application Component* bzw. UML *Component* |
 | **Beziehung** | Semantische Verbindung zwischen Elementen | Relation, Kante, Verbindung | „Kante“ nur in Hilfetexten zur Darstellung |
+| **Konnektor** (Beziehungskonnektor) | Verbindet Beziehungen desselben Typs | Junction, Knotenpunkt, Gateway | Typnamen bleiben And Junction und Or Junction |
 | **View** (Pl. **Views**) | Diagramm eines Workspaces mit Knoten und Kanten | Diagramm-View, Diagramm, Ansicht | siehe Regel 1.6 |
 | **Darstellung** | Vorkommen eines Elements in einer View (`ViewNode`) | Knoten, Instanz | „Darstellung entfernen“ bleibt |
 | **Bereich** | Teil des Workspaces in der Bereichsleiste: Modell, Portfolio, Transformation, Qualität, Kommentare, Einstellungen | Modus, Studio-Modus | „Diagramme“ als Bereichsname entfällt (REQ-IA-03) |

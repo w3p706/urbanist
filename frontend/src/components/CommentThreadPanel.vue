@@ -15,6 +15,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import { renderMarkdown } from '@/utils/markdown'
+import { avatarColorFor, avatarInitials } from '@/utils/userAvatar'
 import MentionTextarea from '@/components/MentionTextarea.vue'
 import type { CommentDto, CommentTargetType } from '@/types/models'
 
@@ -111,22 +112,6 @@ const targetTypeLabel = computed(() => {
       return 'Beziehung'
   }
 })
-
-const avatarColors = ['#0284c7', '#6366f1', '#0f766e', '#d97706', '#7c3aed', '#db2777']
-
-function getUserColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) {
-    hash = (hash * 31 + userId.charCodeAt(i)) % 997
-  }
-  return avatarColors[Math.abs(hash) % avatarColors.length]
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/)
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-  return name.slice(0, 2).toUpperCase() || '?'
-}
 
 function formatDateFull(iso: string): string {
   try {
@@ -457,9 +442,9 @@ async function handleDelete(comment: CommentDto, isRoot: boolean, replyCount: nu
           <div class="comment-head">
             <span
               class="comment-avatar"
-              :style="{ background: getUserColor(thread.root.authorUserId) }"
+              :style="{ background: avatarColorFor(thread.root.authorUserId) }"
             >
-              {{ getInitials(thread.root.authorDisplayName) }}
+              {{ avatarInitials(thread.root.authorDisplayName) }}
             </span>
             <div class="comment-meta">
               <strong class="comment-author">{{ thread.root.authorDisplayName }}</strong>
@@ -537,9 +522,9 @@ async function handleDelete(comment: CommentDto, isRoot: boolean, replyCount: nu
             <div class="comment-head">
               <span
                 class="comment-avatar sm"
-                :style="{ background: getUserColor(reply.authorUserId) }"
+                :style="{ background: avatarColorFor(reply.authorUserId) }"
               >
-                {{ getInitials(reply.authorDisplayName) }}
+                {{ avatarInitials(reply.authorDisplayName) }}
               </span>
               <div class="comment-meta">
                 <strong class="comment-author">{{ reply.authorDisplayName }}</strong>

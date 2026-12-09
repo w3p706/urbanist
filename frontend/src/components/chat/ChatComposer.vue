@@ -246,9 +246,9 @@ defineExpose({ focus, adjustTextareaHeight })
 }
 
 .mode-toggle.writable {
-  border-color: #6366f1;
-  background: #eef2ff;
-  color: #4338ca;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .mode-toggle:disabled {
@@ -275,9 +275,9 @@ defineExpose({ focus, adjustTextareaHeight })
   gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: #f5f3ff;
-  border: 1px solid #ddd6fe;
-  color: #6d28d9;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
   font-size: 10px;
   font-weight: 600;
 }

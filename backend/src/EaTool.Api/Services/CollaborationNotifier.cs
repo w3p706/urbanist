@@ -179,6 +179,9 @@ public sealed class CollaborationNotifier
     public Task PackageDeletedAsync(Guid projectId, Guid packageId, CancellationToken ct = default) =>
         BroadcastAsync(projectId, "PackageDeleted", new { id = packageId, projectId }, ct);
 
+    public Task ViewpointsChangedAsync(IEnumerable<Guid> workspaceIds, CancellationToken ct) =>
+        _hubContext.Clients.Groups(workspaceIds.Select(ProjectGroup).ToList()).SendAsync("ViewpointsChanged", ct);
+
     public Task CatalogChangedAsync(IEnumerable<Guid> workspaceIds, CancellationToken ct) =>
         _hubContext.Clients.Groups(workspaceIds.Select(ProjectGroup).ToList()).SendAsync("CatalogChanged", ct);
 

@@ -30,6 +30,7 @@ public sealed class ImportPayload
     public List<ImportElement> Elements { get; set; } = new();
     public List<ImportRelationship> Relationships { get; set; } = new();
     public List<ImportView> Views { get; set; } = new();
+    public List<ImportViewpoint>? Viewpoints { get; set; }
     public Guid? DefaultViewId { get; set; }
     public ImportApplicationPortfolio? ApplicationPortfolio { get; set; }
     public ImportCapabilityPortfolio? CapabilityPortfolio { get; set; }
@@ -117,8 +118,14 @@ public sealed class ImportDataGovernance
 public sealed class ImportRelationship
 {
     public Guid Id { get; set; }
-    public Guid SourceElementId { get; set; }
-    public Guid TargetElementId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SourceElementId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SourceRelationshipId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TargetElementId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TargetRelationshipId { get; set; }
     public string RelationshipType { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
@@ -137,9 +144,23 @@ public sealed class ImportRelationship
     public List<Guid>? ExchangedObjectIds { get; set; }
 }
 
+public sealed class ImportViewpoint
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Stakeholders { get; set; }
+    public string? Concerns { get; set; }
+    public string? Description { get; set; }
+    public List<string>? Purposes { get; set; }
+    public List<string>? Contents { get; set; }
+    public List<string> ElementTypes { get; set; } = [];
+    public List<string> RelationshipTypes { get; set; } = [];
+}
+
 public sealed class ImportView
 {
     public Guid Id { get; set; }
+    public Guid? ViewpointId { get; set; }
     public Guid PackageId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string ViewType { get; set; } = string.Empty;
@@ -167,8 +188,14 @@ public sealed class ImportViewEdge
 {
     public Guid Id { get; set; }
     public Guid RelationshipId { get; set; }
-    public Guid SourceNodeId { get; set; }
-    public Guid TargetNodeId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SourceNodeId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SourceEdgeId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TargetNodeId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TargetEdgeId { get; set; }
     public string? SourceHandle { get; set; }
     public string? TargetHandle { get; set; }
     public List<EdgeWaypointDto>? Waypoints { get; set; }
@@ -341,6 +368,8 @@ public sealed class ViewImportMetadata
 public sealed class ViewImportView
 {
     public Guid Id { get; set; }
+    public Guid? ViewpointId { get; set; }
+    public ImportViewpoint? Viewpoint { get; set; }
     public string Name { get; set; } = string.Empty;
     public string ViewType { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
@@ -388,8 +417,14 @@ public sealed class ViewImportElement
 public sealed class ViewImportRelationship
 {
     public Guid Id { get; set; }
-    public Guid SourceElementId { get; set; }
-    public Guid TargetElementId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SourceElementId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SourceRelationshipId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TargetElementId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? TargetRelationshipId { get; set; }
     public string RelationshipType { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
@@ -565,6 +600,7 @@ public sealed class TenantArchivePayload
     public List<TenantArchiveTeamMember> TeamMembers { get; set; } = new();
     public List<TenantArchiveShare> Shares { get; set; } = new();
     public List<TenantArchiveWorkspace> Workspaces { get; set; } = new();
+    public List<ImportViewpoint>? Viewpoints { get; set; }
     public List<TenantArchiveCatalogEntry>? CatalogEntries { get; set; }
     public List<TenantArchiveCatalogReference>? CatalogReferences { get; set; }
 }

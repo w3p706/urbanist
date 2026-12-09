@@ -153,11 +153,15 @@ internal static class ModelImportValidationHelper
         }
     }
 
+    public readonly record struct RelationshipReferences(
+        Guid? SourceElementId, Guid? TargetElementId, Guid? SourceRelationshipId, Guid? TargetRelationshipId,
+        string RelationshipType);
+
     public static void ValidateRelationshipFields(
         string relPath,
         Guid relId,
-        Guid sourceElementId,
-        Guid targetElementId,
+        Guid? sourceElementId,
+        Guid? targetElementId,
         string relationshipType,
         string? accessType,
         string? influenceModifier,
@@ -172,33 +176,67 @@ internal static class ModelImportValidationHelper
         string? crudFlags,
         bool? isSystemOfRecord,
         IReadOnlyDictionary<Guid, string> elementTypesById,
-        List<ImportErrorDto> errors)
+        List<ImportErrorDto> errors,
+        Guid? sourceRelationshipId = null,
+        Guid? targetRelationshipId = null,
+        IReadOnlyDictionary<Guid, RelationshipReferences>? relationshipsById = null)
     {
         var entityId = relId.ToString("D");
 
-        var hasSourceEl = elementTypesById.TryGetValue(sourceElementId, out var sourceType);
-        if (!hasSourceEl)
+        RelationshipEndpointType? Resolve(Guid? elementId, Guid? relationshipId, string side)
         {
-            errors.Add(new ImportErrorDto(
-                $"{relPath}.sourceElementId",
-                entityId,
-                $"Referenced sourceElementId '{sourceElementId:D}' does not exist in elements."));
+            var field = relationshipId.HasValue ? $"{side}RelationshipId" : $"{side}ElementId";
+            if (elementId.HasValue == relationshipId.HasValue)
+            {
+                errors.Add(new ImportErrorDto($"{relPath}.{field}", entityId, "Specify exactly one endpoint."));
+                return null;
+            }
+
+            if (elementId is { } id)
+            {
+                if (elementTypesById.TryGetValue(id, out var type))
+                    return RelationshipEndpointType.ForElement(type);
+
+                errors.Add(new ImportErrorDto($"{relPath}.{field}", entityId,
+                    $"Referenced {field} '{id:D}' does not exist in elements."));
+                return null;
+            }
+
+            var seen = new HashSet<Guid> { relId };
+            var isArchiMate = true;
+            while (relationshipId is { } reference)
+            {
+                if (!seen.Add(reference) || seen.Count > 17)
+                {
+                    errors.Add(new ImportErrorDto($"{relPath}.{field}", entityId,
+                        "Der Beziehungsendpunkt bildet einen Zyklus oder ist zu tief verschachtelt."));
+                    return null;
+                }
+                if (relationshipsById is null || !relationshipsById.TryGetValue(reference, out var related))
+                {
+                    errors.Add(new ImportErrorDto($"{relPath}.{field}", entityId,
+                        $"Die referenzierte Beziehung '{reference:D}' fehlt."));
+                    return null;
+                }
+                isArchiMate &= ArchiMateRelationshipMatrix.IsArchiMateRelationshipType(related.RelationshipType);
+                foreach (var relatedElementId in new[] { related.SourceElementId, related.TargetElementId })
+                {
+                    if (relatedElementId is { } element)
+                        isArchiMate &= elementTypesById.TryGetValue(element, out var type) &&
+                            ArchiMateRelationshipMatrix.IsArchiMateElement(type);
+                }
+                relationshipId = related.SourceRelationshipId ?? related.TargetRelationshipId;
+            }
+            return RelationshipEndpointType.ForRelationship(isArchiMate);
         }
 
-        var hasTargetEl = elementTypesById.TryGetValue(targetElementId, out var targetType);
-        if (!hasTargetEl)
+        var source = Resolve(sourceElementId, sourceRelationshipId, "source");
+        var target = Resolve(targetElementId, targetRelationshipId, "target");
+        if (source is { } sourceType && target is { } targetType)
         {
-            errors.Add(new ImportErrorDto(
-                $"{relPath}.targetElementId",
-                entityId,
-                $"Referenced targetElementId '{targetElementId:D}' does not exist in elements."));
-        }
-
-        if (hasSourceEl && hasTargetEl)
-        {
-            if (!ArchiMateRelationshipMatrix.ValidateRelationship(
-                    sourceType!,
-                    targetType!,
+            if (!ArchiMateRelationshipEndpointRules.ValidateRelationship(
+                    sourceType,
+                    targetType,
                     relationshipType,
                     string.IsNullOrWhiteSpace(accessType) ? null : accessType.Trim(),
                     string.IsNullOrWhiteSpace(influenceModifier) ? null : influenceModifier.Trim(),
@@ -229,7 +267,7 @@ internal static class ModelImportValidationHelper
         IReadOnlyList<ImportViewNode> nodes,
         IReadOnlyList<ImportViewEdge> edges,
         IReadOnlyDictionary<Guid, string> elementTypesById,
-        IReadOnlyDictionary<Guid, (Guid SourceElementId, Guid TargetElementId)> relationshipsById,
+        IReadOnlyDictionary<Guid, RelationshipReferences> relationshipsById,
         Action<Guid, string> trackId,
         List<ImportErrorDto> errors)
     {
@@ -302,53 +340,52 @@ internal static class ModelImportValidationHelper
             }
         }
 
+        var edgesById = new Dictionary<Guid, ImportViewEdge>();
+        foreach (var edge in edges)
+            edgesById.TryAdd(edge.Id, edge);
+
         for (var j = 0; j < edges.Count; j++)
         {
             var edge = edges[j];
-            var edgeEntityId = edge.Id.ToString("D");
-            trackId(edge.Id, $"{viewPathPrefix}.edges[{j}].id");
+            var path = $"{viewPathPrefix}.edges[{j}]";
+            var entityId = edge.Id.ToString("D");
+            trackId(edge.Id, $"{path}.id");
 
-            var hasRel = relationshipsById.TryGetValue(edge.RelationshipId, out var rel);
-            if (!hasRel)
+            if (!relationshipsById.TryGetValue(edge.RelationshipId, out var relationship))
             {
-                errors.Add(new ImportErrorDto(
-                    $"{viewPathPrefix}.edges[{j}].relationshipId",
-                    edgeEntityId,
+                errors.Add(new ImportErrorDto($"{path}.relationshipId", entityId,
                     $"Referenced relationshipId '{edge.RelationshipId:D}' does not exist in relationships."));
+                continue;
             }
 
-            var hasSource = viewNodesById.TryGetValue(edge.SourceNodeId, out var sourceNode);
-            if (!hasSource)
-            {
-                errors.Add(new ImportErrorDto(
-                    $"{viewPathPrefix}.edges[{j}].sourceNodeId",
-                    edgeEntityId,
-                    $"Referenced sourceNodeId '{edge.SourceNodeId:D}' does not exist in view '{viewId:D}' nodes."));
-            }
+            ValidateEndpoint("source", edge.SourceNodeId, edge.SourceEdgeId, edge.SourceHandle,
+                relationship.SourceElementId, relationship.SourceRelationshipId);
+            ValidateEndpoint("target", edge.TargetNodeId, edge.TargetEdgeId, edge.TargetHandle,
+                relationship.TargetElementId, relationship.TargetRelationshipId);
 
-            var hasTarget = viewNodesById.TryGetValue(edge.TargetNodeId, out var targetNode);
-            if (!hasTarget)
+            void ValidateEndpoint(string side, Guid? nodeId, Guid? edgeId, string? handle,
+                Guid? expectedElement, Guid? expectedRelationship)
             {
-                errors.Add(new ImportErrorDto(
-                    $"{viewPathPrefix}.edges[{j}].targetNodeId",
-                    edgeEntityId,
-                    $"Referenced targetNodeId '{edge.TargetNodeId:D}' does not exist in view '{viewId:D}' nodes."));
-            }
+                if (nodeId is { } node && edgeId is null)
+                {
+                    if (!viewNodesById.TryGetValue(node, out var viewNode))
+                        errors.Add(new ImportErrorDto($"{path}.{side}NodeId", entityId,
+                            $"Referenced {side}NodeId '{node:D}' does not exist in view '{viewId:D}' nodes."));
+                    else if (viewNode.ElementId != expectedElement)
+                        errors.Add(new ImportErrorDto($"{path}.{side}NodeId", entityId,
+                            $"Node '{node:D}' does not match relationship {side}ElementId '{expectedElement:D}'."));
+                    return;
+                }
 
-            if (hasRel && hasSource && rel.SourceElementId != sourceNode!.ElementId)
-            {
-                errors.Add(new ImportErrorDto(
-                    $"{viewPathPrefix}.edges[{j}].sourceNodeId",
-                    edgeEntityId,
-                    $"Source node '{edge.SourceNodeId:D}' references element '{sourceNode.ElementId:D}', which does not match relationship sourceElementId '{rel.SourceElementId:D}'."));
-            }
+                if (nodeId is null && edgeId is { } referencedEdge && handle is null &&
+                    edgesById.TryGetValue(referencedEdge, out var otherEdge) &&
+                    otherEdge.RelationshipId == expectedRelationship)
+                {
+                    return;
+                }
 
-            if (hasRel && hasTarget && rel.TargetElementId != targetNode!.ElementId)
-            {
-                errors.Add(new ImportErrorDto(
-                    $"{viewPathPrefix}.edges[{j}].targetNodeId",
-                    edgeEntityId,
-                    $"Target node '{edge.TargetNodeId:D}' references element '{targetNode.ElementId:D}', which does not match relationship targetElementId '{rel.TargetElementId:D}'."));
+                errors.Add(new ImportErrorDto($"{path}.{side}EdgeId", entityId,
+                    "Der Kantenendpunkt muss in derselben View liegen und zur Beziehung passen."));
             }
         }
     }

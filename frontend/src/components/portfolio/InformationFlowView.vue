@@ -1370,7 +1370,7 @@ onBeforeUnmount(() => {
                         :class="item.isFragileError ? 'err' : 'warn'"
                         title="Fragile Punkt-zu-Punkt-Kopplung"
                       >
-                        ⚡
+                        <Zap :size="11" />
                       </span>
                       <span
                         v-for="obj in item.edge.exchangedObjects.slice(0, 2)"
@@ -1536,7 +1536,7 @@ onBeforeUnmount(() => {
           <!-- Legend strip -->
           <div class="if-legend" aria-label="Legende">
             <span><span class="leg-line teal" /> Entkoppelt (Plattform / Service / Interface)</span>
-            <span><span class="leg-line warn" /> Direkt P2P / ⚡ Fragil</span>
+            <span><span class="leg-line warn" /> Direkt P2P / Fragil</span>
             <span><span class="leg-line dashed" /> CRUD-abgeleitet</span>
             <span><span class="leg-box hub" /> Versteckter Hub</span>
             <span><span class="leg-box plat" /> Plattform</span>
@@ -1568,7 +1568,7 @@ onBeforeUnmount(() => {
                 class="if-risk-pill"
                 :class="selectedEdge.p2pSeverity === 'Error' ? 'err' : 'warn'"
               >
-                ⚡ Fragile P2P ({{ INFORMATION_FLOW_SEVERITY_LABELS[selectedEdge.p2pSeverity] }})
+                <Zap :size="11" /> Fragile P2P ({{ INFORMATION_FLOW_SEVERITY_LABELS[selectedEdge.p2pSeverity] }})
               </span>
             </div>
             <div class="if-detail-actions">
@@ -2106,6 +2106,8 @@ onBeforeUnmount(() => {
 }
 
 .if-edge-bolt {
+  display: inline-flex;
+  align-items: center;
   padding: 1px 5px;
   border-radius: 999px;
   font-size: 10px;
@@ -2440,6 +2442,9 @@ onBeforeUnmount(() => {
 
 .if-coupling-pill,
 .if-risk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;

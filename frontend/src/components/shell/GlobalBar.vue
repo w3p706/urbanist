@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Check, LayoutGrid, Redo2, Search, Settings, Undo2, Upload, Users } from 'lucide-vue-next'
+import { Check, LayoutGrid, RefreshCw, Redo2, Search, Settings, Undo2, Upload, Users } from 'lucide-vue-next'
 import { api } from '@/services/api'
+import { useAppUpdateCheck } from '@/composables/useAppUpdateCheck'
+import { useAppUpdateStore } from '@/stores/appUpdate'
 import { useAuthStore } from '@/stores/auth'
 import { useInboxStore } from '@/stores/inbox'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { areaLabel, isMacPlatform, resolveArea, type WorkspaceArea } from '@/utils/workspaceAreas'
 import { undoShortcutLabel } from '@/utils/undoHelpers'
 import { VIEW_TYPE_LABELS } from '@/types/models'
+import AppUpdateNotice from '@/components/shell/AppUpdateNotice.vue'
 import BreadcrumbPath, { type PathSegment } from '@/components/shell/BreadcrumbPath.vue'
 import InboxPopover from '@/components/shell/InboxPopover.vue'
 import PresenceIndicator from '@/components/shell/PresenceIndicator.vue'
@@ -41,8 +44,18 @@ const emit = defineEmits<{
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+
+/** The presence chips show the other people; the own avatar is the user menu on the far right. */
+const otherPresenceUsers = computed(() => workspace.presenceUsers.filter((user) => user.userId !== auth.user?.id))
 const inbox = useInboxStore()
 const workspace = useWorkspaceStore()
+const appUpdate = useAppUpdateStore()
+useAppUpdateCheck()
+
+/** Saves pending inspector input like on blur, then reloads (REQ-SYS-01 §3.4). */
+function reloadForUpdate() {
+  void appUpdate.reload(() => workspace.flushInspector())
+}
 
 type Context = 'projects' | 'studio' | 'tenant-admin' | 'platform-admin'
 const context = computed<Context>(() => {
@@ -206,7 +219,8 @@ async function openWorkspace(id: string, close: CloseMenu) {
 async function openOverview(close: CloseMenu) {
   close()
   if (!confirmDiscardInspector()) return
-  await router.push({ name: 'projects' })
+  // "Alle Workspaces" lists the workspaces; the dashboard ("Übersicht") is the default tab of the plain route.
+  await router.push({ name: 'projects', query: { tab: 'projects' } })
 }
 
 function onLogoClick(event: MouseEvent) {
@@ -537,11 +551,24 @@ watch(
       </div>
       <PresenceIndicator
         v-if="isStudio && workspace.project"
-        :users="workspace.presenceUsers"
+        :users="otherPresenceUsers"
         :active-view-id="workspace.activeViewId"
         :status="workspace.connectionStatus"
+        :update-available="appUpdate.buttonVisible"
         @reconnect="workspace.reconnectCollaboration()"
+        @update="reloadForUpdate"
       />
+      <button
+        v-if="appUpdate.buttonVisible && !(isStudio && workspace.project)"
+        type="button"
+        class="btn btn-xs gb-update-btn"
+        title="Neue Version verfügbar – Seite neu laden"
+        aria-label="Neue Version verfügbar – Seite neu laden"
+        @click="reloadForUpdate"
+      >
+        <RefreshCw :size="12" />
+        Aktualisieren
+      </button>
       <InboxPopover />
       <UserMenu
         :active-tenant-id="activeTenantId || null"
@@ -551,6 +578,8 @@ watch(
         @logout="handleLogout"
       />
     </div>
+
+    <AppUpdateNotice />
 
     <McpTokensModal
       v-if="showMcp"
@@ -566,6 +595,13 @@ watch(
 </template>
 
 <style scoped>
+.gb-update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
 .global-bar {
   display: flex;
   align-items: center;

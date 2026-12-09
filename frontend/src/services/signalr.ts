@@ -73,6 +73,7 @@ export interface CollaborationHandlers {
   onProjectUpdated?: (project: ProjectUpdatedEventDto) => void
   onProjectSharesUpdated?: (evt: ProjectSharesUpdatedEventDto) => void
   onTreeReordered?: (evt: TreeReorderedEventDto) => void
+  onViewpointsChanged?: () => void
   onCatalogChanged?: () => void
   onProjectImported: (projectId: string) => void
   onAccessRevoked?: (projectId: string) => void
@@ -205,6 +206,7 @@ class CollaborationClient {
     connection.on('TreeReordered', (evt: TreeReorderedEventDto) => {
       handlers.onTreeReordered?.(evt)
     })
+    connection.on('ViewpointsChanged', () => handlers.onViewpointsChanged?.())
     connection.on('CatalogChanged', () => handlers.onCatalogChanged?.())
     connection.on('ProjectImported', (payload: ProjectImportedPayload) => {
       handlers.onProjectImported(payload.projectId)

@@ -1,3 +1,4 @@
+import { isJunctionType } from '@/data/archimate32'
 import { ELEMENT_TYPE_META, type ElementType } from '@/types/models'
 
 /**
@@ -32,6 +33,7 @@ const FIXED_UML_SHAPES = new Set([
  * laid out against lifelines) and BPMN pools/lanes, whose sizes depend on each other.
  */
 export function usesFreeShapeSizeStep(elementType: ElementType | string | null | undefined): boolean {
+  if (isJunctionType(elementType)) return false
   if (!elementType) return false
   const meta = ELEMENT_TYPE_META[elementType as ElementType]
   if (!meta) return false

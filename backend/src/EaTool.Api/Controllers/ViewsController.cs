@@ -22,6 +22,8 @@ public sealed class ViewsController : ControllerBase
 
     internal static (double Width, double Height) GetDefaultSizeForElementType(string elementType)
     {
+        if (ElementTypes.IsJunction(elementType)) return (20, 20);
+
         if (BpmnRelationshipMatrix.IsBpmnElement(elementType))
         {
             return BpmnRelationshipMatrix.GetDefaultNodeSize(elementType);
@@ -36,17 +38,20 @@ public sealed class ViewsController : ControllerBase
     }
 
     private readonly EaToolDbContext _db;
+    private readonly ViewpointService _viewpoints;
     private readonly CollaborationNotifier _notifier;
     private readonly ProjectAccessService _accessService;
     private readonly OwnershipService _ownership;
 
     public ViewsController(
         EaToolDbContext db,
+        ViewpointService viewpoints,
         CollaborationNotifier notifier,
         ProjectAccessService accessService,
         OwnershipService ownership)
     {
         _db = db;
+        _viewpoints = viewpoints;
         _notifier = notifier;
         _accessService = accessService;
         _ownership = ownership;
@@ -160,6 +165,13 @@ public sealed class ViewsController : ControllerBase
             }
         }
 
+        var lockViewpoints = request.ViewpointId is { } id && !ArchiMateExampleViewpoints.ById.ContainsKey(id);
+        await using var viewpointTx = lockViewpoints ? await _db.Database.BeginTransactionAsync(ct) : null;
+        if (lockViewpoints) await _viewpoints.LockWorkspaceTenantAsync(projectId, ct);
+
+        var viewpointError = await _viewpoints.ValidateAssignmentAsync(projectId, request.ViewpointId, request.ViewType, ct);
+        if (viewpointError is not null) return BadRequest(new { message = viewpointError });
+
         var shortCode = await ViewShortCodeGenerator.GenerateUniqueAsync(_db, ct: ct);
         var nextSortOrder =
             (await _db.DiagramViews
@@ -181,11 +193,13 @@ public sealed class ViewsController : ControllerBase
             UpdatedAt = DateTime.UtcNow,
             UpdatedByUserId = CurrentUserId,
             OwnerUserId = request.OwnerUserId,
+            ViewpointId = request.ViewpointId,
             SortOrder = nextSortOrder
         };
 
         _db.DiagramViews.Add(view);
         await _db.SaveChangesAsync(ct);
+        if (viewpointTx is not null) await viewpointTx.CommitAsync(ct);
 
         if (view.UpdatedByUserId.HasValue)
         {
@@ -209,6 +223,9 @@ public sealed class ViewsController : ControllerBase
         [FromBody] PatchViewRequest request,
         CancellationToken ct)
     {
+        await using var viewpointTx = request.ViewpointIdSpecified ? await _db.Database.BeginTransactionAsync(ct) : null;
+        if (viewpointTx is not null) await _viewpoints.LockWorkspaceTenantAsync(projectId, ct);
+
         var view = await _db.DiagramViews
             .AsSplitQuery()
             .Include(v => v.Nodes)
@@ -251,7 +268,9 @@ public sealed class ViewsController : ControllerBase
             }
         }
 
+        var viewpointChanges = request.ViewpointIdSpecified && request.ViewpointId != view.ViewpointId;
         var hasStructuralMetaChange =
+            viewpointChanges ||
             request.Name is not null ||
             request.Description is not null ||
             (request.PackageId.HasValue && request.PackageId.Value != view.PackageId) ||
@@ -265,6 +284,14 @@ public sealed class ViewsController : ControllerBase
             {
                 message = "Die View ist schreibgeschützt. Bitte hebe zuerst den Schreibschutz auf."
             });
+        }
+
+        if (viewpointChanges)
+        {
+            var viewpointError = await _viewpoints.ValidateAssignmentAsync(projectId, request.ViewpointId, view.ViewType, ct);
+            if (viewpointError is not null) return BadRequest(new { message = viewpointError });
+
+            view.ViewpointId = request.ViewpointId;
         }
 
         if (request.Status is not null)
@@ -333,6 +360,7 @@ public sealed class ViewsController : ControllerBase
         view.UpdatedByUserId = CurrentUserId;
 
         await _db.SaveChangesAsync(ct);
+        if (viewpointTx is not null) await viewpointTx.CommitAsync(ct);
 
         if (view.UpdatedByUserId.HasValue)
         {
@@ -356,6 +384,9 @@ public sealed class ViewsController : ControllerBase
         [FromBody] DuplicateViewRequest? request,
         CancellationToken ct)
     {
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await _viewpoints.LockWorkspaceTenantAsync(projectId, ct);
+
         var sourceView = await _db.DiagramViews
             .AsNoTracking()
             .AsSplitQuery()
@@ -412,6 +443,7 @@ public sealed class ViewsController : ControllerBase
             ShortCode = shortCode,
             Name = newName,
             ViewType = sourceView.ViewType,
+            ViewpointId = sourceView.ViewpointId,
             Description = sourceView.Description,
             Status = ViewStatuses.Draft,
             IsLocked = false,
@@ -439,29 +471,24 @@ public sealed class ViewsController : ControllerBase
             });
         }
 
+        var edgeIdMap = sourceView.Edges.ToDictionary(edge => edge.Id, _ => Guid.NewGuid());
         var clonedEdges = new List<ViewEdge>(sourceView.Edges.Count);
         foreach (var srcEdge in sourceView.Edges)
         {
-            if (!nodeIdMap.TryGetValue(srcEdge.SourceNodeId, out var newSrcNodeId) ||
-                !nodeIdMap.TryGetValue(srcEdge.TargetNodeId, out var newTgtNodeId))
-            {
-                continue;
-            }
-
             clonedEdges.Add(new ViewEdge
             {
-                Id = Guid.NewGuid(),
+                Id = edgeIdMap[srcEdge.Id],
                 ViewId = newViewId,
                 RelationshipId = srcEdge.RelationshipId,
-                SourceNodeId = newSrcNodeId,
-                TargetNodeId = newTgtNodeId,
+                SourceNodeId = srcEdge.SourceNodeId is { } sourceNode ? nodeIdMap[sourceNode] : null,
+                TargetNodeId = srcEdge.TargetNodeId is { } targetNode ? nodeIdMap[targetNode] : null,
+                SourceEdgeId = srcEdge.SourceEdgeId is { } sourceEdge ? edgeIdMap[sourceEdge] : null,
+                TargetEdgeId = srcEdge.TargetEdgeId is { } targetEdge ? edgeIdMap[targetEdge] : null,
                 SourceHandle = srcEdge.SourceHandle,
                 TargetHandle = srcEdge.TargetHandle,
                 WaypointsJson = srcEdge.WaypointsJson
             });
         }
-
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
         _db.DiagramViews.Add(newView);
         if (clonedNodes.Count > 0)
@@ -558,7 +585,7 @@ public sealed class ViewsController : ControllerBase
             return guard;
         }
 
-        if (string.IsNullOrWhiteSpace(request.Title))
+        if (string.IsNullOrWhiteSpace(request.Title) && !ElementTypes.IsJunction(request.ElementType))
         {
             return BadRequest(new { message = "Element title is required." });
         }
@@ -665,7 +692,7 @@ public sealed class ViewsController : ControllerBase
             ProjectId = projectId,
             PackageId = request.PackageId,
             ElementType = request.ElementType,
-            Title = request.Title.Trim(),
+            Title = request.Title?.Trim() ?? string.Empty,
             Alias = request.Alias ?? string.Empty,
             Description = request.Description ?? string.Empty,
             Notes = request.Notes ?? string.Empty,
@@ -820,11 +847,11 @@ public sealed class ViewsController : ControllerBase
             var existingElementIds = existingNodes.Select(n => n.ElementId).ToHashSet();
             existingElementIds.Add(request.ElementId);
 
-            var candidateRelationships = await _db.ModelRelationships
+            var candidateRelationships = await _db.ModelRelationships.ElementToElement()
                 .AsNoTracking()
                 .Where(r => r.ProjectId == projectId &&
-                            ((r.SourceElementId == request.ElementId && existingElementIds.Contains(r.TargetElementId)) ||
-                             (r.TargetElementId == request.ElementId && existingElementIds.Contains(r.SourceElementId))))
+                            ((r.SourceElementId == request.ElementId && existingElementIds.Contains(r.TargetElementId!.Value)) ||
+                             (r.TargetElementId == request.ElementId && existingElementIds.Contains(r.SourceElementId!.Value))))
                 .ToListAsync(ct);
 
             if (candidateRelationships.Count > 0)
@@ -859,7 +886,7 @@ public sealed class ViewsController : ControllerBase
                         }
                     }
                     else if (rel.SourceElementId == request.ElementId &&
-                             nodesByElement.TryGetValue(rel.TargetElementId, out var targetNodes))
+                             nodesByElement.TryGetValue(rel.TargetElementId!.Value, out var targetNodes))
                     {
                         foreach (var targetNode in targetNodes)
                         {
@@ -878,7 +905,7 @@ public sealed class ViewsController : ControllerBase
                         }
                     }
                     else if (rel.TargetElementId == request.ElementId &&
-                             nodesByElement.TryGetValue(rel.SourceElementId, out var sourceNodes))
+                             nodesByElement.TryGetValue(rel.SourceElementId!.Value, out var sourceNodes))
                     {
                         foreach (var sourceNode in sourceNodes)
                         {
@@ -1038,6 +1065,7 @@ public sealed class ViewsController : ControllerBase
         // Direct child nodes (e.g. tasks inside a removed Pool/Lane) are promoted to the deleted node's parent
         // with their coordinates adjusted so nothing disappears visually.
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
 
         var childNodes = await _db.ViewNodes
             .Where(n => n.ViewId == viewId && n.ParentNodeId == nodeId)
@@ -1061,6 +1089,7 @@ public sealed class ViewsController : ControllerBase
             .Select(e => e.Id)
             .ToListAsync(ct);
 
+        incidentEdgeIds = await RelationshipCascadeHelper.CollectViewEdgesAsync(_db, viewId, incidentEdgeIds, ct);
         if (incidentEdgeIds.Count > 0)
         {
             await _db.ViewEdges.Where(e => incidentEdgeIds.Contains(e.Id)).ExecuteDeleteAsync(ct);
@@ -1098,6 +1127,10 @@ public sealed class ViewsController : ControllerBase
             return guard;
         }
 
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        if (request.SourceEdgeId.HasValue || request.TargetEdgeId.HasValue)
+            await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
+
         var relationship = await _db.ModelRelationships
             .AsNoTracking()
             .SingleOrDefaultAsync(r => r.Id == request.RelationshipId && r.ProjectId == projectId, ct);
@@ -1106,28 +1139,22 @@ public sealed class ViewsController : ControllerBase
             return BadRequest(new { message = "Relationship not found in this project." });
         }
 
-        var sourceNode = await _db.ViewNodes
-            .AsNoTracking()
-            .SingleOrDefaultAsync(n => n.Id == request.SourceNodeId && n.ViewId == viewId, ct);
-        if (sourceNode is null || sourceNode.ElementId != relationship.SourceElementId)
+        if (!await RelationshipEndpointResolver.MatchesViewEndpointAsync(
+                _db, viewId, request.SourceNodeId, request.SourceEdgeId,
+                relationship.SourceElementId, relationship.SourceRelationshipId, ct) ||
+            !await RelationshipEndpointResolver.MatchesViewEndpointAsync(
+                _db, viewId, request.TargetNodeId, request.TargetEdgeId,
+                relationship.TargetElementId, relationship.TargetRelationshipId, ct))
         {
-            return BadRequest(new { message = "sourceNodeId must belong to this view and match relationship.sourceElementId." });
+            return BadRequest(new { message = "Die Kantenendpunkte müssen in derselben View liegen und den Endpunkten der Beziehung entsprechen." });
         }
 
-        var targetNode = await _db.ViewNodes
-            .AsNoTracking()
-            .SingleOrDefaultAsync(n => n.Id == request.TargetNodeId && n.ViewId == viewId, ct);
-        if (targetNode is null || targetNode.ElementId != relationship.TargetElementId)
-        {
-            return BadRequest(new { message = "targetNodeId must belong to this view and match relationship.targetElementId." });
-        }
-
-        if (!EdgeHandles.IsValidOrNull(request.SourceHandle))
+        if (!EdgeHandles.IsValidOrNull(request.SourceHandle) || (request.SourceEdgeId.HasValue && request.SourceHandle is not null))
         {
             return BadRequest(new { message = $"Invalid sourceHandle '{request.SourceHandle}'. Allowed values: {string.Join(", ", EdgeHandles.Allowed)}." });
         }
 
-        if (!EdgeHandles.IsValidOrNull(request.TargetHandle))
+        if (!EdgeHandles.IsValidOrNull(request.TargetHandle) || (request.TargetEdgeId.HasValue && request.TargetHandle is not null))
         {
             return BadRequest(new { message = $"Invalid targetHandle '{request.TargetHandle}'. Allowed values: {string.Join(", ", EdgeHandles.Allowed)}." });
         }
@@ -1156,6 +1183,8 @@ public sealed class ViewsController : ControllerBase
             RelationshipId = request.RelationshipId,
             SourceNodeId = request.SourceNodeId,
             TargetNodeId = request.TargetNodeId,
+            SourceEdgeId = request.SourceEdgeId,
+            TargetEdgeId = request.TargetEdgeId,
             SourceHandle = request.SourceHandle,
             TargetHandle = request.TargetHandle,
             WaypointsJson = DtoMapper.SerializeWaypoints(request.Waypoints)
@@ -1163,6 +1192,7 @@ public sealed class ViewsController : ControllerBase
 
         _db.ViewEdges.Add(edge);
         await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         var dto = edge.ToDto();
         await _notifier.ViewEdgeAddedAsync(projectId, dto, ct);
@@ -1206,6 +1236,12 @@ public sealed class ViewsController : ControllerBase
             return NotFound(new { message = "View edge not found." });
         }
 
+        if ((edge.SourceEdgeId.HasValue && request.SourceHandleSpecified && request.SourceHandle is not null) ||
+            (edge.TargetEdgeId.HasValue && request.TargetHandleSpecified && request.TargetHandle is not null))
+        {
+            return BadRequest(new { message = "Ein Kantenendpunkt auf einer anderen Kante hat keinen Anschlusspunkt am Knoten." });
+        }
+
         if (request.SourceHandleSpecified)
         {
             edge.SourceHandle = request.SourceHandle;
@@ -1242,6 +1278,9 @@ public sealed class ViewsController : ControllerBase
             return guard;
         }
 
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
+        var edgeIds = await RelationshipCascadeHelper.CollectViewEdgesAsync(_db, viewId, [edgeId], ct);
         var affected = await _db.ViewEdges
             .Where(e => e.Id == edgeId && e.ViewId == viewId)
             .ExecuteDeleteAsync(ct);
@@ -1251,7 +1290,9 @@ public sealed class ViewsController : ControllerBase
             return NotFound(new { message = "View edge not found." });
         }
 
-        await _notifier.ViewEdgeRemovedAsync(projectId, viewId, edgeId, ct);
+        await tx.CommitAsync(ct);
+        foreach (var id in edgeIds.AsEnumerable().Reverse())
+            await _notifier.ViewEdgeRemovedAsync(projectId, viewId, id, ct);
 
         return NoContent();
     }
@@ -1307,11 +1348,11 @@ public sealed class ViewsController : ControllerBase
         foreach (var edgeItem in request.Edges ?? [])
         {
             if (!edgesById.TryGetValue(edgeItem.EdgeId, out var edge)) continue;
-            if (EdgeHandles.IsValidOrNull(edgeItem.SourceHandle))
+            if (!edge.SourceEdgeId.HasValue && EdgeHandles.IsValidOrNull(edgeItem.SourceHandle))
             {
                 edge.SourceHandle = edgeItem.SourceHandle;
             }
-            if (EdgeHandles.IsValidOrNull(edgeItem.TargetHandle))
+            if (!edge.TargetEdgeId.HasValue && EdgeHandles.IsValidOrNull(edgeItem.TargetHandle))
             {
                 edge.TargetHandle = edgeItem.TargetHandle;
             }

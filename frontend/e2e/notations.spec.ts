@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import type { ProjectWorkspaceDto } from '@/types/models'
 import {
   createIsolatedWorkspace,
+  createNodeWithElement,
   expect,
   importSampleIntoWorkspace,
   test,
@@ -27,6 +28,50 @@ async function openViewByName(
   await page.goto(`/v/${view!.shortCode}`)
   await waitForStudioReady(page)
 }
+
+test('ArchiMate connectors render at model size and keep their variant on reload', async ({
+  aliceApi,
+  alicePage: page,
+}) => {
+  const ws = await createIsolatedWorkspace(aliceApi)
+  const createNode = (elementType: string, title: string, x: number) =>
+    createNodeWithElement(aliceApi, ws.project.id, ws.view!.id, {
+      packageId: ws.pkg!.id, elementType, title, x, y: 100,
+    })
+  const start = await createNode('ArchiMate_BusinessProcess', 'Start', 100)
+  const and = await createNode('ArchiMate_AndJunction', '', 380)
+  const or = await createNode('ArchiMate_OrJunction', 'Entscheid', 450)
+  const end = await createNode('ArchiMate_BusinessProcess', 'Ziel', 520)
+
+  for (const [from, to] of [[start, and], [and, or], [or, end]] as const) {
+    await aliceApi.post(`${ws.basePath}/relationships`, {
+      sourceElementId: from.element.id,
+      targetElementId: to.element.id,
+      relationshipType: 'Triggering',
+      viewId: ws.view!.id,
+      sourceNodeId: from.node.id,
+      targetNodeId: to.node.id,
+    })
+  }
+
+  await page.goto(ws.viewUrl!)
+  await waitForStudioReady(page)
+  const andSymbol = page.locator('.junction-symbol').filter({ has: page.locator('circle[fill]:not([fill="white"])') })
+  const orSymbol = nodeByTitle(page, 'Entscheid').locator('.junction-symbol')
+  await expect(andSymbol).toBeVisible()
+  await expect(orSymbol.locator('circle')).toHaveAttribute('fill', 'white')
+  await expect(andSymbol.locator('..')).toHaveCSS('width', '20px')
+  await expect(page.locator('.ea-edge-group')).toHaveCount(3)
+
+  await andSymbol.click()
+  await expect(page.getByLabel('Titel', { exact: true })).toHaveValue('')
+  await page.getByLabel('Variante').selectOption('ArchiMate_OrJunction')
+  await expect(page.locator('.junction-symbol circle[fill="white"]')).toHaveCount(2)
+  await page.reload()
+  await waitForStudioReady(page)
+  await expect(page.locator('.junction-symbol circle[fill="white"]')).toHaveCount(2)
+  await expect(page.locator('.ea-edge-group')).toHaveCount(3)
+})
 
 test.describe('Notations: UML and BPMN render and stay editable (TP-S3, TP-S4)', () => {
   test('UML class and sequence views from the showcase sample render nodes and edges (TP-S3-01, TP-S3-02)', async ({

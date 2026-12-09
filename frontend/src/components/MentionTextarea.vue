@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { TEAM_ROLE_LABELS, type MentionableUserDto } from '@/types/models'
+import { avatarColorFor, avatarInitials } from '@/utils/userAvatar'
 
 const props = withDefaults(
   defineProps<{
@@ -55,22 +56,6 @@ watch(
     if (activeIndex.value >= len) activeIndex.value = 0
   },
 )
-
-const avatarColors = ['#0284c7', '#6366f1', '#0f766e', '#d97706', '#7c3aed', '#db2777']
-
-function getUserColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) {
-    hash = (hash * 31 + userId.charCodeAt(i)) % 997
-  }
-  return avatarColors[Math.abs(hash) % avatarColors.length]
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/)
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-  return name.slice(0, 2).toUpperCase() || '?'
-}
 
 function detectMentionTrigger() {
   const el = textareaRef.value
@@ -203,8 +188,8 @@ function onBlur() {
         @mousedown.prevent="selectUser(user)"
         @mouseenter="activeIndex = idx"
       >
-        <span class="mention-avatar" :style="{ background: getUserColor(user.id) }">
-          {{ getInitials(user.displayName) }}
+        <span class="mention-avatar" :style="{ background: avatarColorFor(user.id) }">
+          {{ avatarInitials(user.displayName) }}
         </span>
         <span class="mention-user-info">
           <strong class="mention-name">{{ user.displayName }}</strong>

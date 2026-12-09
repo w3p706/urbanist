@@ -52,6 +52,132 @@ public sealed class AcceptanceTests
     }
 
     [Fact]
+    public async Task ArchiMateRelationshipEndpointsPersistRoundTripAndCascadeWithinOneView()
+    {
+        using var factory = new TestWebApplicationFactory();
+        using var client = await CreateAuthenticatedClientAsync(factory, "alice@example.com", "Demo1234!");
+
+        async Task<T> Create<T>(string url, object payload)
+        {
+            using var response = await client.PostAsJsonAsync(url, payload);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<T>(JsonOptions))!;
+        }
+
+        var project = await Create<ProjectSummaryDto>("/api/projects", new CreateProjectRequest("Endpoint model"));
+        var path = $"/api/projects/{project.Id}";
+        var model = await Create<ModelRootDto>($"{path}/model-roots", new CreateModelRootRequest("ArchiMate", ModelNotations.ArchiMate));
+        var package = await Create<PackageDto>($"{path}/packages", new CreatePackageRequest(model.Id, null, "Business"));
+        var view = await Create<DiagramViewDto>($"{path}/views", new CreateViewRequest(package.Id, "Original", ViewTypes.ArchiMateBusiness));
+        var viewPath = $"{path}/views/{view.Id}";
+        Task<CreateElementAndNodeResponse> AddElement(string type, string name) =>
+            Create<CreateElementAndNodeResponse>($"{viewPath}/nodes/create-element", new CreateElementAndNodeRequest(package.Id, type, name));
+
+        var source = await AddElement(ElementTypes.ArchiMateBusinessProcess, "Source");
+        var target = await AddElement(ElementTypes.ArchiMateBusinessProcess, "Target");
+        var grouping = await AddElement(ElementTypes.ArchiMateGrouping, "Grouping");
+        var location = await AddElement(ElementTypes.ArchiMateLocation, "Location");
+        var flow = await Create<CreateRelationshipResponse>($"{path}/relationships",
+            new CreateRelationshipRequest(source.Element.Id, target.Element.Id, RelationshipTypes.Flow,
+                Name: "Main flow", ViewId: view.Id, SourceNodeId: source.Node.Id, TargetNodeId: target.Node.Id));
+        Assert.NotNull(flow.ViewEdge);
+        var aggregation = new CreateRelationshipRequest(grouping.Element.Id, null, RelationshipTypes.Aggregation,
+            Name: "Groups flow", ViewId: view.Id, SourceNodeId: grouping.Node.Id,
+            TargetRelationshipId: flow.Relationship.Id, TargetEdgeId: flow.ViewEdge.Id);
+        var link = await Create<CreateRelationshipResponse>($"{path}/relationships", aggregation);
+        Assert.Equal(flow.Relationship.Id, link.Relationship.TargetRelationshipId);
+        Assert.Null(link.Relationship.TargetElementId);
+        Assert.Equal(flow.ViewEdge.Id, link.ViewEdge!.TargetEdgeId);
+
+        await Create<CreateRelationshipResponse>($"{path}/relationships", aggregation with
+        {
+            Name = "Located flow", SourceElementId = location.Element.Id, SourceNodeId = location.Node.Id,
+            RelationshipType = RelationshipTypes.Composition
+        });
+        await Create<CreateRelationshipResponse>($"{path}/relationships", aggregation with
+        {
+            Name = "Association to flow", SourceElementId = source.Element.Id, SourceNodeId = source.Node.Id,
+            RelationshipType = RelationshipTypes.Association
+        });
+        var reverse = new CreateRelationshipRequest(null, target.Element.Id, RelationshipTypes.Association,
+            Name: "Association from flow", ViewId: view.Id, TargetNodeId: target.Node.Id,
+            SourceRelationshipId: flow.Relationship.Id, SourceEdgeId: flow.ViewEdge.Id);
+        var reversed = await Create<CreateRelationshipResponse>($"{path}/relationships", reverse);
+        Assert.Equal(flow.Relationship.Id, reversed.Relationship.SourceRelationshipId);
+        Assert.Equal(flow.ViewEdge.Id, reversed.ViewEdge!.SourceEdgeId);
+
+        foreach (var invalid in new[]
+        {
+            reverse with { RelationshipType = RelationshipTypes.Composition },
+            aggregation with { SourceElementId = source.Element.Id, SourceNodeId = source.Node.Id },
+            aggregation with { RelationshipType = RelationshipTypes.Realization },
+            reverse with { TargetElementId = null, TargetRelationshipId = link.Relationship.Id, TargetNodeId = null, TargetEdgeId = link.ViewEdge.Id }
+        })
+        {
+            using var response = await client.PostAsJsonAsync($"{path}/relationships", invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        var copiedView = await Create<DiagramViewDto>($"{viewPath}/duplicate", new { name = "Copy" });
+        Assert.Equal(5, copiedView.Edges.Count);
+        using var removeEdge = await client.DeleteAsync($"{viewPath}/edges/{flow.ViewEdge.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, removeEdge.StatusCode);
+
+        var workspace = (await client.GetFromJsonAsync<ProjectWorkspaceDto>($"{path}/workspace", JsonOptions))!;
+        Assert.Equal(5, workspace.Relationships.Count);
+        Assert.Empty(workspace.Views.Single(v => v.Id == view.Id).Edges);
+        Assert.Equal(5, workspace.Views.Single(v => v.Id == copiedView.Id).Edges.Count);
+
+        var viewJson = await client.GetStringAsync($"{path}/views/{copiedView.Id}/export");
+        using var viewImport = await client.PostAsync(
+            $"{path}/views/import?targetPackageId={package.Id}&elementMatchMode=reuseById",
+            new StringContent(viewJson, Encoding.UTF8, "application/json"));
+        Assert.True(viewImport.IsSuccessStatusCode, await viewImport.Content.ReadAsStringAsync());
+        var viewImportResult = (await viewImport.Content.ReadFromJsonAsync<ViewImportResultDto>(JsonOptions))!;
+        Assert.Equal(5, viewImportResult.RelationshipsReused);
+        Assert.Equal(0, viewImportResult.RelationshipsCreated);
+
+        var xml = await client.GetStringAsync($"{path}/export/archimate");
+        var xmlProject = await Create<ProjectSummaryDto>("/api/projects", new CreateProjectRequest("XML endpoint model"));
+        using var xmlResponse = await client.PostAsync($"/api/projects/{xmlProject.Id}/import/archimate?mode=empty&strict=true",
+            new StringContent(xml, Encoding.UTF8, "application/xml"));
+        Assert.True(xmlResponse.IsSuccessStatusCode, await xmlResponse.Content.ReadAsStringAsync());
+        var xmlModel = (await client.GetFromJsonAsync<ProjectWorkspaceDto>($"/api/projects/{xmlProject.Id}/workspace", JsonOptions))!;
+        var xmlFlow = xmlModel.Relationships.Single(r => r.Name == "Main flow");
+        var xmlAggregation = xmlModel.Relationships.Single(r => r.Name == "Groups flow");
+        Assert.Equal(xmlFlow.Id, xmlAggregation.TargetRelationshipId);
+        var xmlView = xmlModel.Views.First(v => v.Edges.Count > 0);
+        Assert.Equal(xmlView.Edges.Single(e => e.RelationshipId == xmlFlow.Id).Id,
+            xmlView.Edges.Single(e => e.RelationshipId == xmlAggregation.Id).TargetEdgeId);
+
+        var json = await client.GetStringAsync($"{path}/export");
+        var importedProject = await Create<ProjectSummaryDto>("/api/projects", new CreateProjectRequest("Imported endpoint model"));
+        var importedPath = $"/api/projects/{importedProject.Id}";
+        var invalidJson = JsonNode.Parse(json)!;
+        var invalidLink = invalidJson["relationships"]!.AsArray().Single(r => r!["name"]!.GetValue<string>() == "Groups flow")!;
+        invalidLink["targetRelationshipId"] = invalidLink["id"]!.GetValue<string>();
+        using var rejectedImport = await client.PostAsync($"{importedPath}/import",
+            new StringContent(invalidJson.ToJsonString(), Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, rejectedImport.StatusCode);
+        using var importedResponse = await client.PostAsync($"{importedPath}/import", new StringContent(json, Encoding.UTF8, "application/json"));
+        Assert.True(importedResponse.IsSuccessStatusCode, await importedResponse.Content.ReadAsStringAsync());
+        var imported = (await client.GetFromJsonAsync<ProjectWorkspaceDto>($"{importedPath}/workspace", JsonOptions))!;
+        var importedFlow = imported.Relationships.Single(r => r.Name == "Main flow");
+        var importedAggregation = imported.Relationships.Single(r => r.Name == "Groups flow");
+        Assert.Equal(RelationshipTypes.Aggregation, importedAggregation.RelationshipType);
+        Assert.Equal(importedFlow.Id, importedAggregation.TargetRelationshipId);
+        var importedView = imported.Views.First(v => v.Edges.Count > 0);
+        Assert.Equal(importedView.Edges.Single(e => e.RelationshipId == importedFlow.Id).Id,
+            importedView.Edges.Single(e => e.RelationshipId == importedAggregation.Id).TargetEdgeId);
+
+        using var deleteRelationship = await client.DeleteAsync($"{path}/relationships/{flow.Relationship.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteRelationship.StatusCode);
+        var afterDelete = (await client.GetFromJsonAsync<ProjectWorkspaceDto>($"{path}/workspace", JsonOptions))!;
+        Assert.Empty(afterDelete.Relationships);
+        Assert.All(afterDelete.Views, item => Assert.Empty(item.Edges));
+    }
+
+    [Fact]
     public async Task AcceptanceTest1And3_MultiModel_SameElementInMultipleViews_CrossNotationLink_AndMixedView()
     {
         using var factory = new TestWebApplicationFactory();
@@ -745,9 +871,9 @@ public sealed class AcceptanceTests
     [Fact]
     public async Task AcceptanceTest9_ArchiMate32_FullMetamodel_StrictRelationshipMatrix_AndAttributes()
     {
-        // 1. Verify full ArchiMate 3.2 + UML 2.5.1 + BPMN 2.0.2 metamodel counts (60 + 52 + 30 = 142 elements, 11 + 26 + 3 = 40 relationships, 7 + 14 + 2 = 23 view types)
-        Assert.Equal(142, ElementTypes.Allowed.Count);
-        Assert.Equal(60, ElementTypes.Allowed.Count(t => t.StartsWith("ArchiMate_", StringComparison.Ordinal)));
+        // 1. Verify full ArchiMate 3.2 + UML 2.5.1 + BPMN 2.0.2 metamodel counts (62 + 52 + 30 = 144 elements, 11 + 26 + 3 = 40 relationships, 7 + 14 + 2 = 23 view types)
+        Assert.Equal(144, ElementTypes.Allowed.Count);
+        Assert.Equal(62, ElementTypes.Allowed.Count(t => t.StartsWith("ArchiMate_", StringComparison.Ordinal)));
         Assert.Equal(52, ElementTypes.Allowed.Count(t => t.StartsWith("UML_", StringComparison.Ordinal)));
         Assert.Equal(30, ElementTypes.Allowed.Count(t => t.StartsWith("BPMN_", StringComparison.Ordinal)));
         Assert.Equal(40, RelationshipTypes.Allowed.Count);
@@ -914,8 +1040,8 @@ public sealed class AcceptanceTests
         var ws2RelIds = ws2.Relationships.Select(r => r.Id).ToHashSet();
         Assert.All(ws2.Relationships, r =>
         {
-            Assert.Contains(r.SourceElementId, ws2ElementIds);
-            Assert.Contains(r.TargetElementId, ws2ElementIds);
+            Assert.Contains(r.SourceElementId!.Value, ws2ElementIds);
+            Assert.Contains(r.TargetElementId!.Value, ws2ElementIds);
         });
         Assert.All(ws2.Views, v =>
         {
@@ -924,8 +1050,8 @@ public sealed class AcceptanceTests
             Assert.All(v.Edges, e =>
             {
                 Assert.Contains(e.RelationshipId, ws2RelIds);
-                Assert.Contains(e.SourceNodeId, nodeIds);
-                Assert.Contains(e.TargetNodeId, nodeIds);
+                Assert.Contains(e.SourceNodeId!.Value, nodeIds);
+                Assert.Contains(e.TargetNodeId!.Value, nodeIds);
             });
         });
     }

@@ -361,6 +361,18 @@ textarea {
   max-width: 760px;
 }
 
+/*
+ * Dialogs wrap body and footer in a <form>. It must take part in the flex layout and be allowed to shrink,
+ * otherwise it grows to the full content height and the card (overflow hidden) cuts off the footer buttons
+ * on low windows. With this the header and footer stay visible and only the body scrolls.
+ */
+.modal-card > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 /* A modal's content rendered inline on a page (settings area): no backdrop, no shadow, full width. */
 .embedded-host {
   display: flex;

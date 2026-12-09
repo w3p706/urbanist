@@ -499,16 +499,16 @@ public sealed partial class PortfolioService
 
         foreach (var rel in allRelationships.OrderBy(r => r.Id))
         {
-            if (!capIds.Contains(rel.SourceElementId) || !capIds.Contains(rel.TargetElementId)) continue;
-            if (rel.SourceElementId == rel.TargetElementId) continue;
+            if (!capIds.Contains(rel.SourceElementId!.Value) || !capIds.Contains(rel.TargetElementId!.Value)) continue;
+            if (rel.SourceElementId!.Value == rel.TargetElementId!.Value) continue;
 
             if (rel.RelationshipType is RelationshipTypes.Composition or RelationshipTypes.Aggregation)
             {
-                structuralParentByCapId.TryAdd(rel.TargetElementId, rel.SourceElementId);
+                structuralParentByCapId.TryAdd(rel.TargetElementId!.Value, rel.SourceElementId!.Value);
             }
             else if (string.Equals(rel.RelationshipType, RelationshipTypes.Specialization, StringComparison.Ordinal))
             {
-                specParentByCapId.TryAdd(rel.SourceElementId, rel.TargetElementId);
+                specParentByCapId.TryAdd(rel.SourceElementId!.Value, rel.TargetElementId!.Value);
             }
         }
 
@@ -589,22 +589,22 @@ public sealed partial class PortfolioService
         var neighborsByElementId = new Dictionary<Guid, List<(Guid OtherId, string RelType, bool Outgoing)>>();
         foreach (var rel in allRelationships)
         {
-            if (!elementsById.ContainsKey(rel.SourceElementId) || !elementsById.ContainsKey(rel.TargetElementId)) continue;
-            if (!neighborsByElementId.TryGetValue(rel.SourceElementId, out var srcList))
+            if (!elementsById.ContainsKey(rel.SourceElementId!.Value) || !elementsById.ContainsKey(rel.TargetElementId!.Value)) continue;
+            if (!neighborsByElementId.TryGetValue(rel.SourceElementId!.Value, out var srcList))
             {
                 srcList = new List<(Guid, string, bool)>();
-                neighborsByElementId[rel.SourceElementId] = srcList;
+                neighborsByElementId[rel.SourceElementId!.Value] = srcList;
             }
-            srcList.Add((rel.TargetElementId, rel.RelationshipType, true));
+            srcList.Add((rel.TargetElementId!.Value, rel.RelationshipType, true));
 
-            if (rel.SourceElementId != rel.TargetElementId)
+            if (rel.SourceElementId!.Value != rel.TargetElementId!.Value)
             {
-                if (!neighborsByElementId.TryGetValue(rel.TargetElementId, out var tgtList))
+                if (!neighborsByElementId.TryGetValue(rel.TargetElementId!.Value, out var tgtList))
                 {
                     tgtList = new List<(Guid, string, bool)>();
-                    neighborsByElementId[rel.TargetElementId] = tgtList;
+                    neighborsByElementId[rel.TargetElementId!.Value] = tgtList;
                 }
-                tgtList.Add((rel.SourceElementId, rel.RelationshipType, false));
+                tgtList.Add((rel.SourceElementId!.Value, rel.RelationshipType, false));
             }
         }
 

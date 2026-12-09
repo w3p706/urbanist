@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { EnrichedRelationship } from '@/stores/workspace'
+import { relationshipEndLabel } from '@/utils/relationshipEndpoints'
+import { isJunctionType } from '@/data/archimate32'
 import CatalogReferenceUsage from '@/components/CatalogReferenceUsage.vue'
 import PublicPortfolioProfile from '@/components/PublicPortfolioProfile.vue'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
@@ -393,6 +396,13 @@ watch(
 )
 
 const elementViews = computed(() => (element.value ? workspace.getViewsForElement(element.value.id) : []))
+function otherEndpointLabel(item: EnrichedRelationship): string {
+  if (item.otherElement) return item.otherElement.title
+  const relationshipId = item.direction === 'outgoing'
+    ? item.relationship.targetRelationshipId : item.relationship.sourceRelationshipId
+  return relationshipEndLabel(null, relationshipId, workspace.elementById, workspace.relationshipById)
+}
+
 const elementRelationships = computed(() =>
   element.value ? workspace.getRelationshipsForElement(element.value.id) : [],
 )
@@ -404,8 +414,8 @@ const exchangedInFlows = computed(() => {
     .filter((r) => r.relationshipType === 'Flow' && r.exchangedObjectIds?.includes(el.id))
     .map((rel) => ({
       rel,
-      sourceTitle: workspace.elementById.get(rel.sourceElementId)?.title ?? 'Unbekannt',
-      targetTitle: workspace.elementById.get(rel.targetElementId)?.title ?? 'Unbekannt',
+      sourceTitle: relationshipEndLabel(rel.sourceElementId, rel.sourceRelationshipId, workspace.elementById, workspace.relationshipById),
+      targetTitle: relationshipEndLabel(rel.targetElementId, rel.targetRelationshipId, workspace.elementById, workspace.relationshipById),
     }))
 })
 
@@ -635,6 +645,18 @@ async function saveElement(): Promise<boolean> {
   }
 }
 
+async function changeJunctionVariant(element: ModelElementDto, event: Event) {
+  const select = event.target as HTMLSelectElement
+  const type = select.value
+  if (type !== 'ArchiMate_AndJunction' && type !== 'ArchiMate_OrJunction') return
+  try {
+    await workspace.updateElement(element.id, { elementType: type })
+  } catch (error) {
+    select.value = element.elementType
+    toast.error(error instanceof Error ? error.message : 'Die Variante konnte nicht gespeichert werden.')
+  }
+}
+
 /** Writes a draft to `el` (which need not be the element shown any more); toasts the outcome. */
 async function persistElementDraft(
   el: ModelElementDto,
@@ -645,7 +667,7 @@ async function persistElementDraft(
     toast.error(messages.failurePrefix ? `${messages.failurePrefix}: ${message}` : message)
     return false
   }
-  if (!draft.title.trim()) return fail('Titel darf nicht leer sein.')
+  if (!draft.title.trim() && !isJunctionType(el.elementType)) return fail('Titel darf nicht leer sein.')
 
   const type = el.elementType
   const meta = ELEMENT_TYPE_META[type]
@@ -1014,16 +1036,24 @@ defineExpose({
 
         <fieldset :disabled="!canEditSelectedElement" class="inspector-fieldset">
           <div class="form-group">
-            <label class="form-label" :for="`${uid}-title`">Titel *</label>
+            <label class="form-label" :for="`${uid}-title`">Titel{{ isJunctionType(element?.elementType) ? '' : ' *' }}</label>
             <input
               :id="`${uid}-title`"
               v-model="formTitle"
               type="text"
               class="form-input"
-              required
+              :required="!isJunctionType(element.elementType)"
               @input="markDirty"
               @keydown.enter.prevent="saveElement"
             />
+          </div>
+          <div v-if="isJunctionType(element.elementType)" class="form-group">
+            <label class="form-label" :for="`${uid}-junction-variant`">Variante</label>
+            <select :id="`${uid}-junction-variant`" class="form-input" :value="element.elementType"
+              @change="changeJunctionVariant(element, $event)">
+              <option value="ArchiMate_AndJunction">Und (alle nehmen teil)</option>
+              <option value="ArchiMate_OrJunction">Oder (mindestens eines nimmt teil)</option>
+            </select>
           </div>
         </fieldset>
 
@@ -1148,7 +1178,7 @@ defineExpose({
                 <ArrowUpRight v-if="item.direction === 'outgoing'" :size="13" class="dir-icon" aria-label="ausgehend" />
                 <ArrowDownLeft v-else :size="13" class="dir-icon" aria-label="eingehend" />
                 <span class="rel-type">{{ item.relationship.relationshipType }}</span>
-                <span class="rel-line-target">{{ item.otherElement?.title ?? '–' }}</span>
+                <span class="rel-line-target">{{ otherEndpointLabel(item) }}</span>
                 <Link2 v-if="item.isCrossNotation" :size="11" class="rel-cross-icon" aria-label="Cross-Notation" />
               </button>
               <button

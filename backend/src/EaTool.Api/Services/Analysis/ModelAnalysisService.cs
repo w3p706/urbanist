@@ -450,14 +450,14 @@ public sealed partial class ModelAnalysisService
         var scopedElementIdSet = scopedElements.Select(e => e.Id).ToHashSet();
         var scopedRelationships = scopedElementIds is null
             ? ctx.Relationships
-            : ctx.Relationships.Where(r => scopedElementIdSet.Contains(r.SourceElementId) || scopedElementIdSet.Contains(r.TargetElementId)).ToList();
+            : ctx.Relationships.Where(r => scopedElementIdSet.Contains(r.SourceElementId!.Value) || scopedElementIdSet.Contains(r.TargetElementId!.Value)).ToList();
 
         // Metrics
         var connectedIds = new HashSet<Guid>();
         foreach (var rel in ctx.Relationships)
         {
-            connectedIds.Add(rel.SourceElementId);
-            connectedIds.Add(rel.TargetElementId);
+            connectedIds.Add(rel.SourceElementId!.Value);
+            connectedIds.Add(rel.TargetElementId!.Value);
         }
 
         var semanticOrphans = scopedElements.Where(e => !connectedIds.Contains(e.Id)).ToList();
@@ -576,8 +576,8 @@ public sealed partial class ModelAnalysisService
 
         foreach (var rel in scopedRelationships)
         {
-            if (!ctx.ElementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !ctx.ElementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            if (!ctx.ElementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !ctx.ElementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt))
             {
                 continue;
             }
@@ -651,10 +651,10 @@ public sealed partial class ModelAnalysisService
         var findings = new List<ConsistencyFindingDto>();
 
         var incomingByTarget = ctx.Relationships
-            .GroupBy(r => r.TargetElementId)
+            .GroupBy(r => r.TargetElementId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
         var outgoingBySource = ctx.Relationships
-            .GroupBy(r => r.SourceElementId)
+            .GroupBy(r => r.SourceElementId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
 
         foreach (var el in scopedElements)
@@ -663,7 +663,7 @@ public sealed partial class ModelAnalysisService
             {
                 var hasConcrete = incomingByTarget.GetValueOrDefault(el.Id)?.Any(r =>
                     r.RelationshipType == RelationshipTypes.Realization &&
-                    ctx.ElementsById.TryGetValue(r.SourceElementId, out var src) &&
+                    ctx.ElementsById.TryGetValue(r.SourceElementId!.Value, out var src) &&
                     (src.ElementType == ElementTypes.ArchiMateRequirement ||
                      src.ElementType == ElementTypes.ArchiMateConstraint)) == true;
 
@@ -701,8 +701,8 @@ public sealed partial class ModelAnalysisService
             else if (el.ElementType == ElementTypes.ArchiMateGap)
             {
                 var relatedIds = (incomingByTarget.GetValueOrDefault(el.Id) ?? [])
-                    .Select(r => r.SourceElementId)
-                    .Concat((outgoingBySource.GetValueOrDefault(el.Id) ?? []).Select(r => r.TargetElementId));
+                    .Select(r => r.SourceElementId!.Value)
+                    .Concat((outgoingBySource.GetValueOrDefault(el.Id) ?? []).Select(r => r.TargetElementId!.Value));
 
                 var hasWorkPackage = relatedIds.Any(id =>
                     ctx.ElementsById.TryGetValue(id, out var other) &&
@@ -746,6 +746,26 @@ public sealed partial class ModelAnalysisService
         IReadOnlySet<Guid> activeMemberIds)
     {
         var findings = new List<ConsistencyFindingDto>();
+
+        var scopedIds = scopedElements.Select(element => element.Id).ToHashSet();
+        var junctionRules = ArchiMateJunctionRules.Validate(
+            ctx.Elements.ToDictionary(element => element.Id, element => element.ElementType),
+            ctx.Relationships.Select(JunctionGraphRelationship.From));
+        foreach (var element in scopedElements.Where(element => junctionRules.IncompleteJunctionIds.Contains(element.Id)))
+        {
+            findings.Add(new ConsistencyFindingDto(
+                Severity: "Warning",
+                Code: "INCOMPLETE_JUNCTION",
+                Message: $"„{FormatElementName(element)}“ braucht mindestens eine eingehende und eine ausgehende Beziehung desselben Typs.",
+                ElementId: element.Id,
+                ElementTitle: element.Title,
+                ElementType: element.ElementType));
+        }
+        foreach (var violation in junctionRules.Errors.Where(error => scopedIds.Contains(error.JunctionId)))
+        {
+            findings.Add(new ConsistencyFindingDto(
+                Severity: "Warning", Code: "INVALID_JUNCTION_PATH", Message: violation.Message, ElementId: violation.JunctionId));
+        }
 
         // Ownership (shared logic with the owner cockpit / EntityQualityService)
         foreach (var el in scopedElements.Where(e => OwnerRelevantElementTypes.IsSupported(e.ElementType)))
@@ -801,9 +821,9 @@ public sealed partial class ModelAnalysisService
             var capParentById = new Dictionary<Guid, Guid>();
             foreach (var r in ctx.Relationships.Where(r => r.RelationshipType is RelationshipTypes.Composition or RelationshipTypes.Aggregation))
             {
-                if (capIds.Contains(r.SourceElementId) && capIds.Contains(r.TargetElementId) && r.SourceElementId != r.TargetElementId)
+                if (capIds.Contains(r.SourceElementId!.Value) && capIds.Contains(r.TargetElementId!.Value) && r.SourceElementId!.Value != r.TargetElementId!.Value)
                 {
-                    capParentById.TryAdd(r.TargetElementId, r.SourceElementId);
+                    capParentById.TryAdd(r.TargetElementId!.Value, r.SourceElementId!.Value);
                 }
             }
 
@@ -900,8 +920,8 @@ public sealed partial class ModelAnalysisService
             var seqConnected = new HashSet<Guid>();
             foreach (var r in scopedRelationships.Where(r => r.RelationshipType == RelationshipTypes.SequenceFlow))
             {
-                seqConnected.Add(r.SourceElementId);
-                seqConnected.Add(r.TargetElementId);
+                seqConnected.Add(r.SourceElementId!.Value);
+                seqConnected.Add(r.TargetElementId!.Value);
             }
 
             foreach (var act in bpmnActivities.Where(a => !seqConnected.Contains(a.Id)))
@@ -1061,18 +1081,18 @@ public sealed partial class ModelAnalysisService
         // 1. Multiple ApplicationComponents realizing the same ApplicationService
         var appsByService = ctx.Relationships
             .Where(r => r.RelationshipType == RelationshipTypes.Realization &&
-                        ctx.ElementsById.TryGetValue(r.SourceElementId, out var src) &&
+                        ctx.ElementsById.TryGetValue(r.SourceElementId!.Value, out var src) &&
                         src.ElementType == ElementTypes.ArchiMateApplicationComponent &&
-                        ctx.ElementsById.TryGetValue(r.TargetElementId, out var tgt) &&
+                        ctx.ElementsById.TryGetValue(r.TargetElementId!.Value, out var tgt) &&
                         tgt.ElementType == ElementTypes.ArchiMateApplicationService &&
                         scopedSet.Contains(tgt.Id))
-            .GroupBy(r => r.TargetElementId)
-            .Where(g => g.Select(x => x.SourceElementId).Distinct().Count() >= 2);
+            .GroupBy(r => r.TargetElementId!.Value)
+            .Where(g => g.Select(x => x.SourceElementId!.Value).Distinct().Count() >= 2);
 
         foreach (var grp in appsByService)
         {
             var svc = ctx.ElementsById[grp.Key];
-            var appIds = grp.Select(x => x.SourceElementId).Distinct().ToList();
+            var appIds = grp.Select(x => x.SourceElementId!.Value).Distinct().ToList();
             var appNames = appIds
                 .Select(id => ctx.ElementsById[id])
                 .OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
@@ -1476,10 +1496,10 @@ public sealed partial class ModelAnalysisService
                 continue;
             }
 
-            if (!outgoing.TryGetValue(rel.SourceElementId, out var list))
+            if (!outgoing.TryGetValue(rel.SourceElementId!.Value, out var list))
             {
                 list = new List<ModelRelationship>();
-                outgoing[rel.SourceElementId] = list;
+                outgoing[rel.SourceElementId!.Value] = list;
             }
             list.Add(rel);
         }
@@ -1514,7 +1534,7 @@ public sealed partial class ModelAnalysisService
 
                 foreach (var rel in rels)
                 {
-                    if (!elementsById.TryGetValue(rel.TargetElementId, out var tgt)) continue;
+                    if (!elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt)) continue;
 
                     if (tgt.ElementType == ElementTypes.ArchiMateCapability)
                     {
@@ -1611,8 +1631,8 @@ public sealed partial class ModelAnalysisService
 
         foreach (var rel in ctx.Relationships)
         {
-            if (!ctx.ElementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !ctx.ElementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            if (!ctx.ElementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !ctx.ElementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt))
             {
                 continue;
             }
@@ -1711,8 +1731,8 @@ public sealed partial class ModelAnalysisService
         foreach (var relId in traversedRels)
         {
             if (ctx.RelationshipById.TryGetValue(relId, out var rel) &&
-                activeNodeSet.Contains(rel.SourceElementId) &&
-                activeNodeSet.Contains(rel.TargetElementId))
+                activeNodeSet.Contains(rel.SourceElementId!.Value) &&
+                activeNodeSet.Contains(rel.TargetElementId!.Value))
             {
                 validTraversedRels.Add(relId);
             }
@@ -2019,7 +2039,7 @@ public sealed partial class ModelAnalysisService
             .ThenBy(e => e.Id)
             .ToListAsync(ct);
 
-        var relationships = await _db.ModelRelationships
+        var relationships = await _db.ModelRelationships.ElementToElement()
             .AsNoTracking()
             .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == projectId)
@@ -2366,7 +2386,9 @@ public sealed partial class ModelAnalysisService
     };
 
     private static string FormatElementName(ModelElement el) =>
-        string.IsNullOrWhiteSpace(el.Alias) ? el.Title : $"{el.Alias} {el.Title}";
+        string.IsNullOrWhiteSpace(el.Alias) && string.IsNullOrWhiteSpace(el.Title) && ElementTypes.IsJunction(el.ElementType)
+            ? (el.ElementType == ElementTypes.ArchiMateAndJunction ? "And Junction" : "Or Junction")
+            : string.IsNullOrWhiteSpace(el.Alias) ? el.Title : $"{el.Alias} {el.Title}";
 
     private static HashSet<Guid> CollectDescendantPackageIds(IReadOnlyList<Package> packages, Guid rootPackageId)
     {

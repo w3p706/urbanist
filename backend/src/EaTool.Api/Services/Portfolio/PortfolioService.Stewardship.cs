@@ -1187,7 +1187,7 @@ public sealed partial class PortfolioService
         var packageOwners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
         var projectElements = await _db.ModelElements.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct);
         var allElements = projectElements.Where(e => e.CatalogEntryId == null).ToList();
-        var allRelationships = await _db.ModelRelationships.AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct);
+        var allRelationships = await _db.ModelRelationships.ElementToElement().AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct);
         var graph = BuildStewardshipGraph(projectElements, allRelationships, packagePaths);
         var allocation = ComputeCostAllocation(graph, allElements, await LoadRetiredApplicationIdsAsync(projectId, ct));
 
@@ -1317,8 +1317,8 @@ public sealed partial class PortfolioService
         var techServingSourcesByTarget = new Dictionary<Guid, List<ModelElement>>();
         foreach (var rel in allRelationships)
         {
-            if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !elementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            if (!elementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt))
             {
                 continue;
             }
@@ -1538,8 +1538,8 @@ public sealed partial class PortfolioService
 
         foreach (var rel in allRelationships)
         {
-            if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !elementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            if (!elementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt))
             {
                 continue;
             }

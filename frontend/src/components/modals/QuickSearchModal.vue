@@ -37,6 +37,7 @@ import {
 } from '@/utils/quickSearchPrefixes'
 import {
   ELEMENT_TYPE_META,
+  getElementDisplayName,
   VIEW_TYPE_LABELS,
   getElementPalette,
   isArchiMateViewType,
@@ -71,6 +72,8 @@ const emit = defineEmits<{
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
 const route = useRoute()
+const searchableElements = computed(() => resolveArea(route.meta) === 'model'
+  ? workspace.viewpointElements : workspace.elements)
 const { openModel } = useWorkspaceNavigation()
 
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -163,7 +166,7 @@ const allResults = computed<SearchResultItem[]>(() => {
   const items: SearchResultItem[] = []
 
   if (scope.value === 'all' || scope.value === 'Element') {
-    for (const el of workspace.elements) {
+    for (const el of searchableElements.value) {
       if (typeFilterSet.value && !typeFilterSet.value.has(el.elementType)) continue
       const path = workspace.getPackagePathLabel(el.packageId)
       const meta = ELEMENT_TYPE_META[el.elementType]
@@ -187,7 +190,7 @@ const allResults = computed<SearchResultItem[]>(() => {
         key: `Element:${el.id}`,
         type: 'Element',
         id: el.id,
-        title: el.title,
+        title: getElementDisplayName(el),
         alias: el.alias || undefined,
         subtitle: path,
         typeLabel: meta.label,
@@ -281,7 +284,7 @@ const helpEntries = computed<HelpEntry[]>(() => {
   const counts = new Map<string, number>()
   for (const filter of TYPE_FILTERS) {
     const types = new Set<ElementType>(filter.types)
-    counts.set(filter.key, workspace.elements.filter((el) => types.has(el.elementType)).length)
+    counts.set(filter.key, searchableElements.value.filter((el) => types.has(el.elementType)).length)
   }
   const entries: HelpEntry[] = TYPE_FILTERS.map((filter) => ({
     key: `type:${filter.key}`,
@@ -541,7 +544,7 @@ async function jumpToElementView(item: SearchResultItem) {
           :class="{ active: scope === 'Element' }"
           @click="scope = 'Element'"
         >
-          Elemente ({{ workspace.elements.length }})
+          Elemente ({{ searchableElements.length }})
         </button>
         <button
           type="button"
@@ -1005,7 +1008,7 @@ async function jumpToElementView(item: SearchResultItem) {
 
 .res-icon-box.is-uml {
   background: #eef2ff;
-  color: #6366f1;
+  color: var(--uml-border);
   border-color: #c7d2fe;
 }
 

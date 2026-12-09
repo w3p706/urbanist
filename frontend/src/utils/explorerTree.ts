@@ -49,6 +49,7 @@ export interface ExplorerFilters {
   /** `all` | view status */
   viewStatusFilter: string
   ownedByMe: boolean
+  viewpointActive?: boolean
 }
 
 export interface ExplorerFilterEnv {
@@ -162,9 +163,24 @@ function createVisibility(index: Index, filters: ExplorerFilters, env: ExplorerF
     return result
   }
 
+  const viewpointCache = new Map<string, boolean>()
+  function subtreeHasViewpointContent(packageId: string): boolean {
+    const cached = viewpointCache.get(packageId)
+    if (cached !== undefined) return cached
+
+    const result = (index.elements.get(packageId) ?? []).some((e) =>
+      !filters.ownedByMe || env.isOwnedByMe(e.ownerUserId),
+    ) || (index.views.get(packageId) ?? []).some((v) => viewMatchesExplorerFilters(v, filters, env)) ||
+      (index.childPackages.get(packageId) ?? []).some((child) => subtreeHasViewpointContent(child.id))
+    viewpointCache.set(packageId, result)
+    return result
+  }
+
   return {
     isPackageVisible(packageId: string): boolean {
-      return subtreeMatchesFilters(packageId) && (!filters.ownedByMe || subtreeHasOwnedEntity(packageId))
+      return subtreeMatchesFilters(packageId) &&
+        (!filters.ownedByMe || subtreeHasOwnedEntity(packageId)) &&
+        (!filters.viewpointActive || subtreeHasViewpointContent(packageId))
     },
   }
 }

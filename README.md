@@ -9,7 +9,7 @@ Im Kern trennt Urbanist strikt zwischen dem **semantischen Architekturmodell** (
 ## Funktionsumfang im Überblick
 
 ### 1. Multi-Notation-Modellierung & Interaktiver View-Editor
-- **ArchiMate:** alle 60 Elementtypen über sämtliche Layer, alle 11 Beziehungstypen inkl. normativer Beziehungsmatrix & Attributen (`AccessType`, `InfluenceModifier`, `IsDirected`) sowie 7 Viewpoints
+- **ArchiMate:** Elementtypen über sämtliche Layer und die Beziehungskonnektoren And Junction und Or Junction, alle 11 Beziehungstypen inkl. normativer Beziehungsmatrix & Attributen (`AccessType`, `InfluenceModifier`, `IsDirected`) sowie 7 Diagrammtypen, 25 Beispiel-Viewpoints und wiederverwendbare eigene Viewpoints
 - **UML:** 52 Elementtypen, 30 Beziehungstypen inkl. Regelprüfung, alle 14 Struktur- und Verhaltensdiagrammtypen, Klassen-Compartments, Stereotypen, Multiplizitäten, Rollen sowie authentische Sequenzdiagramm-Lifelines mit einrastenden Aktivierungsbalken
 - **BPMN:** 30 Elementtypen (Events mit 13 Event-Definitionen, Tasks, Sub-Prozesse, Call Activities, Gateways, Pools/Lanes, Data Objects/Stores, Artifacts), 4 Beziehungstypen sowie hierarchisches Container-Nesting
 - **Cross-Notation (`Mixed`):** notationsübergreifende Modelle und Beziehungen (z. B. BPMN-Service-Task oder UML-Komponente → ArchiMate `Application Component`) gemeinsam in derselben View

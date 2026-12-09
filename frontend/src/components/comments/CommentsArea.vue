@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relationshipEndLabel } from '@/utils/relationshipEndpoints'
 import { computed, toRef } from 'vue'
 import {
   MessageSquare,
@@ -83,8 +84,8 @@ function resolveTargetInfo(
   if (!rel) {
     return { label: 'Gelöschte Beziehung', subLabel: '' }
   }
-  const src = workspace.elementById.get(rel.sourceElementId)?.title ?? '?'
-  const tgt = workspace.elementById.get(rel.targetElementId)?.title ?? '?'
+  const src = relationshipEndLabel(rel.sourceElementId, rel.sourceRelationshipId, workspace.elementById, workspace.relationshipById)
+  const tgt = relationshipEndLabel(rel.targetElementId, rel.targetRelationshipId, workspace.elementById, workspace.relationshipById)
   return {
     label: `${src} → ${tgt}`,
     subLabel: rel.name ? `${rel.relationshipType} · „${rel.name}“` : rel.relationshipType,

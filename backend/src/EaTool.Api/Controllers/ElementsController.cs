@@ -44,7 +44,7 @@ public sealed class ElementsController : ControllerBase
     {
         var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
 
-        if (string.IsNullOrWhiteSpace(request.Title))
+        if (string.IsNullOrWhiteSpace(request.Title) && !ElementTypes.IsJunction(request.ElementType))
         {
             return BadRequest(new { message = "Element title is required." });
         }
@@ -137,7 +137,7 @@ public sealed class ElementsController : ControllerBase
             ProjectId = projectId,
             PackageId = request.PackageId,
             ElementType = request.ElementType,
-            Title = request.Title.Trim(),
+            Title = request.Title?.Trim() ?? string.Empty,
             Alias = request.Alias ?? string.Empty,
             Description = request.Description ?? string.Empty,
             Notes = request.Notes ?? string.Empty,
@@ -197,6 +197,11 @@ public sealed class ElementsController : ControllerBase
     {
         var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
 
+        await using var graphTransaction = request.ElementType is not null
+            ? await _db.Database.BeginTransactionAsync(ct) : null;
+        if (graphTransaction is not null)
+            await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
+
         // Concurrency isolation: ONLY touch ModelElements and ElementTags; never load or modify ViewNodes.
         var existing = await _db.ModelElements
             .AsNoTracking()
@@ -239,7 +244,7 @@ public sealed class ElementsController : ControllerBase
         var newTitle = existing.Title;
         if (request.Title is not null)
         {
-            if (string.IsNullOrWhiteSpace(request.Title))
+            if (string.IsNullOrWhiteSpace(request.Title) && !ElementTypes.IsJunction(existing.ElementType))
             {
                 return BadRequest(new { message = "Element title cannot be empty." });
             }
@@ -316,6 +321,11 @@ public sealed class ElementsController : ControllerBase
 
             if (!string.Equals(request.ElementType, existing.ElementType, StringComparison.Ordinal))
             {
+                if (ElementTypes.IsJunction(request.ElementType) != ElementTypes.IsJunction(existing.ElementType))
+                {
+                    return BadRequest(new { message = "Du kannst bei einem Konnektor nur zwischen And Junction und Or Junction wechseln." });
+                }
+
                 typeChanged = true;
                 if (string.Equals(existing.ElementType, ElementTypes.ArchiMateApplicationComponent, StringComparison.Ordinal) &&
                     await _db.ApplicationSuccessions.AnyAsync(
@@ -332,7 +342,12 @@ public sealed class ElementsController : ControllerBase
                 {
                     return BadRequest(new { message = syncPointTypeError });
                 }
-                var incidentRels = await _db.ModelRelationships
+                var endpointError = await RelationshipRuleService.ValidateElementTypeChangeForRelationshipEndpointsAsync(
+                    _db, projectId, elementId, request.ElementType, ct);
+                if (endpointError is not null)
+                    return BadRequest(new { message = endpointError });
+
+                var incidentRels = await _db.ModelRelationships.ElementToElement()
                     .AsNoTracking()
                     .Where(r => r.ProjectId == projectId && (r.SourceElementId == elementId || r.TargetElementId == elementId))
                     .Select(r => new
@@ -358,6 +373,17 @@ public sealed class ElementsController : ControllerBase
                             message = $"Cannot change elementType to '{request.ElementType}' because existing relationship '{rel.RelationshipType}' ({effectiveSourceType} -> {effectiveTargetType}) is not allowed by the metamodel."
                         });
                     }
+                }
+
+                var junctionEdges = incidentRels.Where(rel => ElementTypes.IsJunction(rel.SourceType) || ElementTypes.IsJunction(rel.TargetType))
+                    .Select(rel => new JunctionGraphRelationship(rel.Id, rel.SourceElementId!.Value, rel.TargetElementId!.Value, rel.RelationshipType))
+                    .ToList();
+                if (junctionEdges.Count > 0)
+                {
+                    var rules = await RelationshipRuleService.ValidateJunctionChangesAsync(
+                        _db, projectId, junctionEdges, new Dictionary<Guid, string> { [elementId] = request.ElementType }, ct);
+                    if (rules.Errors.FirstOrDefault() is { } violation)
+                        return BadRequest(new { message = violation.Message, code = violation.Code });
                 }
             }
 
@@ -499,7 +525,7 @@ public sealed class ElementsController : ControllerBase
 
         if (request.Tags is not null || clearsExchangedObjects)
         {
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            await using var tx = graphTransaction is null ? await _db.Database.BeginTransactionAsync(ct) : null;
 
             await ExecuteColumnGranularUpdateAsync();
 
@@ -542,12 +568,14 @@ public sealed class ElementsController : ControllerBase
                 }
             }
 
-            await tx.CommitAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
         }
         else
         {
             await ExecuteColumnGranularUpdateAsync();
         }
+
+        if (graphTransaction is not null) await graphTransaction.CommitAsync(ct);
 
         var updated = await _db.ModelElements
             .AsNoTracking()
@@ -645,6 +673,7 @@ public sealed class ElementsController : ControllerBase
         }
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
 
         var nodesToDelete = await _db.ViewNodes
             .Where(n => n.ElementId == elementId)
@@ -656,6 +685,7 @@ public sealed class ElementsController : ControllerBase
             .Where(r => r.ProjectId == projectId && (r.SourceElementId == elementId || r.TargetElementId == elementId))
             .Select(r => r.Id)
             .ToListAsync(ct);
+        relIds = await RelationshipCascadeHelper.CollectRelationshipsAsync(_db, projectId, relIds, ct);
 
         var affectedFlowRelIds = await _db.RelationshipExchangedObjects
             .AsNoTracking()
@@ -698,7 +728,7 @@ public sealed class ElementsController : ControllerBase
                 reparentedChildren = childNodes.Select(c => c.ToDto()).ToList();
             }
 
-            await _db.ViewEdges.Where(e => nodeIds.Contains(e.SourceNodeId) || nodeIds.Contains(e.TargetNodeId)).ExecuteDeleteAsync(ct);
+            await _db.ViewEdges.Where(e => nodeIds.Contains(e.SourceNodeId!.Value) || nodeIds.Contains(e.TargetNodeId!.Value)).ExecuteDeleteAsync(ct);
             await _db.ViewNodes.Where(n => nodeIds.Contains(n.Id)).ExecuteDeleteAsync(ct);
         }
 

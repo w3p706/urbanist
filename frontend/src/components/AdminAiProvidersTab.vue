@@ -72,11 +72,11 @@ defineExpose({ loadProviders })
 function providerDescription(provider: AiProviderId): string {
   switch (provider) {
     case 'OpenAI':
-      return 'GPT-5, GPT-4.1, GPT-4o sowie o3 / o4 Reasoning-Modelle über api.openai.com.'
+      return 'GPT-Modelle von OpenAI, direkt über die OpenAI-API.'
     case 'Anthropic':
-      return 'Claude 4 & 3.7 Modelle mit nativem SSE-Streaming und Extended Thinking.'
+      return 'Claude-Modelle von Anthropic, direkt über die Anthropic-API.'
     case 'Gemini':
-      return 'Google Gemini 2.5 / 3 / 4 Modelle mit integriertem Thinking-Support.'
+      return 'Gemini-Modelle von Google, direkt über die Gemini-API.'
   }
 }
 
@@ -295,8 +295,8 @@ function isEnabledInDb(p: AdminAiProviderConfigDto, modelId: string): boolean {
           <h2>KI-Anbieter &amp; freigegebene Modelle</h2>
           <p>
             Hinterlege gleichzeitig API-Keys für <strong>OpenAI</strong>, <strong>Anthropic</strong>
-            und <strong>Google Gemini</strong>. Die Schlüssel werden mit AES-256-GCM verschlüsselt
-            in PostgreSQL gespeichert. Sobald ein Key hinterlegt ist, werden die verfügbaren Modelle
+            und <strong>Google Gemini</strong>. Die Schlüssel werden verschlüsselt
+            gespeichert. Sobald ein Key hinterlegt ist, werden die verfügbaren Modelle
             direkt beim Anbieter abgerufen und können einzeln für den Modell-Chat freigeschaltet werden.
           </p>
         </div>
@@ -437,8 +437,14 @@ function isEnabledInDb(p: AdminAiProviderConfigDto, modelId: string): boolean {
               </label>
 
               <div class="model-badges">
-                <span v-if="m.supportsThinking" class="thinking-pill" title="Unterstützt Thinking / Reasoning">
-                  <Brain :size="11" /> Thinking
+                <span
+                  v-if="m.supportsThinking"
+                  class="thinking-icon"
+                  role="img"
+                  title="Unterstützt Thinking / Reasoning"
+                  aria-label="Unterstützt Thinking / Reasoning"
+                >
+                  <Brain :size="13" />
                 </span>
 
                 <button
@@ -493,7 +499,7 @@ function isEnabledInDb(p: AdminAiProviderConfigDto, modelId: string): boolean {
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #6366f1, #2563eb);
+  background: var(--accent);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -697,17 +703,11 @@ function isEnabledInDb(p: AdminAiProviderConfigDto, modelId: string): boolean {
   flex-shrink: 0;
 }
 
-.thinking-pill {
+.thinking-icon {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #f5f3ff;
-  border: 1px solid #ddd6fe;
-  color: #6d28d9;
-  font-size: 10px;
-  font-weight: 600;
+  color: var(--text-muted);
+  opacity: 0.7;
 }
 
 .default-star-btn {

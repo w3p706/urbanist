@@ -89,6 +89,7 @@ public sealed class ArchiMateExchangeImportService
             ["organization"] = ViewTypes.ArchiMateBusiness,
             ["product"] = ViewTypes.ArchiMateBusiness,
             ["service realization"] = ViewTypes.ArchiMateBusiness,
+            ["implementation and deployment"] = ViewTypes.ArchiMateTechnology,
             ["technology"] = ViewTypes.ArchiMateTechnology,
             ["technology usage"] = ViewTypes.ArchiMateTechnology,
             ["physical"] = ViewTypes.ArchiMateTechnology,
@@ -117,6 +118,8 @@ public sealed class ArchiMateExchangeImportService
         {
             "urbanist:workspace",
             "urbanist:shortCode",
+            "urbanist:viewpointId",
+            "urbanist:diagramType",
             "urbanist:catalogEntryId",
             "urbanist:catalogVersion",
             "urbanist:catalogPublisher",
@@ -224,6 +227,7 @@ public sealed class ArchiMateExchangeImportService
             doc,
             workspaceUsers,
             normalizedPolicy,
+            strict,
             dryRun,
             access,
             currentUserId,
@@ -282,6 +286,7 @@ public sealed class ArchiMateExchangeImportService
             }
 
             var doc = parseOutcome.Document;
+            var customViewpoints = await LoadViewpointsAsync(tenantId, ct);
             var teamUsers = await (
                 from m in _db.TeamMembers.AsNoTracking().IgnoreQueryFilters()
                 join u in _db.Users.AsNoTracking() on m.UserId equals u.Id
@@ -306,7 +311,7 @@ public sealed class ArchiMateExchangeImportService
                 existingProjectNames.Add(uniqueName);
 
                 var clusterWarnings = new List<ImportWarningDto>(cluster.ClusterWarnings);
-                var payload = BuildImportPayloadForCluster(cluster, teamUsers, clusterWarnings);
+                var payload = BuildImportPayloadForCluster(cluster, teamUsers, clusterWarnings, customViewpoints);
 
                 var semanticErrors = ModelImportService.ValidatePayloadSemantics(payload);
                 if (semanticErrors.Count > 0)
@@ -468,7 +473,7 @@ public sealed class ArchiMateExchangeImportService
             SkippedEdges: doc.SkippedEdges,
             ClusterWarnings: []);
 
-        var payload = BuildImportPayloadForCluster(cluster, workspaceUsers, warnings);
+        var payload = BuildImportPayloadForCluster(cluster, workspaceUsers, warnings, await LoadWorkspaceViewpointsAsync(projectId, ct));
         var semanticErrors = ModelImportService.ValidatePayloadSemantics(payload);
         if (semanticErrors.Count > 0)
         {
@@ -538,6 +543,7 @@ public sealed class ArchiMateExchangeImportService
         ParsedDocument doc,
         IReadOnlyList<WorkspaceUserRef> workspaceUsers,
         string conflictPolicy,
+        bool strict,
         bool dryRun,
         ProjectAccessResult access,
         Guid? currentUserId,
@@ -561,7 +567,8 @@ public sealed class ArchiMateExchangeImportService
             SkippedEdges: doc.SkippedEdges,
             ClusterWarnings: []);
 
-        var normalizedPayload = BuildImportPayloadForCluster(cluster, workspaceUsers, warnings, warnMissingExchangedObjects: false);
+        var normalizedPayload = BuildImportPayloadForCluster(cluster, workspaceUsers, warnings,
+            await LoadWorkspaceViewpointsAsync(projectId, ct), warnMissingExchangedObjects: false);
         var semanticErrors = ModelImportService.ValidatePayloadSemantics(normalizedPayload);
         if (semanticErrors.Count > 0)
         {
@@ -786,7 +793,7 @@ public sealed class ArchiMateExchangeImportService
             }
 
             // Step 2: Semantic Match (ElementType, Title) when unique against pre-existing workspace elements
-            if (matched is null && !skipSemanticStep)
+            if (matched is null && !skipSemanticStep && !ElementTypes.IsJunction(impEl.ElementType))
             {
                 var trimmedTitle = impEl.Title.Trim();
                 var candidates = preExistingElements
@@ -1130,14 +1137,18 @@ public sealed class ArchiMateExchangeImportService
         foreach (var impRel in normalizedPayload.Relationships)
         {
             var pr = parsedRelById[impRel.Id];
-            var srcEl = resolvedElementByParsedId[impRel.SourceElementId];
-            var tgtEl = resolvedElementByParsedId[impRel.TargetElementId];
+            var sourceElementId = impRel.SourceElementId is { } sourceElement ? resolvedElementByParsedId[sourceElement].Id : (Guid?)null;
+            var targetElementId = impRel.TargetElementId is { } targetElement ? resolvedElementByParsedId[targetElement].Id : (Guid?)null;
+            var sourceRelationshipId = impRel.SourceRelationshipId is { } sourceRelationship ? resolvedRelationshipByParsedId[sourceRelationship].Id : (Guid?)null;
+            var targetRelationshipId = impRel.TargetRelationshipId is { } targetRelationship ? resolvedRelationshipByParsedId[targetRelationship].Id : (Guid?)null;
 
             ModelRelationship? matchedRel = null;
             if (pr.HasUrbanistGuid &&
                 existingRelById.TryGetValue(impRel.Id, out var idRel) &&
-                idRel.SourceElementId == srcEl.Id &&
-                idRel.TargetElementId == tgtEl.Id &&
+                idRel.SourceElementId == sourceElementId &&
+                idRel.TargetElementId == targetElementId &&
+                idRel.SourceRelationshipId == sourceRelationshipId &&
+                idRel.TargetRelationshipId == targetRelationshipId &&
                 string.Equals(idRel.RelationshipType, impRel.RelationshipType, StringComparison.Ordinal))
             {
                 matchedRel = idRel;
@@ -1147,8 +1158,10 @@ public sealed class ArchiMateExchangeImportService
             {
                 var normalizedRelName = (impRel.Name ?? string.Empty).Trim();
                 matchedRel = existingRelationships.FirstOrDefault(r =>
-                    r.SourceElementId == srcEl.Id &&
-                    r.TargetElementId == tgtEl.Id &&
+                    r.SourceElementId == sourceElementId &&
+                    r.TargetElementId == targetElementId &&
+                r.SourceRelationshipId == sourceRelationshipId &&
+                r.TargetRelationshipId == targetRelationshipId &&
                     string.Equals(r.RelationshipType, impRel.RelationshipType, StringComparison.Ordinal) &&
                     string.Equals((r.Name ?? string.Empty).Trim(), normalizedRelName, StringComparison.OrdinalIgnoreCase));
             }
@@ -1165,8 +1178,10 @@ public sealed class ArchiMateExchangeImportService
             {
                 Id = newRelId,
                 ProjectId = projectId,
-                SourceElementId = srcEl.Id,
-                TargetElementId = tgtEl.Id,
+                SourceElementId = sourceElementId,
+                TargetElementId = targetElementId,
+                SourceRelationshipId = sourceRelationshipId,
+                TargetRelationshipId = targetRelationshipId,
                 RelationshipType = impRel.RelationshipType,
                 Name = impRel.Name ?? string.Empty,
                 Description = impRel.Description ?? string.Empty,
@@ -1232,6 +1247,51 @@ public sealed class ArchiMateExchangeImportService
             existingRelationships.Add(createdRel);
             existingRelById[newRelId] = createdRel;
             resolvedRelationshipByParsedId[impRel.Id] = createdRel;
+        }
+
+        await using var tx = dryRun ? null : await _db.Database.BeginTransactionAsync(ct);
+        if (tx is not null && normalizedPayload.Viewpoints is { Count: > 0 })
+        {
+            await new ViewpointService(_db).LockWorkspaceTenantAsync(projectId, ct);
+            var currentDefinitions = await LoadWorkspaceViewpointsAsync(projectId, ct);
+            foreach (var importedView in normalizedPayload.Views)
+            {
+                if (importedView.ViewpointId is not { } id || ArchiMateExampleViewpoints.ById.ContainsKey(id) ||
+                    currentDefinitions.ContainsKey(id)) continue;
+                var source = parsedViewById[importedView.Id];
+                importedView.ViewpointId = ResolveViewpoint(source, currentDefinitions, warnings);
+            }
+        }
+        var skippedRelationships = doc.SkippedRelationships;
+        var skippedEdges = doc.SkippedEdges;
+        var newElementTypes = newElements.ToDictionary(element => element.Id, element => element.ElementType);
+        while (newRelationships.Count > 0)
+        {
+            var junctionRules = await RelationshipRuleService.ValidateJunctionChangesAsync(
+                _db, projectId, newRelationships.Where(relationship => relationship.IsElementToElement()).Select(JunctionGraphRelationship.From).ToList(), newElementTypes, ct);
+            if (junctionRules.Errors.Count == 0) break;
+
+            var violations = junctionRules.Errors.SelectMany(error => error.RelationshipIds.Select(id => (Id: id, error.Message)))
+                .ToLookup(item => item.Id, item => item.Message);
+            var skipped = resolvedRelationshipByParsedId.Where(entry => violations.Contains(entry.Value.Id) &&
+                newRelationships.Contains(entry.Value)).ToList();
+
+            if (strict || skipped.Count == 0)
+            {
+                return ArchiMateImportOutcome.Fail(StatusCodes.Status400BadRequest, "Die Konnektorprüfung beim Zusammenführen ist fehlgeschlagen.",
+                    junctionRules.Errors.Select(error => new ImportErrorDto(
+                        "/model/relationships", error.RelationshipIds[0].ToString("D"), error.Message)).ToList());
+            }
+
+            foreach (var (parsedId, relationship) in skipped)
+            {
+                var parsed = parsedRelById[parsedId];
+                resolvedRelationshipByParsedId.Remove(parsedId);
+                warnings.Add(new ImportWarningDto("JUNCTION_RULE_VIOLATION_SKIPPED", parsed.XPath, parsed.XmlId,
+                    violations[relationship.Id].First()));
+                skippedRelationships++;
+            }
+            newRelationships.RemoveAll(rel => violations.Contains(rel.Id));
         }
 
         // 5. Views, Nodes & Edges
@@ -1307,6 +1367,8 @@ public sealed class ArchiMateExchangeImportService
                     matchedView.Name = impView.Name;
                 }
                 matchedView.ViewType = impView.ViewType;
+                if (pv.ViewpointProperty is not null || pv.ExampleViewpointId.HasValue)
+                    matchedView.ViewpointId = impView.ViewpointId;
                 if (!string.IsNullOrWhiteSpace(impView.Description))
                 {
                     matchedView.Description = impView.Description;
@@ -1366,11 +1428,20 @@ public sealed class ArchiMateExchangeImportService
                     nodesImported++;
                 }
 
+                var edgeIdMap = impView.Edges.ToDictionary(edge => edge.Id,
+                    edge => oldEdgesById.ContainsKey(edge.Id) ? edge.Id : Guid.NewGuid());
                 foreach (var e in impView.Edges)
                 {
-                    var mappedRelId = resolvedRelationshipByParsedId[e.RelationshipId].Id;
-                    var mappedSrcNodeId = nodeIdMap[e.SourceNodeId];
-                    var mappedTgtNodeId = nodeIdMap[e.TargetNodeId];
+                    if (!resolvedRelationshipByParsedId.TryGetValue(e.RelationshipId, out var mappedRelationship))
+                    {
+                        skippedEdges++;
+                        continue;
+                    }
+                    var mappedRelId = mappedRelationship.Id;
+                    var mappedSrcNodeId = e.SourceNodeId is { } sourceNode ? nodeIdMap[sourceNode] : (Guid?)null;
+                    var mappedTgtNodeId = e.TargetNodeId is { } targetNode ? nodeIdMap[targetNode] : (Guid?)null;
+                    var mappedSrcEdgeId = e.SourceEdgeId is { } sourceEdge ? edgeIdMap[sourceEdge] : (Guid?)null;
+                    var mappedTgtEdgeId = e.TargetEdgeId is { } targetEdge ? edgeIdMap[targetEdge] : (Guid?)null;
                     var waypointsJson = DtoMapper.SerializeWaypoints(e.Waypoints);
 
                     // Preserve SourceHandle/TargetHandle when endpoints & bendpoints are unchanged
@@ -1381,12 +1452,14 @@ public sealed class ArchiMateExchangeImportService
                         matchedOldEdge = oldEdges.FirstOrDefault(oe =>
                             oe.RelationshipId == mappedRelId &&
                             oe.SourceNodeId == mappedSrcNodeId &&
-                            oe.TargetNodeId == mappedTgtNodeId);
+                            oe.TargetNodeId == mappedTgtNodeId &&
+                            oe.SourceEdgeId == mappedSrcEdgeId && oe.TargetEdgeId == mappedTgtEdgeId);
                     }
 
                     if (matchedOldEdge is not null &&
                         matchedOldEdge.SourceNodeId == mappedSrcNodeId &&
                         matchedOldEdge.TargetNodeId == mappedTgtNodeId &&
+                        matchedOldEdge.SourceEdgeId == mappedSrcEdgeId && matchedOldEdge.TargetEdgeId == mappedTgtEdgeId &&
                         string.Equals(matchedOldEdge.WaypointsJson, waypointsJson, StringComparison.Ordinal))
                     {
                         srcHandle = matchedOldEdge.SourceHandle;
@@ -1395,11 +1468,13 @@ public sealed class ArchiMateExchangeImportService
 
                     newViewEdges.Add(new ViewEdge
                     {
-                        Id = oldEdgesById.ContainsKey(e.Id) ? e.Id : Guid.NewGuid(),
+                        Id = edgeIdMap[e.Id],
                         ViewId = matchedView.Id,
                         RelationshipId = mappedRelId,
                         SourceNodeId = mappedSrcNodeId,
                         TargetNodeId = mappedTgtNodeId,
+                        SourceEdgeId = mappedSrcEdgeId,
+                        TargetEdgeId = mappedTgtEdgeId,
                         SourceHandle = srcHandle,
                         TargetHandle = tgtHandle,
                         WaypointsJson = waypointsJson
@@ -1437,6 +1512,7 @@ public sealed class ArchiMateExchangeImportService
                 ShortCode = shortCode,
                 Name = uniqueViewName,
                 ViewType = impView.ViewType,
+                ViewpointId = impView.ViewpointId,
                 Description = impView.Description ?? string.Empty,
                 Status = viewStatus,
                 IsLocked = false,
@@ -1472,15 +1548,23 @@ public sealed class ArchiMateExchangeImportService
                 nodesImported++;
             }
 
+            var newEdgeIdMap = impView.Edges.ToDictionary(edge => edge.Id, _ => Guid.NewGuid());
             foreach (var e in impView.Edges)
             {
+                if (!resolvedRelationshipByParsedId.TryGetValue(e.RelationshipId, out var mappedRelationship))
+                {
+                    skippedEdges++;
+                    continue;
+                }
                 newViewEdges.Add(new ViewEdge
                 {
-                    Id = Guid.NewGuid(),
+                    Id = newEdgeIdMap[e.Id],
                     ViewId = newViewId,
-                    RelationshipId = resolvedRelationshipByParsedId[e.RelationshipId].Id,
-                    SourceNodeId = newNodeIdMap[e.SourceNodeId],
-                    TargetNodeId = newNodeIdMap[e.TargetNodeId],
+                    RelationshipId = mappedRelationship.Id,
+                    SourceNodeId = e.SourceNodeId is { } sourceNode ? newNodeIdMap[sourceNode] : null,
+                    TargetNodeId = e.TargetNodeId is { } targetNode ? newNodeIdMap[targetNode] : null,
+                    SourceEdgeId = e.SourceEdgeId is { } sourceEdge ? newEdgeIdMap[sourceEdge] : null,
+                    TargetEdgeId = e.TargetEdgeId is { } targetEdge ? newEdgeIdMap[targetEdge] : null,
                     SourceHandle = e.SourceHandle,
                     TargetHandle = e.TargetHandle,
                     WaypointsJson = DtoMapper.SerializeWaypoints(e.Waypoints)
@@ -1505,15 +1589,14 @@ public sealed class ArchiMateExchangeImportService
                 RelationshipsMatched: relationshipsMatched,
                 ViewsUpdated: viewsUpdated,
                 SkippedElements: doc.SkippedElements,
-                SkippedRelationships: doc.SkippedRelationships,
+                SkippedRelationships: skippedRelationships,
                 SkippedViews: skippedViews,
                 SkippedNodes: doc.SkippedNodes,
-                SkippedEdges: doc.SkippedEdges,
+                SkippedEdges: skippedEdges,
                 DryRun: true,
                 Warnings: warnings));
         }
 
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
         try
         {
             if (newRoots.Count > 0)
@@ -1599,11 +1682,11 @@ public sealed class ArchiMateExchangeImportService
             }
 
             await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
+            await tx!.CommitAsync(ct);
         }
         catch (DbUpdateException ex)
         {
-            await tx.RollbackAsync(ct);
+            await tx!.RollbackAsync(ct);
             return ArchiMateImportOutcome.Fail(
                 StatusCodes.Status400BadRequest,
                 "Speichern der Merge-Änderungen ist fehlgeschlagen; der Import wurde vollständig zurückgerollt.",
@@ -1635,10 +1718,10 @@ public sealed class ArchiMateExchangeImportService
             RelationshipsMatched: relationshipsMatched,
             ViewsUpdated: viewsUpdated,
             SkippedElements: doc.SkippedElements,
-            SkippedRelationships: doc.SkippedRelationships,
+            SkippedRelationships: skippedRelationships,
             SkippedViews: skippedViews,
             SkippedNodes: doc.SkippedNodes,
-            SkippedEdges: doc.SkippedEdges,
+            SkippedEdges: skippedEdges,
             DryRun: false,
             Warnings: warnings));
     }
@@ -1758,21 +1841,19 @@ public sealed class ArchiMateExchangeImportService
                 {
                     skippedElements++;
                     skippedElementXmlIds.Add(xmlId);
-                    var isJunction = rawType is "AndJunction" or "OrJunction" or "Junction";
-                    warnings.Add(new ImportWarningDto(
-                        Code: isJunction ? "UNSUPPORTED_JUNCTION_SKIPPED" : "UNKNOWN_ELEMENT_TYPE_SKIPPED",
-                        XPath: xpath,
-                        ExternalId: xmlId,
-                        Message: isJunction
-                            ? $"Junction-Element „{xmlId}“ ({rawType}) wird vom Domain-Metamodell nicht unterstützt und wurde übersprungen."
-                            : $"Element „{xmlId}“ mit unbekanntem Typ „{(string.IsNullOrEmpty(rawType) ? "(leer)" : rawType)}“ wurde übersprungen."));
+                    warnings.Add(new ImportWarningDto("UNKNOWN_ELEMENT_TYPE_SKIPPED", xpath, xmlId,
+                        $"Element „{xmlId}“ mit unbekanntem Typ „{rawType}“ wurde übersprungen."));
                     continue;
                 }
 
                 var elGuid = ResolveId(xmlId, "element", "el-", out var hasUrbanistGuid);
                 var rawTitle = SelectPreferredText(xEl, ArchiNs + "name")?.Trim();
                 var hasExplicitName = !string.IsNullOrWhiteSpace(rawTitle);
-                if (!hasExplicitName)
+                if (!hasExplicitName && ElementTypes.IsJunction(elementType))
+                {
+                    rawTitle = string.Empty;
+                }
+                else if (!hasExplicitName)
                 {
                     rawTitle = "Unbenannt";
                     warnings.Add(new ImportWarningDto("MISSING_ELEMENT_NAME", xpath, xmlId,
@@ -1832,10 +1913,8 @@ public sealed class ArchiMateExchangeImportService
                 .Cast<string>()
                 .ToHashSet(StringComparer.Ordinal);
 
-            var relIdx = 0;
-            foreach (var xRel in xRelsContainer.Elements(ArchiNs + "relationship"))
+            foreach (var (xRel, relIdx) in OrderXmlEndpoints(xRelsContainer.Elements(ArchiNs + "relationship")))
             {
-                relIdx++;
                 var xpath = $"/model/relationships/relationship[{relIdx}]";
                 var xmlId = xRel.Attribute("identifier")?.Value?.Trim();
                 if (string.IsNullOrEmpty(xmlId))
@@ -1872,23 +1951,22 @@ public sealed class ArchiMateExchangeImportService
                     continue;
                 }
 
-                if (!elementsByXmlId.TryGetValue(srcRef, out var srcEl) || !elementsByXmlId.TryGetValue(tgtRef, out var tgtEl))
+                elementsByXmlId.TryGetValue(srcRef, out var srcEl);
+                elementsByXmlId.TryGetValue(tgtRef, out var tgtEl);
+                relationshipsByXmlId.TryGetValue(srcRef, out var srcRel);
+                relationshipsByXmlId.TryGetValue(tgtRef, out var tgtRel);
+                if ((srcEl is null && srcRel is null) || (tgtEl is null && tgtRel is null))
                 {
                     skippedRelationships++;
                     skippedRelXmlIds.Add(xmlId);
 
                     var pointsToRelationship = rawRelXmlIds.Contains(srcRef) || rawRelXmlIds.Contains(tgtRef);
                     var pointsToSkippedElement = skippedElementXmlIds.Contains(srcRef) || skippedElementXmlIds.Contains(tgtRef);
-                    var code = pointsToRelationship
-                        ? "RELATIONSHIP_TO_RELATIONSHIP_SKIPPED"
-                        : pointsToSkippedElement
-                            ? "RELATIONSHIP_SKIPPED_ENDPOINT"
-                            : "RELATIONSHIP_MISSING_ENDPOINT";
-                    var detail = pointsToRelationship
-                        ? $"Beziehung „{xmlId}“ ({relType}) verknüpft eine andere Beziehung und wurde übersprungen."
-                        : pointsToSkippedElement
-                            ? $"Beziehung „{xmlId}“ ({relType}) verweist auf ein übersprungenes Element (z. B. Junction) und wurde übersprungen."
-                            : $"Beziehung „{xmlId}“ ({relType}) verweist auf ein nicht vorhandenes Element („{srcRef}“ -> „{tgtRef}“) und wurde übersprungen.";
+                    var code = pointsToRelationship ? "RELATIONSHIP_TO_RELATIONSHIP_SKIPPED"
+                        : pointsToSkippedElement ? "RELATIONSHIP_SKIPPED_ENDPOINT" : "RELATIONSHIP_MISSING_ENDPOINT";
+                    var detail = $"Beziehung „{xmlId}“ ({relType}) verweist auf einen fehlenden oder ungültigen Endpunkt („{srcRef}“ → „{tgtRef}“).";
+                    if (strict && pointsToRelationship)
+                        return ParseOutcome.Fail("Strenge Beziehungsprüfung fehlgeschlagen.", [new ImportErrorDto(xpath, xmlId, detail)]);
 
                     warnings.Add(new ImportWarningDto(code, xpath, xmlId, detail));
                     continue;
@@ -2008,10 +2086,10 @@ public sealed class ArchiMateExchangeImportService
                 }
 
                 // Matrix & Self-loop validation (D1)
-                var isSelfLoop = srcEl.Id == tgtEl.Id;
-                var matrixValid = ArchiMateRelationshipMatrix.ValidateRelationship(
-                    srcEl.ElementType,
-                    tgtEl.ElementType,
+                var isSelfLoop = srcEl is not null && srcEl.Id == tgtEl?.Id;
+                var matrixValid = ArchiMateRelationshipEndpointRules.ValidateRelationship(
+                    srcEl is null ? RelationshipEndpointType.ForRelationship(true) : RelationshipEndpointType.ForElement(srcEl.ElementType),
+                    tgtEl is null ? RelationshipEndpointType.ForRelationship(true) : RelationshipEndpointType.ForElement(tgtEl.ElementType),
                     relType,
                     accessType,
                     influenceModifier,
@@ -2025,8 +2103,8 @@ public sealed class ArchiMateExchangeImportService
                 if (isSelfLoop || !matrixValid)
                 {
                     var violationMessage = isSelfLoop
-                        ? $"Beziehung „{xmlId}“ ({relType}) ist ein Self-Loop auf „{srcEl.Title}“."
-                        : $"Beziehung „{xmlId}“ ({relType}) zwischen „{srcEl.Title}“ ({srcEl.ElementType}) und „{tgtEl.Title}“ ({tgtEl.ElementType}) verstösst gegen die ArchiMate-Beziehungsmatrix: {relError}";
+                        ? $"Beziehung „{xmlId}“ ({relType}) ist ein Self-Loop auf „{srcEl?.Title}“."
+                        : $"Beziehung „{xmlId}“ ({relType}) zwischen „{srcEl?.Title ?? srcRef}“ und „{tgtEl?.Title ?? tgtRef}“ verstösst gegen die ArchiMate-Beziehungsmatrix: {relError}";
 
                     if (strict)
                     {
@@ -2051,8 +2129,10 @@ public sealed class ArchiMateExchangeImportService
                     HasUrbanistGuid: relHasUrbanistGuid,
                     XmlId: xmlId,
                     XPath: xpath,
-                    SourceElementId: srcEl.Id,
-                    TargetElementId: tgtEl.Id,
+                    SourceElementId: srcEl?.Id,
+                    TargetElementId: tgtEl?.Id,
+                    SourceRelationshipId: srcEl is null ? srcRel?.Id : null,
+                    TargetRelationshipId: tgtEl is null ? tgtRel?.Id : null,
                     RelationshipType: relType,
                     Name: relName,
                     Description: relDoc,
@@ -2070,6 +2150,60 @@ public sealed class ArchiMateExchangeImportService
                 }
             }
         }
+
+        var parsedElementTypes = elements.GroupBy(element => element.Id)
+            .ToDictionary(group => group.Key, group => group.First().ElementType);
+        while (true)
+        {
+            var junctionRules = ArchiMateJunctionRules.Validate(parsedElementTypes, relationships.Where(rel => rel.SourceElementId.HasValue && rel.TargetElementId.HasValue).Select(rel =>
+                new JunctionGraphRelationship(rel.Id, rel.SourceElementId!.Value, rel.TargetElementId!.Value, rel.RelationshipType)));
+            if (junctionRules.Errors.Count == 0)
+            {
+                foreach (var element in elements.Where(element => junctionRules.IncompleteJunctionIds.Contains(element.Id)))
+                {
+                    warnings.Add(new ImportWarningDto("JUNCTION_INCOMPLETE", element.XPath, element.XmlId,
+                        "Der Konnektor braucht mindestens eine eingehende und eine ausgehende Beziehung desselben Typs."));
+                }
+                break;
+            }
+
+            var violationsByRelationship = junctionRules.Errors.SelectMany(error =>
+                error.RelationshipIds.Select(id => (Id: id, error.Message))).ToLookup(item => item.Id, item => item.Message);
+            var invalidRelationships = relationships.Where(rel => violationsByRelationship.Contains(rel.Id)).ToList();
+            if (strict)
+            {
+                return ParseOutcome.Fail("Strenge Beziehungsprüfung fehlgeschlagen.", invalidRelationships.Select(rel =>
+                    new ImportErrorDto(rel.XPath, rel.XmlId, violationsByRelationship[rel.Id].First())).ToList());
+            }
+
+            foreach (var rel in invalidRelationships)
+            {
+                relationshipsByXmlId.Remove(rel.XmlId);
+                skippedRelXmlIds.Add(rel.XmlId);
+                skippedRelationships++;
+                warnings.Add(new ImportWarningDto("JUNCTION_RULE_VIOLATION_SKIPPED", rel.XPath, rel.XmlId,
+                    violationsByRelationship[rel.Id].First()));
+            }
+            relationships.RemoveAll(rel => violationsByRelationship.Contains(rel.Id));
+        }
+
+        var retainedRelationshipIds = new HashSet<Guid>();
+        relationships.RemoveAll(relationship =>
+        {
+            var dependency = relationship.SourceRelationshipId ?? relationship.TargetRelationshipId;
+            if (dependency is null || retainedRelationshipIds.Contains(dependency.Value))
+            {
+                retainedRelationshipIds.Add(relationship.Id);
+                return false;
+            }
+
+            relationshipsByXmlId.Remove(relationship.XmlId);
+            skippedRelXmlIds.Add(relationship.XmlId);
+            skippedRelationships++;
+            warnings.Add(new ImportWarningDto("RELATIONSHIP_TO_RELATIONSHIP_SKIPPED", relationship.XPath,
+                relationship.XmlId, "Die referenzierte Beziehung wurde übersprungen."));
+            return true;
+        });
 
         // Views
         var views = new List<ParsedView>();
@@ -2122,6 +2256,7 @@ public sealed class ArchiMateExchangeImportService
                 string? viewStatus = null;
                 string? viewOwnerRaw = null;
                 string? viewWorkspaceProp = null;
+                string? viewpointProperty = null;
 
                 foreach (var prop in viewProps)
                 {
@@ -2142,6 +2277,15 @@ public sealed class ArchiMateExchangeImportService
                     else if (string.Equals(prop.Name, "urbanist:owner", StringComparison.OrdinalIgnoreCase))
                     {
                         viewOwnerRaw = prop.Value;
+                    }
+                    else if (string.Equals(prop.Name, "urbanist:viewpointId", StringComparison.OrdinalIgnoreCase))
+                    {
+                        viewpointProperty = prop.Value;
+                    }
+                    else if (string.Equals(prop.Name, "urbanist:diagramType", StringComparison.OrdinalIgnoreCase) &&
+                             ViewTypes.IsArchiMate(prop.Value))
+                    {
+                        viewType = prop.Value;
                     }
                     else if (string.Equals(prop.Name, "urbanist:workspace", StringComparison.OrdinalIgnoreCase))
                     {
@@ -2247,10 +2391,9 @@ public sealed class ArchiMateExchangeImportService
 
                 ParseNodesRecursive(xView.Elements(ArchiNs + "node"), xpath, null, 0d, 0d);
 
-                var connIdx = 0;
-                foreach (var xConn in xView.Elements(ArchiNs + "connection"))
+                var viewEdgesByXmlId = new Dictionary<string, ParsedViewEdge>(StringComparer.Ordinal);
+                foreach (var (xConn, connIdx) in OrderXmlEndpoints(xView.Elements(ArchiNs + "connection")))
                 {
-                    connIdx++;
                     var connXPath = $"{xpath}/connection[{connIdx}]";
                     var connXmlId = xConn.Attribute("identifier")?.Value?.Trim();
                     var connType = StripTypePrefix(xConn.Attribute(XsiNs + "type")?.Value);
@@ -2277,8 +2420,7 @@ public sealed class ArchiMateExchangeImportService
                     }
 
                     if (!relationshipsByXmlId.TryGetValue(relRef!, out var rel) ||
-                        string.IsNullOrEmpty(srcNodeRef) || !viewNodesByXmlId.TryGetValue(srcNodeRef, out var srcNode) ||
-                        string.IsNullOrEmpty(tgtNodeRef) || !viewNodesByXmlId.TryGetValue(tgtNodeRef, out var tgtNode))
+                        string.IsNullOrEmpty(srcNodeRef) || string.IsNullOrEmpty(tgtNodeRef))
                     {
                         skippedEdges++;
                         warnings.Add(new ImportWarningDto("EDGE_SKIPPED_MISSING_REF", connXPath, connXmlId,
@@ -2286,10 +2428,20 @@ public sealed class ArchiMateExchangeImportService
                         continue;
                     }
 
-                    if (srcNode.ElementId != rel.SourceElementId || tgtNode.ElementId != rel.TargetElementId)
+                    viewNodesByXmlId.TryGetValue(srcNodeRef, out var srcNode);
+                    viewNodesByXmlId.TryGetValue(tgtNodeRef, out var tgtNode);
+                    viewEdgesByXmlId.TryGetValue(srcNodeRef, out var srcEdge);
+                    viewEdgesByXmlId.TryGetValue(tgtNodeRef, out var tgtEdge);
+                    var sourceMatches = rel.SourceElementId is { } sourceElement
+                        ? srcNode?.ElementId == sourceElement : srcEdge is not null && srcEdge.RelationshipId == rel.SourceRelationshipId;
+                    var targetMatches = rel.TargetElementId is { } targetElement
+                        ? tgtNode?.ElementId == targetElement : tgtEdge is not null && tgtEdge.RelationshipId == rel.TargetRelationshipId;
+                    if (!sourceMatches || !targetMatches)
                     {
                         skippedEdges++;
-                        warnings.Add(new ImportWarningDto("EDGE_ENDPOINT_MISMATCH", connXPath, connXmlId,
+                        var code = (srcNode is null && srcEdge is null) || (tgtNode is null && tgtEdge is null)
+                            ? "EDGE_SKIPPED_MISSING_REF" : "EDGE_ENDPOINT_MISMATCH";
+                        warnings.Add(new ImportWarningDto(code, connXPath, connXmlId,
                             $"Verbindung „{connXmlId ?? "(ohne ID)"}“ in View „{rawViewName}“ stimmt nicht mit den Endpunkten von Beziehung „{relRef}“ überein und wurde übersprungen."));
                         continue;
                     }
@@ -2306,12 +2458,16 @@ public sealed class ArchiMateExchangeImportService
 
                     var effectiveConnId = string.IsNullOrEmpty(connXmlId) ? $"conn-auto-{connIdx}" : connXmlId;
                     var edgeGuid = ResolveId(effectiveConnId, $"conn:{xmlId}", "conn-", out _);
-                    viewEdges.Add(new ParsedViewEdge(
+                    var parsedEdge = new ParsedViewEdge(
                         Id: edgeGuid,
                         RelationshipId: rel.Id,
-                        SourceNodeId: srcNode.Id,
-                        TargetNodeId: tgtNode.Id,
-                        Waypoints: waypoints.Count > 0 ? waypoints : null));
+                        SourceNodeId: rel.SourceElementId.HasValue ? srcNode?.Id : null,
+                        TargetNodeId: rel.TargetElementId.HasValue ? tgtNode?.Id : null,
+                        Waypoints: waypoints.Count > 0 ? waypoints : null,
+                        SourceEdgeId: rel.SourceRelationshipId.HasValue ? srcEdge?.Id : null,
+                        TargetEdgeId: rel.TargetRelationshipId.HasValue ? tgtEdge?.Id : null);
+                    if (viewEdgesByXmlId.TryAdd(effectiveConnId, parsedEdge))
+                        viewEdges.Add(parsedEdge);
                 }
 
                 var viewGuid = ResolveId(xmlId, "view", "view-", out var viewHasUrbanistGuid);
@@ -2327,6 +2483,9 @@ public sealed class ArchiMateExchangeImportService
                     Status: viewStatus,
                     OwnerRaw: viewOwnerRaw,
                     WorkspaceProp: viewWorkspaceProp,
+                    ViewpointProperty: viewpointProperty,
+                    ExampleViewpointId: ArchiMateExampleViewpoints.FindByName(
+                        rawViewpoint is null ? null : NormalizeViewpointKey(rawViewpoint))?.Id,
                     Nodes: viewNodes,
                     Edges: viewEdges);
 
@@ -3127,22 +3286,27 @@ public sealed class ArchiMateExchangeImportService
 
         // Filter relationships per cluster; skip cross-workspace relationships
         var skippedRelIdsGlobal = new HashSet<Guid>();
+        var relationshipToCluster = new Dictionary<Guid, SplitClusterBuilder>();
         foreach (var rel in doc.Relationships)
         {
-            var srcCluster = elementToCluster[rel.SourceElementId];
-            var tgtCluster = elementToCluster[rel.TargetElementId];
-            if (!ReferenceEquals(srcCluster, tgtCluster))
+            var srcCluster = rel.SourceElementId is { } sourceElement ? elementToCluster[sourceElement]
+                : relationshipToCluster.GetValueOrDefault(rel.SourceRelationshipId!.Value);
+            var tgtCluster = rel.TargetElementId is { } targetElement ? elementToCluster[targetElement]
+                : relationshipToCluster.GetValueOrDefault(rel.TargetRelationshipId!.Value);
+            if (srcCluster is null || tgtCluster is null || !ReferenceEquals(srcCluster, tgtCluster))
             {
                 crossWorkspaceSkippedRels++;
                 skippedRelIdsGlobal.Add(rel.Id);
-                var msg = $"Workspace-übergreifende Beziehung „{rel.XmlId}“ ({rel.RelationshipType}) zwischen „{srcCluster.Name}“ und „{tgtCluster.Name}“ wurde übersprungen.";
+                var msg = $"Workspace-übergreifende Beziehung „{rel.XmlId}“ ({rel.RelationshipType}) zwischen „{srcCluster?.Name ?? "…"}“ und „{tgtCluster?.Name ?? "…"}“ wurde übersprungen.";
                 warnings.Add(new ImportWarningDto("CROSS_WORKSPACE_RELATIONSHIP_SKIPPED", rel.XPath, rel.XmlId, msg));
-                srcCluster.ClusterWarnings.Add(new ImportWarningDto("CROSS_WORKSPACE_RELATIONSHIP_SKIPPED", rel.XPath, rel.XmlId, msg));
-                srcCluster.SkippedRelationships++;
+                var warningCluster = srcCluster ?? tgtCluster ?? primaryCluster;
+                warningCluster.ClusterWarnings.Add(new ImportWarningDto("CROSS_WORKSPACE_RELATIONSHIP_SKIPPED", rel.XPath, rel.XmlId, msg));
+                warningCluster.SkippedRelationships++;
                 continue;
             }
 
             srcCluster.Relationships.Add(rel);
+            relationshipToCluster[rel.Id] = srcCluster;
         }
 
         // Filter view nodes & edges per cluster if referencing another cluster or skipped relationship
@@ -3185,17 +3349,21 @@ public sealed class ArchiMateExchangeImportService
                         : n).ToList();
 
                 var validEdges = new List<ParsedViewEdge>(vw.Edges.Count);
+                var validEdgeIds = new HashSet<Guid>();
                 var skippedClusterEdges = 0;
                 foreach (var e in vw.Edges)
                 {
                     if (skippedRelIdsGlobal.Contains(e.RelationshipId) ||
-                        !validNodeIds.Contains(e.SourceNodeId) ||
-                        !validNodeIds.Contains(e.TargetNodeId))
+                        (e.SourceNodeId is { } sourceNode && !validNodeIds.Contains(sourceNode)) ||
+                        (e.TargetNodeId is { } targetNode && !validNodeIds.Contains(targetNode)) ||
+                        (e.SourceEdgeId is { } sourceEdge && !validEdgeIds.Contains(sourceEdge)) ||
+                        (e.TargetEdgeId is { } targetEdge && !validEdgeIds.Contains(targetEdge)))
                     {
                         skippedClusterEdges++;
                         continue;
                     }
                     validEdges.Add(e);
+                    validEdgeIds.Add(e.Id);
                 }
 
                 c.SkippedNodes += skippedClusterNodes;
@@ -3224,10 +3392,36 @@ public sealed class ArchiMateExchangeImportService
         return resultClusters;
     }
 
+    private async Task<IReadOnlyDictionary<Guid, ImportViewpoint>> LoadWorkspaceViewpointsAsync(Guid projectId, CancellationToken ct)
+    {
+        var tenantId = await new ViewpointService(_db).GetTenantIdAsync(projectId, ct);
+        return await LoadViewpointsAsync(tenantId, ct);
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, ImportViewpoint>> LoadViewpointsAsync(Guid tenantId, CancellationToken ct)
+    {
+        var definitions = await _db.Viewpoints.AsNoTracking().Where(v => v.TenantId == tenantId).ToListAsync(ct);
+        return definitions.ToDictionary(v => v.Id, ViewpointService.ToExport);
+    }
+
+    private static Guid? ResolveViewpoint(ParsedView view, IReadOnlyDictionary<Guid, ImportViewpoint> customViewpoints,
+        List<ImportWarningDto> warnings)
+    {
+        if (view.ViewpointProperty is null) return view.ExampleViewpointId;
+        if (string.Equals(view.ViewpointProperty, "none", StringComparison.OrdinalIgnoreCase)) return null;
+        if (Guid.TryParse(view.ViewpointProperty, out var id) &&
+            (ArchiMateExampleViewpoints.ById.ContainsKey(id) || customViewpoints.ContainsKey(id))) return id;
+
+        warnings.Add(new ImportWarningDto("VIEWPOINT_NOT_FOUND", view.XPath, view.XmlId,
+            $"Der Viewpoint „{view.ViewpointProperty}“ existiert in diesem Mandanten nicht. Die View wurde ohne Viewpoint importiert."));
+        return null;
+    }
+
     private ImportPayload BuildImportPayloadForCluster(
         WorkspaceCluster cluster,
         IReadOnlyList<WorkspaceUserRef> workspaceUsers,
         List<ImportWarningDto> warnings,
+        IReadOnlyDictionary<Guid, ImportViewpoint> customViewpoints,
         bool warnMissingExchangedObjects = true)
     {
         var elementsByXmlId = cluster.Elements.ToDictionary(e => e.XmlId, StringComparer.Ordinal);
@@ -3640,6 +3834,8 @@ public sealed class ArchiMateExchangeImportService
                 Id = r.Id,
                 SourceElementId = r.SourceElementId,
                 TargetElementId = r.TargetElementId,
+                SourceRelationshipId = r.SourceRelationshipId,
+                TargetRelationshipId = r.TargetRelationshipId,
                 RelationshipType = r.RelationshipType,
                 Name = r.Name,
                 Description = r.Description,
@@ -3668,6 +3864,7 @@ public sealed class ArchiMateExchangeImportService
                 PackageId = viewPackageMap[vw.Id],
                 Name = vw.Name,
                 ViewType = vw.ViewType,
+                ViewpointId = ResolveViewpoint(vw, customViewpoints, warnings),
                 Description = vw.Description,
                 Status = vw.Status ?? ViewStatuses.Draft,
                 IsLocked = false,
@@ -3688,6 +3885,8 @@ public sealed class ArchiMateExchangeImportService
                     RelationshipId = e.RelationshipId,
                     SourceNodeId = e.SourceNodeId,
                     TargetNodeId = e.TargetNodeId,
+                    SourceEdgeId = e.SourceEdgeId,
+                    TargetEdgeId = e.TargetEdgeId,
                     Waypoints = e.Waypoints
                 }).ToList()
             });
@@ -3706,6 +3905,9 @@ public sealed class ArchiMateExchangeImportService
             Elements = importElements,
             Relationships = importRelationships,
             Views = importViews,
+            Viewpoints = importViews.Where(v => v.ViewpointId.HasValue)
+                .Select(v => v.ViewpointId!.Value).Distinct().Where(customViewpoints.ContainsKey)
+                .Select(id => customViewpoints[id]).ToList(),
             ApplicationPortfolio = appAssessments.Count > 0
                 ? new ImportApplicationPortfolio
                 {
@@ -4364,6 +4566,49 @@ public sealed class ArchiMateExchangeImportService
         }
     }
 
+    private static IEnumerable<(XElement Element, int Index)> OrderXmlEndpoints(IEnumerable<XElement> elements)
+    {
+        var entries = elements.Select((element, index) => (Element: element, Index: index + 1)).ToList();
+        var byId = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (element, index) in entries)
+        {
+            if (element.Attribute("identifier")?.Value.Trim() is { Length: > 0 } id)
+                byId.TryAdd(id, index);
+        }
+
+        var dependencies = new Dictionary<int, int>();
+        var dependents = new Dictionary<int, List<int>>();
+        var ready = new PriorityQueue<int, int>();
+        foreach (var (element, index) in entries)
+        {
+            var references = new[] { element.Attribute("source")?.Value.Trim(), element.Attribute("target")?.Value.Trim() }
+                .OfType<string>().Where(byId.ContainsKey).Select(reference => byId[reference]).Distinct().ToList();
+            dependencies[index] = references.Count;
+            if (references.Count == 0)
+                ready.Enqueue(index, index);
+            foreach (var reference in references)
+            {
+                if (!dependents.TryGetValue(reference, out var list))
+                    dependents[reference] = list = [];
+                list.Add(index);
+            }
+        }
+
+        while (ready.TryDequeue(out var index, out _))
+        {
+            yield return entries[index - 1];
+            foreach (var dependent in dependents.GetValueOrDefault(index) ?? [])
+            {
+                if (--dependencies[dependent] == 0)
+                    ready.Enqueue(dependent, dependent);
+            }
+        }
+
+        // Leave cyclic references unresolved so the caller can report their original XML positions.
+        foreach (var entry in entries.Where(entry => dependencies[entry.Index] > 0))
+            yield return entry;
+    }
+
     private static List<ImportPackage> OrderPackagesTopologically(List<ImportPackage> packages)
     {
         var remaining = new Queue<ImportPackage>(packages);
@@ -4472,8 +4717,10 @@ public sealed class ArchiMateExchangeImportService
         bool HasUrbanistGuid,
         string XmlId,
         string XPath,
-        Guid SourceElementId,
-        Guid TargetElementId,
+        Guid? SourceElementId,
+        Guid? TargetElementId,
+        Guid? SourceRelationshipId,
+        Guid? TargetRelationshipId,
         string RelationshipType,
         string Name,
         string Description,
@@ -4498,11 +4745,13 @@ public sealed class ArchiMateExchangeImportService
     private sealed record ParsedViewEdge(
         Guid Id,
         Guid RelationshipId,
-        Guid SourceNodeId,
-        Guid TargetNodeId,
+        Guid? SourceNodeId,
+        Guid? TargetNodeId,
         List<EdgeWaypointDto>? Waypoints,
         string? SourceHandle = null,
-        string? TargetHandle = null);
+        string? TargetHandle = null,
+        Guid? SourceEdgeId = null,
+        Guid? TargetEdgeId = null);
 
     private sealed record ParsedView(
         Guid Id,
@@ -4516,6 +4765,8 @@ public sealed class ArchiMateExchangeImportService
         string? Status,
         string? OwnerRaw,
         string? WorkspaceProp,
+        string? ViewpointProperty,
+        Guid? ExampleViewpointId,
         List<ParsedViewNode> Nodes,
         List<ParsedViewEdge> Edges);
 

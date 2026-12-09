@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, type CSSProperties } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue'
 import { EdgeLabelRenderer, Position, useVueFlow } from '@vue-flow/core'
 import { MessageSquare } from 'lucide-vue-next'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -30,6 +30,7 @@ export interface EaEdgeData {
   viewId: string
   relationshipId: string
   relationshipType: RelationshipType
+  isViewpointDeviation?: boolean
   isUmlPair?: boolean
   isBpmnPair?: boolean
   sourceIsBpmnActivity?: boolean
@@ -55,6 +56,8 @@ export interface EaEdgeData {
   targetWidth: number
   targetHeight: number
   waypoints: EdgeWaypointDto[]
+  sourceEdgeAnchor?: Point2D
+  targetEdgeAnchor?: Point2D
   sourceAnchorOffset?: Point2D | null
   targetAnchorOffset?: Point2D | null
   routedInteriorPoints?: Point2D[] | null
@@ -81,8 +84,12 @@ const props = defineProps<{
   label?: string
   selected?: boolean
   animated?: boolean
+  trackMidpoint?: boolean
+  showConnectionAnchor?: boolean
   data: EaEdgeData
 }>()
+
+const emit = defineEmits<{ midpoint: [point: Point2D] }>()
 
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
@@ -145,10 +152,10 @@ const visibleWaypoints = computed<EdgeWaypointDto[]>(() => {
 
 const geometry = computed(() =>
   computeParallelEdgePath({
-    sourceX: props.sourceX,
-    sourceY: props.sourceY,
-    targetX: props.targetX,
-    targetY: props.targetY,
+    sourceX: props.data.sourceEdgeAnchor?.x ?? props.sourceX,
+    sourceY: props.data.sourceEdgeAnchor?.y ?? props.sourceY,
+    targetX: props.data.targetEdgeAnchor?.x ?? props.targetX,
+    targetY: props.data.targetEdgeAnchor?.y ?? props.targetY,
     sourcePosition: props.sourcePosition,
     targetPosition: props.targetPosition,
     sourceWidth: props.data.sourceWidth,
@@ -171,6 +178,23 @@ const geometry = computed(() =>
     sequenceY: props.data.sequenceY,
     labelPosition: draftWaypoints.value ? null : props.data.labelPosition,
   }),
+)
+
+const labelY = computed(() => {
+  const { labelX, labelY, midpoint } = geometry.value
+  const coversAnchor = Math.abs(labelX - midpoint.x) < 36 && Math.abs(labelY - midpoint.y) < 24
+  return props.showConnectionAnchor && coversAnchor ? midpoint.y - 24 : labelY
+})
+
+const interactionPath = ref<SVGPathElement | null>(null)
+watch(
+  [() => props.trackMidpoint, () => geometry.value.path, interactionPath],
+  ([track, , path]) => {
+    if (!track || !path) return
+    const point = path.getPointAtLength(path.getTotalLength() / 2)
+    emit('midpoint', { x: point.x, y: point.y })
+  },
+  { flush: 'post' },
 )
 
 // ArchiMate 3.2, OMG UML 2.5.1 & OMG BPMN 2.0.2 Relationship Notation: exact start/end markers
@@ -699,8 +723,20 @@ function onCommentBadgeClick(event: MouseEvent) {
       </marker>
     </defs>
 
+    <path
+      v-if="data.isViewpointDeviation"
+      :d="geometry.path"
+      class="ea-edge-viewpoint-deviation"
+      fill="none"
+      stroke="var(--warning)"
+      stroke-width="8"
+      opacity="0.45"
+      pointer-events="none"
+    />
+
     <!-- Wide invisible hit-area for easy selection and double-click waypoint insertion -->
     <path
+      ref="interactionPath"
       :d="geometry.path"
       fill="none"
       stroke="transparent"
@@ -804,7 +840,7 @@ function onCommentBadgeClick(event: MouseEvent) {
       class="ea-edge-label-stack nodrag nopan"
       :class="{ selected: isSelected }"
       :style="{
-        transform: `translate(-50%, -50%) translate(${geometry.labelX}px, ${geometry.labelY}px)`,
+        transform: `translate(-50%, -50%) translate(${geometry.labelX}px, ${labelY}px)`,
       }"
     >
       <div

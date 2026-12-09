@@ -452,6 +452,7 @@ public sealed class McpServerTests
             Assert.Contains("list_workspaces", toolNames);
             Assert.DoesNotContain("create_project", toolNames);
             Assert.Contains("get_model_overview", toolNames);
+            Assert.Contains("list_viewpoints", toolNames);
             Assert.DoesNotContain("list_comments", toolNames);
             Assert.DoesNotContain("create_comment", toolNames);
             Assert.DoesNotContain("update_element_fields", toolNames);
@@ -778,6 +779,12 @@ public sealed class McpServerTests
             newElId = elDoc.RootElement.GetProperty("element").GetProperty("id").GetGuid();
         }
 
+        var (listViewpointsError, listViewpointsDoc) = await CallMcpToolAsync(
+            mcp, "list_viewpoints", new { projectId = fx.ProjectAId, category = "Strategy", includeTypes = false });
+        Assert.False(listViewpointsError);
+        using (listViewpointsDoc)
+            Assert.Equal(5, listViewpointsDoc!.RootElement.GetProperty("viewpoints").GetArrayLength());
+
         // 5. create_relationship -> invalid ArchiMate relationship rejected with allowedRelationshipTypes
         var (badRelErr, badRelDoc) = await CallMcpToolAsync(mcp, "create_relationship", new
         {
@@ -803,10 +810,25 @@ public sealed class McpServerTests
             accessType = AccessTypes.ReadWrite,
             name = "persists"
         });
+        Guid accessRelationshipId;
         using (goodRelDoc)
         {
             Assert.False(goodRelErr);
             Assert.True(goodRelDoc.RootElement.GetProperty("created").GetBoolean());
+            accessRelationshipId = goodRelDoc.RootElement.GetProperty("relationship").GetProperty("id").GetGuid();
+        }
+
+        var (endpointError, endpointDoc) = await CallMcpToolAsync(mcp, "create_relationship", new
+        {
+            projectId = fx.ProjectAId,
+            sourceRelationshipId = accessRelationshipId,
+            targetElementId = newElId,
+            relationshipType = RelationshipTypes.Association
+        });
+        using (endpointDoc)
+        {
+            Assert.False(endpointError);
+            Assert.Equal(accessRelationshipId, endpointDoc.RootElement.GetProperty("relationship").GetProperty("sourceRelationshipId").GetGuid());
         }
 
         // 7. update_element_fields (reuse of AiModelChatTools)

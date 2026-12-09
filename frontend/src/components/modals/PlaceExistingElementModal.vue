@@ -42,10 +42,10 @@ const placedElementIds = computed(() => {
 
 const filteredElements = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return workspace.elements
+  return workspace.viewpointElements
     .filter((el) => {
       const meta = ELEMENT_TYPE_META[el.elementType]
-      if (filterNotation.value !== 'ALL' && meta.notation !== filterNotation.value) {
+      if (!workspace.activeViewpoint && filterNotation.value !== 'ALL' && meta.notation !== filterNotation.value) {
         return false
       }
       if (filterGroup.value) {
@@ -149,7 +149,7 @@ async function placeElement(el: ModelElementDto) {
               </optgroup>
             </select>
 
-            <div class="notation-pills">
+            <div v-if="!workspace.activeViewpoint" class="notation-pills">
               <button
                 type="button"
                 class="pill-btn"

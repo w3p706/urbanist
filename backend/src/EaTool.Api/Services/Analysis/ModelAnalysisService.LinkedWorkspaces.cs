@@ -66,8 +66,8 @@ public sealed partial class ModelAnalysisService
                 var local = new List<(Guid From, Guid To, string Type)>();
                 foreach (var rel in graph.Relationships)
                 {
-                    if (!graph.ElementsById.TryGetValue(rel.SourceElementId, out var source) ||
-                        !graph.ElementsById.TryGetValue(rel.TargetElementId, out var target)) continue;
+                    if (!graph.ElementsById.TryGetValue(rel.SourceElementId!.Value, out var source) ||
+                        !graph.ElementsById.TryGetValue(rel.TargetElementId!.Value, out var target)) continue;
                     foreach (var (from, to, _) in GetImpactPropagationDirections(source, target, rel, root.Id, influence, associations))
                         local.Add(direction == ImpactAnalysisDirections.Upstream
                             ? (to, from, rel.RelationshipType) : (from, to, rel.RelationshipType));

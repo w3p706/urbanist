@@ -26,6 +26,7 @@ import CreateElementModal from '@/components/modals/CreateElementModal.vue'
 import PlaceExistingElementModal from '@/components/modals/PlaceExistingElementModal.vue'
 import CreateRelationshipModal from '@/components/modals/CreateRelationshipModal.vue'
 import QuickSearchModal from '@/components/modals/QuickSearchModal.vue'
+import ViewpointManagerModal from '@/components/modals/ViewpointManagerModal.vue'
 import McpTokensModal from '@/components/modals/McpTokensModal.vue'
 import { useWorkspaceNavigation } from '@/composables/useWorkspaceNavigation'
 import { useDisconnectedNotice } from '@/composables/useDisconnectedNotice'
@@ -93,6 +94,10 @@ const createElementCtx = ref<{ placeInActiveView: boolean; defaultPackageId?: st
 )
 const showPlaceExisting = ref(false)
 const createRelationshipCtx = ref<{
+  sourceRelationshipId?: string
+  sourceEdgeId?: string
+  targetRelationshipId?: string
+  targetEdgeId?: string
   sourceElementId?: string
   targetElementId?: string
   viewId?: string
@@ -105,6 +110,7 @@ const createRelationshipCtx = ref<{
 const catalogMode = ref<'catalog' | 'place' | 'publication' | null>(null)
 const showQuickSearch = ref(false)
 const showMcpModal = ref(false)
+const showViewpointManager = ref(false)
 type LegacyAssessTab = 'scores' | 'recommendation' | 'metadata' | 'exceptions' | 'history'
 
 const { openArea, openModel } = useWorkspaceNavigation()
@@ -370,6 +376,14 @@ const canPlaceInActiveView = () =>
 useRegisterCommands((): CommandAction[] => {
   const mac = isMacPlatform()
   const commands: CommandAction[] = [
+    {
+      id: 'viewpoints.manage',
+      label: workspace.canManageViewpoints ? 'Viewpoints verwalten …' : 'Viewpoints ansehen …',
+      keywords: ['viewpoint', 'zielgruppe', 'anliegen'],
+      group: 'Workspace',
+      available: () => Boolean(workspace.project),
+      run: () => { showViewpointManager.value = true },
+    },
     {
       id: 'workspace.undo',
       label: workspace.nextUndoLabel ? `Rückgängig: ${workspace.nextUndoLabel}` : 'Rückgängig',
@@ -1050,7 +1064,7 @@ async function goBackToProjects() {
             }
           "
           @place-existing-element="showPlaceExisting = true"
-          @create-relationship="createRelationshipCtx = $event ?? {}"
+          @create-relationship="createRelationshipCtx = $event ?? { viewId: workspace.activeViewId ?? undefined }"
           @create-view="createViewCtx = { packageId: null }"
           @open-ai-chat="openAiChatFromUi($event)"
           @regenerate-ai="openAiRegenerate"
@@ -1069,6 +1083,7 @@ async function goBackToProjects() {
         @open-publication="catalogMode = 'publication'"
         @create-relationship="createRelationshipCtx = $event"
         @open-mcp="showMcpModal = true"
+        @browse-viewpoints="showViewpointManager = true"
         @open-portfolio-matrix="openPortfolioForElement"
         @open-impact="openImpactAnalysisForElement"
         @switch-to-diagrams="!isModelArea && switchToModel()"
@@ -1113,6 +1128,7 @@ async function goBackToProjects() {
       v-if="workspace.canEdit && createViewCtx"
       :package-id="createViewCtx.packageId"
       @close="createViewCtx = null"
+      @browse-viewpoints="showViewpointManager = true"
     />
 
     <ViewJsonImportModal
@@ -1123,6 +1139,7 @@ async function goBackToProjects() {
 
     <CreateElementModal
       v-if="workspace.canEdit && createElementCtx"
+      :apply-viewpoint="isModelArea"
       :place-in-active-view="createElementCtx.placeInActiveView"
       :default-package-id="createElementCtx.defaultPackageId"
       @close="createElementCtx = null"
@@ -1138,13 +1155,19 @@ async function goBackToProjects() {
       :initial-source-element-id="createRelationshipCtx.sourceElementId"
       :initial-target-element-id="createRelationshipCtx.targetElementId"
       :view-id="createRelationshipCtx.viewId"
+      :initial-source-relationship-id="createRelationshipCtx.sourceRelationshipId"
+      :source-edge-id="createRelationshipCtx.sourceEdgeId"
       :source-node-id="createRelationshipCtx.sourceNodeId"
+      :initial-target-relationship-id="createRelationshipCtx.targetRelationshipId"
+      :target-edge-id="createRelationshipCtx.targetEdgeId"
       :target-node-id="createRelationshipCtx.targetNodeId"
       :source-handle="createRelationshipCtx.sourceHandle"
       :target-handle="createRelationshipCtx.targetHandle"
       :lock-endpoints="createRelationshipCtx.lockEndpoints"
       @close="createRelationshipCtx = null"
     />
+
+    <ViewpointManagerModal v-if="showViewpointManager" @close="showViewpointManager = false" />
 
     <QuickSearchModal
       v-if="showQuickSearch && workspace.project"

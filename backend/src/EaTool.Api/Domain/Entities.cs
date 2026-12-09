@@ -318,8 +318,10 @@ public sealed class ModelRelationship
 {
     public Guid Id { get; set; }
     public Guid ProjectId { get; set; }
-    public Guid SourceElementId { get; set; }
-    public Guid TargetElementId { get; set; }
+    public Guid? SourceElementId { get; set; }
+    public Guid? SourceRelationshipId { get; set; }
+    public Guid? TargetElementId { get; set; }
+    public Guid? TargetRelationshipId { get; set; }
     public string RelationshipType { get; set; } = RelationshipTypes.Association;
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
@@ -341,6 +343,8 @@ public sealed class ModelRelationship
     public ModelElement? TargetElement { get; set; }
     public ICollection<ViewEdge> ViewEdges { get; set; } = new List<ViewEdge>();
     public ICollection<RelationshipExchangedObject> ExchangedObjects { get; set; } = new List<RelationshipExchangedObject>();
+    public ModelRelationship? SourceRelationship { get; set; }
+    public ModelRelationship? TargetRelationship { get; set; }
 }
 
 public sealed class RelationshipExchangedObject
@@ -367,6 +371,7 @@ public sealed class DiagramView
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public Guid? OwnerUserId { get; set; }
+    public Guid? ViewpointId { get; set; }
     public int SortOrder { get; set; }
 
     public Project? Project { get; set; }
@@ -375,6 +380,27 @@ public sealed class DiagramView
     public AppUser? OwnerUser { get; set; }
     public ICollection<ViewNode> Nodes { get; set; } = new List<ViewNode>();
     public ICollection<ViewEdge> Edges { get; set; } = new List<ViewEdge>();
+}
+
+public sealed class Viewpoint
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string NormalizedName { get; set; } = string.Empty;
+    public string Stakeholders { get; set; } = string.Empty;
+    public string Concerns { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string PurposesJson { get; set; } = "[]";
+    public string ContentsJson { get; set; } = "[]";
+    public string ElementTypesJson { get; set; } = "[]";
+    public string RelationshipTypesJson { get; set; } = "[]";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+
+    public Tenant? Tenant { get; set; }
+    public AppUser? UpdatedByUser { get; set; }
 }
 
 public sealed class ViewNode
@@ -401,8 +427,10 @@ public sealed class ViewEdge
     public Guid Id { get; set; }
     public Guid ViewId { get; set; }
     public Guid RelationshipId { get; set; }
-    public Guid SourceNodeId { get; set; }
-    public Guid TargetNodeId { get; set; }
+    public Guid? SourceNodeId { get; set; }
+    public Guid? SourceEdgeId { get; set; }
+    public Guid? TargetNodeId { get; set; }
+    public Guid? TargetEdgeId { get; set; }
     public string? SourceHandle { get; set; }
     public string? TargetHandle { get; set; }
     public string? WaypointsJson { get; set; }
@@ -411,6 +439,8 @@ public sealed class ViewEdge
     public ModelRelationship? Relationship { get; set; }
     public ViewNode? SourceNode { get; set; }
     public ViewNode? TargetNode { get; set; }
+    public ViewEdge? SourceEdge { get; set; }
+    public ViewEdge? TargetEdge { get; set; }
 }
 
 public sealed class ModelComment

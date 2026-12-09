@@ -1171,7 +1171,7 @@ public sealed partial class PortfolioService
             .Where(e => e.CatalogEntryId == null)
             .ToList();
 
-        var allRelationships = await _db.ModelRelationships
+        var allRelationships = await _db.ModelRelationships.ElementToElement()
             .AsNoTracking()
             .Where(r => r.ProjectId == projectId)
             .ToListAsync(ct);
@@ -1383,7 +1383,7 @@ public sealed partial class PortfolioService
             .Where(e => e.ProjectId == projectId)
             .ToListAsync(ct);
         var allElements = projectElements.Where(e => e.CatalogEntryId == null).ToList();
-        var allRelationships = await _db.ModelRelationships
+        var allRelationships = await _db.ModelRelationships.ElementToElement()
             .AsNoTracking()
             .Where(r => r.ProjectId == projectId)
             .ToListAsync(ct);

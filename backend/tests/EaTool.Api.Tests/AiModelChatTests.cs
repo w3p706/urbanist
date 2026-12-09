@@ -365,7 +365,7 @@ public sealed class AiModelChatTests
             Assert.Equal(0, (n.Y + n.Height / 2) % 10);
         });
         Assert.All(
-            aligned.Edges.Where(e => topIds.Contains(e.SourceNodeId) && topIds.Contains(e.TargetNodeId) && e.SourceNodeId != e.TargetNodeId),
+            aligned.Edges.Where(e => topIds.Contains(e.SourceNodeId!.Value) && topIds.Contains(e.TargetNodeId!.Value) && e.SourceNodeId != e.TargetNodeId),
             e => Assert.True(e.Waypoints is null || e.Waypoints.Count == 0));
     }
 
@@ -582,7 +582,8 @@ public sealed class AiModelChatTests
         var done = await WaitForJobCompletionAsync(alice, projectId, job.JobId);
         Assert.Equal("completed", done.Status);
 
-        Assert.Equal(42, capturedTools.Count);
+        Assert.Equal(43, capturedTools.Count);
+        Assert.Contains(capturedTools, tool => tool.Name == "list_viewpoints");
 
         static void AssertSchemaNodeIsProviderSafe(string toolName, JsonElement node)
         {

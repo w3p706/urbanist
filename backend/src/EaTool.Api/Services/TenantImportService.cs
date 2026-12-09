@@ -143,6 +143,19 @@ public sealed class TenantImportService
         }
 
         var errors = new List<ImportErrorDto>();
+        var viewpointIds = new HashSet<Guid>();
+        var viewpointNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (definition, index) in (archive.Viewpoints ?? []).Select((item, index) => (item, index)))
+        {
+            var path = $"$.viewpoints[{index}]";
+            if (!viewpointIds.Add(definition.Id) || ArchiMateExampleViewpoints.ById.ContainsKey(definition.Id))
+                errors.Add(new ImportErrorDto(path + ".id", definition.Id.ToString(), "Die Viewpoint-ID ist bereits vergeben."));
+            if (!viewpointNames.Add(definition.Name.Trim()))
+                errors.Add(new ImportErrorDto(path + ".name", definition.Id.ToString(), "Der Viewpoint-Name ist bereits vergeben."));
+            var error = ViewpointService.ValidateDefinition(definition);
+            if (error is not null) errors.Add(new ImportErrorDto(path, definition.Id.ToString(), error));
+        }
+
         var parsedModels = new Dictionary<int, ImportPayload>();
 
         ValidateTenantStructure(archive, normalizedTargetName, errors, parsedModels);
@@ -303,7 +316,18 @@ public sealed class TenantImportService
             var importedResults = new Dictionary<Guid, ImportResultDto>();
             var workspaceIdMaps = new Dictionary<Guid, ImportIdMaps>(archive.Workspaces.Count);
             var warnings = new List<string>();
-            var tenantContext = new TenantImportContext(IncludeInactiveUsers: true);
+            var viewpointService = new ViewpointService(_db);
+            var viewpointIdMap = new Dictionary<Guid, Guid>();
+            foreach (var definition in archive.Viewpoints ?? [])
+            {
+                var resolved = await viewpointService.ResolveImportedAsync(tenant.Id, definition.Id, definition,
+                    true, actorUserId, warnings, ct);
+                if (resolved.Id is { } id) viewpointIdMap.Add(definition.Id, id);
+            }
+
+            await _db.SaveChangesAsync(ct);
+            var tenantContext = new TenantImportContext(IncludeInactiveUsers: true, viewpointIdMap, actorUserId,
+                IsPlatformAdmin: true);
 
             for (var i = 0; i < archive.Workspaces.Count; i++)
             {

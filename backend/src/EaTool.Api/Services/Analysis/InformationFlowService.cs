@@ -184,10 +184,10 @@ public sealed class InformationFlowService
         {
             if (rel.RelationshipType is RelationshipTypes.Composition or RelationshipTypes.Aggregation or RelationshipTypes.Assignment or RelationshipTypes.Realization)
             {
-                if (!ownerLinksByIntermediateId.TryGetValue(rel.TargetElementId, out var list))
+                if (!ownerLinksByIntermediateId.TryGetValue(rel.TargetElementId!.Value, out var list))
                 {
                     list = new List<ModelRelationship>();
-                    ownerLinksByIntermediateId[rel.TargetElementId] = list;
+                    ownerLinksByIntermediateId[rel.TargetElementId!.Value] = list;
                 }
                 list.Add(rel);
             }
@@ -202,17 +202,17 @@ public sealed class InformationFlowService
 
             foreach (var link in directLinks)
             {
-                if (link.SourceElementId == appId)
+                if (link.SourceElementId!.Value == appId)
                 {
                     placedRelationshipIds.Add(link.Id);
                 }
-                else if (primary.ElementsById.TryGetValue(link.SourceElementId, out var midEl) &&
+                else if (primary.ElementsById.TryGetValue(link.SourceElementId!.Value, out var midEl) &&
                          DataGovernanceCalculator.IsApplicationBehaviorType(midEl.ElementType) &&
                          ownerLinksByIntermediateId.TryGetValue(midEl.Id, out var behaviorLinks))
                 {
                     foreach (var bLink in behaviorLinks)
                     {
-                        if (bLink.SourceElementId == appId)
+                        if (bLink.SourceElementId!.Value == appId)
                         {
                             placedElementIds.Add(midEl.Id);
                             placedRelationshipIds.Add(bLink.Id);
@@ -236,7 +236,7 @@ public sealed class InformationFlowService
                     continue;
                 }
 
-                if (selectedAppIds.Contains(rel.SourceElementId) && selectedAppIds.Contains(rel.TargetElementId))
+                if (selectedAppIds.Contains(rel.SourceElementId!.Value) && selectedAppIds.Contains(rel.TargetElementId!.Value))
                 {
                     placedRelationshipIds.Add(rel.Id);
                     continue;
@@ -245,43 +245,43 @@ public sealed class InformationFlowService
                 if (rel.RelationshipType == RelationshipTypes.Access)
                 {
                     if (!needCrudNodes) continue;
-                    if (!primary.ElementsById.ContainsKey(rel.SourceElementId) ||
-                        !primary.ElementsById.ContainsKey(rel.TargetElementId))
+                    if (!primary.ElementsById.ContainsKey(rel.SourceElementId!.Value) ||
+                        !primary.ElementsById.ContainsKey(rel.TargetElementId!.Value))
                     {
                         continue;
                     }
 
-                    placedElementIds.Add(rel.SourceElementId);
-                    placedElementIds.Add(rel.TargetElementId);
+                    placedElementIds.Add(rel.SourceElementId!.Value);
+                    placedElementIds.Add(rel.TargetElementId!.Value);
                     placedRelationshipIds.Add(rel.Id);
 
-                    if (!selectedAppIds.Contains(rel.SourceElementId))
+                    if (!selectedAppIds.Contains(rel.SourceElementId!.Value))
                     {
-                        AddOwnerLinksFor(rel.SourceElementId, edge.SourceElementId);
-                        AddOwnerLinksFor(rel.SourceElementId, edge.TargetElementId);
+                        AddOwnerLinksFor(rel.SourceElementId!.Value, edge.SourceElementId);
+                        AddOwnerLinksFor(rel.SourceElementId!.Value, edge.TargetElementId);
                     }
                 }
                 else if (request.IncludeIntermediates)
                 {
-                    if (!primary.ElementsById.ContainsKey(rel.SourceElementId) ||
-                        !primary.ElementsById.ContainsKey(rel.TargetElementId))
+                    if (!primary.ElementsById.ContainsKey(rel.SourceElementId!.Value) ||
+                        !primary.ElementsById.ContainsKey(rel.TargetElementId!.Value))
                     {
                         continue;
                     }
 
-                    placedElementIds.Add(rel.SourceElementId);
-                    placedElementIds.Add(rel.TargetElementId);
+                    placedElementIds.Add(rel.SourceElementId!.Value);
+                    placedElementIds.Add(rel.TargetElementId!.Value);
                     placedRelationshipIds.Add(rel.Id);
 
-                    if (!selectedAppIds.Contains(rel.SourceElementId))
+                    if (!selectedAppIds.Contains(rel.SourceElementId!.Value))
                     {
-                        AddOwnerLinksFor(rel.SourceElementId, edge.SourceElementId);
-                        AddOwnerLinksFor(rel.SourceElementId, edge.TargetElementId);
+                        AddOwnerLinksFor(rel.SourceElementId!.Value, edge.SourceElementId);
+                        AddOwnerLinksFor(rel.SourceElementId!.Value, edge.TargetElementId);
                     }
-                    if (!selectedAppIds.Contains(rel.TargetElementId))
+                    if (!selectedAppIds.Contains(rel.TargetElementId!.Value))
                     {
-                        AddOwnerLinksFor(rel.TargetElementId, edge.SourceElementId);
-                        AddOwnerLinksFor(rel.TargetElementId, edge.TargetElementId);
+                        AddOwnerLinksFor(rel.TargetElementId!.Value, edge.SourceElementId);
+                        AddOwnerLinksFor(rel.TargetElementId!.Value, edge.TargetElementId);
                     }
                 }
             }
@@ -341,16 +341,16 @@ public sealed class InformationFlowService
         foreach (var relId in placedRelationshipIds.OrderBy(id => id))
         {
             var rel = primary.RelationshipById[relId];
-            if (rel.SourceElementId == rel.TargetElementId ||
-                !viewNodeIdByElementId.TryGetValue(rel.SourceElementId, out var srcNodeId) ||
-                !viewNodeIdByElementId.TryGetValue(rel.TargetElementId, out var tgtNodeId))
+            if (rel.SourceElementId!.Value == rel.TargetElementId!.Value ||
+                !viewNodeIdByElementId.TryGetValue(rel.SourceElementId!.Value, out var srcNodeId) ||
+                !viewNodeIdByElementId.TryGetValue(rel.TargetElementId!.Value, out var tgtNodeId))
             {
                 continue;
             }
 
             var (srcHandle, tgtHandle) = McpDiagramLayoutHelper.ResolveEdgeHandles(
-                boxes[rel.SourceElementId],
-                boxes[rel.TargetElementId],
+                boxes[rel.SourceElementId!.Value],
+                boxes[rel.TargetElementId!.Value],
                 null,
                 null);
 
@@ -526,12 +526,12 @@ public sealed class InformationFlowService
 
             foreach (var rel in linked.Relationships)
             {
-                var remappedSrc = remap.GetValueOrDefault(rel.SourceElementId, rel.SourceElementId);
-                var remappedTgt = remap.GetValueOrDefault(rel.TargetElementId, rel.TargetElementId);
+                var remappedSrc = remap.GetValueOrDefault(rel.SourceElementId!.Value, rel.SourceElementId!.Value);
+                var remappedTgt = remap.GetValueOrDefault(rel.TargetElementId!.Value, rel.TargetElementId!.Value);
                 var hasRemappedEo = rel.ExchangedObjects.Any(eo => remap.ContainsKey(eo.ElementId));
 
-                if (remappedSrc == rel.SourceElementId &&
-                    remappedTgt == rel.TargetElementId &&
+                if (remappedSrc == rel.SourceElementId!.Value &&
+                    remappedTgt == rel.TargetElementId!.Value &&
                     !hasRemappedEo)
                 {
                     combinedRelationships.Add(rel);
@@ -617,7 +617,7 @@ public sealed class InformationFlowService
             .ThenBy(e => e.Id)
             .ToListAsync(ct);
 
-        var relationships = await _db.ModelRelationships
+        var relationships = await _db.ModelRelationships.ElementToElement()
             .AsNoTracking()
             .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == projectId)
@@ -720,14 +720,14 @@ public sealed class InformationFlowService
         foreach (var relId in placedRelationshipIds)
         {
             var rel = relationshipById[relId];
-            if (rel.SourceElementId == rel.TargetElementId ||
-                !placedElementIds.Contains(rel.SourceElementId) ||
-                !placedElementIds.Contains(rel.TargetElementId))
+            if (rel.SourceElementId!.Value == rel.TargetElementId!.Value ||
+                !placedElementIds.Contains(rel.SourceElementId!.Value) ||
+                !placedElementIds.Contains(rel.TargetElementId!.Value))
             {
                 continue;
             }
-            outgoing[rel.SourceElementId].Add(rel.TargetElementId);
-            inDegree[rel.TargetElementId]++;
+            outgoing[rel.SourceElementId!.Value].Add(rel.TargetElementId!.Value);
+            inDegree[rel.TargetElementId!.Value]++;
         }
 
         // Kahn's topological layering (cycles broken cleanly by lowest remaining inDegree)

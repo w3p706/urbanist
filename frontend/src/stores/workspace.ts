@@ -1,7 +1,10 @@
+import type { ViewpointDto } from '@/types/models'
+import { getIncompleteJunctionIds } from '@/utils/junctionRules'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError, api } from '@/services/api'
 import { collaborationClient, type CollaborationHandlers, type ConnectionStatus } from '@/services/signalr'
+import { useAppUpdateStore } from '@/stores/appUpdate'
 import { useAuthStore } from '@/stores/auth'
 import { useInboxStore } from '@/stores/inbox'
 import { useToastStore } from '@/stores/toast'
@@ -250,6 +253,44 @@ export function createAreaState(): AreaState {
   }
 }
 
+function collectDependents<T extends { id: string }>(
+  entries: T[], roots: string[], endpoint: (entry: T) => string | null | undefined,
+): T[] {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const children = new Map<string, T[]>()
+  for (const entry of entries) {
+    const parentId = endpoint(entry)
+    if (!parentId) continue
+    const dependents = children.get(parentId)
+    if (dependents) dependents.push(entry)
+    else children.set(parentId, [entry])
+  }
+  const ids = new Set(roots)
+  for (const id of ids) {
+    for (const dependent of children.get(id) ?? []) ids.add(dependent.id)
+  }
+  const ordered: T[] = []
+  const added = new Set<string>()
+  function add(id: string) {
+    const entry = byId.get(id)
+    if (!entry || added.has(id)) return
+    added.add(id)
+    const parent = endpoint(entry)
+    if (parent && ids.has(parent)) add(parent)
+    ordered.push(entry)
+  }
+  for (const id of ids) add(id)
+  return ordered
+}
+
+function dependentViewEdges(view: DiagramViewDto, roots: string[]): ViewEdgeDto[] {
+  return collectDependents(view.edges, roots, (edge) => edge.sourceEdgeId ?? edge.targetEdgeId)
+}
+
+function hasNodeEndpoints(edge: ViewEdgeDto): edge is ViewEdgeDto & { sourceNodeId: string; targetNodeId: string } {
+  return edge.sourceNodeId !== null && edge.targetNodeId !== null
+}
+
 export const useWorkspaceStore = defineStore('workspace', () => {
   const undo = useUndoStore()
   const project = ref<ProjectSummaryDto | null>(null)
@@ -258,6 +299,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const elements = ref<ModelElementDto[]>([])
   const relationships = ref<ModelRelationshipDto[]>([])
   const views = ref<DiagramViewDto[]>([])
+  const viewpoints = ref<ViewpointDto[]>([])
+  const viewpointTenantId = ref<string | null>(null)
+  const canManageViewpoints = ref(false)
   const comments = ref<CommentDto[]>([])
   const mentionableUsers = ref<MentionableUserDto[]>([])
   const teamShares = ref<ProjectTeamShareDto[]>([])
@@ -2086,9 +2130,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function canEditRelationship(relationshipId: string | null | undefined): boolean {
     if (!canEdit.value || !relationshipId) return false
-    const rel = relationshipById.value.get(relationshipId)
-    if (!rel) return false
-    return canEditElement(rel.sourceElementId) || canEditElement(rel.targetElementId)
+    let next: string | null | undefined = relationshipId
+    const visited = new Set<string>()
+    while (next && !visited.has(next) && visited.size < 17) {
+      visited.add(next)
+      const rel = relationshipById.value.get(next)
+      if (!rel) return false
+      if (canEditElement(rel.sourceElementId) || canEditElement(rel.targetElementId)) return true
+      next = rel.sourceRelationshipId ?? rel.targetRelationshipId
+    }
+    return false
   }
 
   /** View metadata/status/lock & node maintenance: package authority OR personal view ownership. */
@@ -2183,6 +2234,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
     return map
   })
+
+  const incompleteJunctionIds = computed(() => getIncompleteJunctionIds(elementById.value, relationships.value))
 
   /** One synchronization point per Implementation Event – identical in every view / tree selection. */
   const synchronizationPointByElementId = computed(() => {
@@ -2569,6 +2622,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return viewById.value.get(activeViewId.value) ?? null
   })
 
+  function getViewpointForView(viewId?: string | null) {
+    const id = viewId ? viewById.value.get(viewId)?.viewpointId : null
+    return viewpoints.value.find((viewpoint) => viewpoint.id === id) ?? null
+  }
+  const activeViewpoint = computed(() => getViewpointForView(activeViewId.value))
+  const highlightViewpointDeviations = ref(localStorage.getItem('ea_viewpoint_deviation_highlight') === 'true')
+  watch(highlightViewpointDeviations, (enabled) => {
+    localStorage.setItem('ea_viewpoint_deviation_highlight', String(enabled))
+  })
+  const viewpointElementTypes = computed(() =>
+    activeViewpoint.value ? new Set(activeViewpoint.value.elementTypes) : null,
+  )
+  function allowsViewpointElement(type: ElementType): boolean {
+    return viewpointElementTypes.value?.has(type) ?? true
+  }
+  const viewpointElements = computed(() => elements.value.filter((el) => allowsViewpointElement(el.elementType)))
+
+  let viewpointRefresh = 0
+  async function refreshViewpoints(projectId: string) {
+    const revision = ++viewpointRefresh
+    const definitions = await api.listWorkspaceViewpoints(projectId)
+    if (revision === viewpointRefresh && project.value?.id === projectId) viewpoints.value = definitions
+  }
+
+
   const activeViewNodeById = computed(() => {
     const map = new Map<string, ViewNodeDto>()
     const view = activeView.value
@@ -2726,7 +2804,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
     for (const rel of relationships.value) {
       if (rel.sourceElementId === elementId) {
-        const target = elementById.value.get(rel.targetElementId)
+        const target = elementById.value.get(rel.targetElementId ?? '')
         result.push({
           relationship: rel,
           direction: 'outgoing',
@@ -2735,7 +2813,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           otherElementViews: target ? getViewsForElement(target.id) : [],
         })
       } else if (rel.targetElementId === elementId) {
-        const source = elementById.value.get(rel.sourceElementId)
+        const source = elementById.value.get(rel.sourceElementId ?? '')
         result.push({
           relationship: rel,
           direction: 'incoming',
@@ -2754,11 +2832,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!el) return false
     return relationships.value.some((rel) => {
       if (rel.sourceElementId === elementId) {
-        const target = elementById.value.get(rel.targetElementId)
+        const target = elementById.value.get(rel.targetElementId ?? '')
         return isCrossNotationRelationship(el.elementType, target?.elementType)
       }
       if (rel.targetElementId === elementId) {
-        const source = elementById.value.get(rel.sourceElementId)
+        const source = elementById.value.get(rel.sourceElementId ?? '')
         return isCrossNotationRelationship(source?.elementType, el.elementType)
       }
       return false
@@ -2809,16 +2887,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       elements.value.filter((e) => removedPkgIds.has(e.packageId)).map((e) => e.id),
     )
     elements.value = elements.value.filter((e) => !removedPkgIds.has(e.packageId))
-    const removedRelIds = new Set(
+    const removedRelIds = relationshipIdsIncludingDependents(
       relationships.value
-        .filter((r) => removedElIds.has(r.sourceElementId) || removedElIds.has(r.targetElementId))
+        .filter((r) => removedElIds.has(r.sourceElementId ?? '') || removedElIds.has(r.targetElementId ?? ''))
         .map((r) => r.id),
     )
     const removedViewIds = new Set(
       views.value.filter((v) => removedPkgIds.has(v.packageId)).map((v) => v.id),
     )
     relationships.value = relationships.value.filter(
-      (r) => !removedElIds.has(r.sourceElementId) && !removedElIds.has(r.targetElementId),
+      (r) => !removedRelIds.has(r.id),
     )
     views.value = views.value.filter((v) => !removedPkgIds.has(v.packageId))
     comments.value = comments.value.filter(
@@ -2835,9 +2913,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         v.nodes.filter((n) => removedElIds.has(n.elementId)).map((n) => n.id),
       )
       v.nodes = v.nodes.filter((n) => !removedElIds.has(n.elementId))
-      v.edges = v.edges.filter(
-        (e) => !removedNodeIds.has(e.sourceNodeId) && !removedNodeIds.has(e.targetNodeId),
-      )
+      removeViewEdgesLocal(v, v.edges.filter((edge) =>
+        removedRelIds.has(edge.relationshipId) || removedNodeIds.has(edge.sourceNodeId ?? '') ||
+        removedNodeIds.has(edge.targetNodeId ?? ''),
+      ).map((edge) => edge.id))
     }
     if (project.value?.defaultViewId && removedViewIds.has(project.value.defaultViewId)) {
       project.value = { ...project.value, defaultViewId: null }
@@ -2879,16 +2958,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     )
     elements.value = elements.value.filter((e) => !toRemove.has(e.packageId))
     cleanupSynchronizationPointsForElements(removedElIds)
-    const removedRelIds = new Set(
+    const removedRelIds = relationshipIdsIncludingDependents(
       relationships.value
-        .filter((r) => removedElIds.has(r.sourceElementId) || removedElIds.has(r.targetElementId))
+        .filter((r) => removedElIds.has(r.sourceElementId ?? '') || removedElIds.has(r.targetElementId ?? ''))
         .map((r) => r.id),
     )
     const removedViewIds = new Set(
       views.value.filter((v) => toRemove.has(v.packageId)).map((v) => v.id),
     )
     relationships.value = relationships.value.filter(
-      (r) => !removedElIds.has(r.sourceElementId) && !removedElIds.has(r.targetElementId),
+      (r) => !removedRelIds.has(r.id),
     )
     views.value = views.value.filter((v) => !toRemove.has(v.packageId))
     comments.value = comments.value.filter(
@@ -2905,9 +2984,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         v.nodes.filter((n) => removedElIds.has(n.elementId)).map((n) => n.id),
       )
       v.nodes = v.nodes.filter((n) => !removedElIds.has(n.elementId))
-      v.edges = v.edges.filter(
-        (e) => !removedNodeIds.has(e.sourceNodeId) && !removedNodeIds.has(e.targetNodeId),
-      )
+      removeViewEdgesLocal(v, v.edges.filter((edge) =>
+        removedRelIds.has(edge.relationshipId) || removedNodeIds.has(edge.sourceNodeId ?? '') ||
+        removedNodeIds.has(edge.targetNodeId ?? ''),
+      ).map((edge) => edge.id))
     }
     if (project.value?.defaultViewId && removedViewIds.has(project.value.defaultViewId)) {
       project.value = { ...project.value, defaultViewId: null }
@@ -2965,13 +3045,25 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  function relationshipIdsIncludingDependents(roots: string[]): Set<string> {
+    return new Set(collectDependents(
+      relationships.value, roots, (relationship) => relationship.sourceRelationshipId ?? relationship.targetRelationshipId,
+    ).map((relationship) => relationship.id))
+  }
+
+  function removeViewEdgesLocal(view: DiagramViewDto, roots: string[]) {
+    const removedIds = new Set(dependentViewEdges(view, roots).map((edge) => edge.id))
+    view.edges = view.edges.filter((edge) => !removedIds.has(edge.id))
+    if (selectedEdgeId.value && removedIds.has(selectedEdgeId.value)) selectedEdgeId.value = null
+  }
+
   function removeElementLocal(elementId: string) {
     ownershipRevision.value++
     informationFlowRevision.value++
     scheduleDataPortfolioRefresh()
     elements.value = elements.value.filter((e) => e.id !== elementId)
     cleanupSynchronizationPointsForElements(new Set([elementId]))
-    const removedRelIds = new Set(
+    const removedRelIds = relationshipIdsIncludingDependents(
       relationships.value
         .filter((r) => r.sourceElementId === elementId || r.targetElementId === elementId)
         .map((r) => r.id),
@@ -2988,12 +3080,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         v.nodes.filter((n) => n.elementId === elementId).map((n) => n.id),
       )
       v.nodes = v.nodes.filter((n) => n.elementId !== elementId)
-      v.edges = v.edges.filter(
-        (e) =>
-          !removedRelIds.has(e.relationshipId) &&
-          !removedNodeIds.has(e.sourceNodeId) &&
-          !removedNodeIds.has(e.targetNodeId),
-      )
+      removeViewEdgesLocal(v, v.edges.filter((edge) =>
+        removedRelIds.has(edge.relationshipId) || removedNodeIds.has(edge.sourceNodeId ?? '') ||
+        removedNodeIds.has(edge.targetNodeId ?? ''),
+      ).map((edge) => edge.id))
     }
     comments.value = comments.value.filter(
       (c) =>
@@ -3050,19 +3140,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function removeRelationshipLocal(relationshipId: string) {
     ownershipRevision.value++
     informationFlowRevision.value++
-    relationships.value = relationships.value.filter((r) => r.id !== relationshipId)
+    const removedIds = relationshipIdsIncludingDependents([relationshipId])
+    relationships.value = relationships.value.filter((rel) => !removedIds.has(rel.id))
     comments.value = comments.value.filter(
-      (c) => !(c.targetType === 'Relationship' && c.targetId === relationshipId),
+      (comment) => !(comment.targetType === 'Relationship' && removedIds.has(comment.targetId)),
     )
-    if (selectedRelationshipId.value === relationshipId) {
+    if (selectedRelationshipId.value && removedIds.has(selectedRelationshipId.value)) {
       selectedRelationshipId.value = null
     }
-    for (const v of views.value) {
-      const hadSelected = v.edges.some(
-        (e) => e.relationshipId === relationshipId && e.id === selectedEdgeId.value,
-      )
-      v.edges = v.edges.filter((e) => e.relationshipId !== relationshipId)
-      if (hadSelected) selectedEdgeId.value = null
+    for (const view of views.value) {
+      removeViewEdgesLocal(view, view.edges.filter((edge) => removedIds.has(edge.relationshipId)).map((edge) => edge.id))
     }
     schedulePortfolioRefresh()
   }
@@ -3189,7 +3276,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       }
     }
     view.nodes = view.nodes.filter((n) => n.id !== nodeId)
-    view.edges = view.edges.filter((e) => e.sourceNodeId !== nodeId && e.targetNodeId !== nodeId)
+    removeViewEdgesLocal(view, view.edges
+      .filter((edge) => edge.sourceNodeId === nodeId || edge.targetNodeId === nodeId)
+      .map((edge) => edge.id))
     if (selectedNodeId.value === nodeId) {
       selectedNodeId.value = null
     }
@@ -3205,7 +3294,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       waypoints: edge.waypoints ? edge.waypoints.map((wp) => ({ x: wp.x, y: wp.y })) : [],
     }
     const idx = view.edges.findIndex((e) => e.id === edge.id)
-    if (idx >= 0) view.edges[idx] = normalized
+    if (idx >= 0) view.edges[idx] = { ...view.edges[idx], ...normalized }
     else view.edges.push(normalized)
   }
 
@@ -3217,10 +3306,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function removeViewEdgeLocal(viewId: string, edgeId: string) {
     const view = views.value.find((v) => v.id === viewId)
     if (!view) return
-    view.edges = view.edges.filter((e) => e.id !== edgeId)
-    if (selectedEdgeId.value === edgeId) {
-      selectedEdgeId.value = null
-    }
+    removeViewEdgesLocal(view, [edgeId])
   }
 
   function applyProjectUpdated(updated: ProjectUpdatedEventDto) {
@@ -3329,6 +3415,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     departmentFilter: departmentFilter.value,
     viewStatusFilter: viewStatusFilter.value,
     ownedByMe: ownedByMeFilter.value,
+    viewpointActive: activeViewpoint.value !== null,
   }))
 
   const explorerFilterEnv = computed<ExplorerFilterEnv>(() => ({
@@ -3341,7 +3428,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   /** Packages the explorer shows with the active filters (MO-01); nodes only check membership. */
   const visibleExplorerPackageIds = computed(() =>
     computeVisiblePackageIds(
-      { modelRoots: modelRoots.value, packages: packages.value, views: views.value, elements: elements.value },
+      { modelRoots: modelRoots.value, packages: packages.value, views: views.value, elements: viewpointElements.value },
       explorerFilters.value,
       explorerFilterEnv.value,
     ),
@@ -3354,7 +3441,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         modelRoots: modelRoots.value,
         packages: packages.value,
         views: views.value,
-        elements: elements.value,
+        elements: viewpointElements.value,
       },
       {
         collapsedModelRootIds: collapsedModelRootIds.value,
@@ -3671,6 +3758,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   ) {
     const ws = await api.getWorkspace(projectId)
     project.value = ws.project
+    viewpoints.value = ws.viewpoints ?? []
+    viewpointTenantId.value = ws.tenantId ?? null
+    canManageViewpoints.value = ws.canManageViewpoints ?? false
     const auth = useAuthStore()
     if (
       ws.project.teamId &&
@@ -3859,6 +3949,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         }
       },
       onTreeReordered: (evt) => applyTreeReordered(evt),
+      onViewpointsChanged: () => {
+        const id = project.value?.id
+        if (id) void refreshViewpoints(id).catch(() => {})
+      },
       onCatalogChanged: () => {
         catalogRevision.value++
         informationFlowRevision.value++
@@ -3886,7 +3980,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         useInboxStore().applyAccessChange(evt)
       },
       onMentionableUsersChanged: (changedProjectId) => refreshMentionableUsers(changedProjectId),
-      onReconnected: (reconnectedProjectId) => refreshProjectAccess(reconnectedProjectId),
+      onReconnected: (reconnectedProjectId) => {
+        // A deployment restarts the backend: check whether a newer frontend is available (REQ-SYS-01).
+        useAppUpdateStore().requestCheck()
+        void refreshViewpoints(reconnectedProjectId).catch(() => {})
+        return refreshProjectAccess(reconnectedProjectId)
+      },
       onCommentCreated: (comment) => upsertComment(comment),
       onCommentUpdated: (comment) => upsertComment(comment),
       onCommentDeleted: (commentId) => removeCommentLocal(commentId),
@@ -4057,6 +4156,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     await collaborationClient.disconnect()
     resetAreaState()
     project.value = null
+    viewpoints.value = []
+    viewpointTenantId.value = null
+    canManageViewpoints.value = false
     modelRoots.value = []
     packages.value = []
     elements.value = []
@@ -4300,8 +4402,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function createRelationship(payload: {
-    sourceElementId: string
-    targetElementId: string
+    sourceElementId?: string
+    targetElementId?: string
+    sourceRelationshipId?: string
+    sourceEdgeId?: string
+    targetRelationshipId?: string
+    targetEdgeId?: string
     relationshipType: RelationshipType
     name?: string
     description?: string
@@ -4388,6 +4494,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     viewType: ViewType
     description?: string
     status?: ViewStatus
+    viewpointId?: string | null
   }): Promise<DiagramViewDto> {
     const created = await api.createView(requireProjectId(), payload)
     upsertView(created)
@@ -4414,6 +4521,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       status?: ViewStatus
       isLocked?: boolean
       ownerUserId?: string | null
+      viewpointId?: string | null
     },
   ): Promise<DiagramViewDto> {
     const pid = requireProjectId()
@@ -4690,6 +4798,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!viewId) throw new Error('Keine aktive View geöffnet')
     const pid = requireProjectId()
     const el = elementById.value.get(elementId)
+    if (el && !allowsViewpointElement(el.elementType)) {
+      throw new Error('Der Viewpoint sieht diesen Elementtyp nicht vor.')
+    }
     const meta = el ? ELEMENT_TYPE_META[el.elementType] : null
     const pos = coords ?? nextPlacementCoords(viewId)
     const res = await api.placeElementInView(pid, viewId, {
@@ -5170,14 +5281,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             height: Math.round(c.height),
           }))
       : []
-    const incidentEdges = removedNode
-      ? (view?.edges ?? [])
-          .filter((e) => e.sourceNodeId === nodeId || e.targetNodeId === nodeId)
-          .map((e) => ({
-            ...e,
-            waypoints: (e.waypoints ?? []).map((wp) => ({ ...wp })),
-          }))
-      : []
+    const incidentEdges = view ? dependentViewEdges(view, view.edges
+      .filter((edge) => edge.sourceNodeId === nodeId || edge.targetNodeId === nodeId)
+      .map((edge) => edge.id)) : []
 
     await api.removeViewNode(pid, viewId, nodeId)
     removeViewNodeLocal(viewId, nodeId)
@@ -5219,8 +5325,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
           for (const edge of incidentEdges) {
             if (
               latestView &&
-              latestView.nodes.some((n) => n.id === edge.sourceNodeId) &&
-              latestView.nodes.some((n) => n.id === edge.targetNodeId) &&
+              (edge.sourceEdgeId ? latestView.edges.some((e) => e.id === edge.sourceEdgeId) : latestView.nodes.some((n) => n.id === edge.sourceNodeId)) &&
+              (edge.targetEdgeId ? latestView.edges.some((e) => e.id === edge.targetEdgeId) : latestView.nodes.some((n) => n.id === edge.targetNodeId)) &&
               relationshipById.value.has(edge.relationshipId) &&
               !latestView.edges.some((e) => e.id === edge.id)
             ) {
@@ -5229,6 +5335,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
                 relationshipId: edge.relationshipId,
                 sourceNodeId: edge.sourceNodeId,
                 targetNodeId: edge.targetNodeId,
+                sourceEdgeId: edge.sourceEdgeId,
+                targetEdgeId: edge.targetEdgeId,
                 sourceHandle: edge.sourceHandle ?? null,
                 targetHandle: edge.targetHandle ?? null,
                 waypoints: edge.waypoints ?? [],
@@ -5367,36 +5475,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function removeEdgeFromView(viewId: string, edgeId: string): Promise<void> {
     const pid = requireProjectId()
     const view = viewById.value.get(viewId)
-    const existing = view?.edges.find((e) => e.id === edgeId)
-    const removedEdge = existing
-      ? {
-          ...existing,
-          waypoints: (existing.waypoints ?? []).map((wp) => ({ ...wp })),
-        }
-      : null
+    const removedEdges = view ? dependentViewEdges(view, [edgeId]) : []
 
     await api.removeViewEdge(pid, viewId, edgeId)
     removeViewEdgeLocal(viewId, edgeId)
 
-    if (removedEdge) {
+    if (removedEdges.length) {
       undo.record({
         projectId: pid,
         label: 'Beziehung aus View entfernt',
         context: { area: 'model', viewId },
         undo: async () => {
-          const restored = await api.createViewEdge(pid, viewId, {
-            id: removedEdge.id,
-            relationshipId: removedEdge.relationshipId,
-            sourceNodeId: removedEdge.sourceNodeId,
-            targetNodeId: removedEdge.targetNodeId,
-            sourceHandle: removedEdge.sourceHandle ?? null,
-            targetHandle: removedEdge.targetHandle ?? null,
-            waypoints: removedEdge.waypoints ?? [],
-          })
-          upsertViewEdge(restored)
+          for (const removed of removedEdges) {
+            const restored = await api.createViewEdge(pid, viewId, removed)
+            upsertViewEdge(restored)
+          }
         },
         redo: async () => {
-          await removeEdgeFromView(viewId, removedEdge.id)
+          await removeEdgeFromView(viewId, edgeId)
         },
       })
     }
@@ -5747,7 +5843,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         }
       })
 
-      const edgeInputs = view.edges.map((e) => {
+      const edgeInputs = view.edges.filter(hasNodeEndpoints).map((e) => {
         const rel = relationshipById.value.get(e.relationshipId)
         return {
           edgeId: e.id,
@@ -5801,7 +5897,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       })
 
       const topIds = new Set(topLevelNodes.map((n) => n.id))
-      const solverEdges = view.edges
+      const solverEdges = view.edges.filter(hasNodeEndpoints)
         .filter((e) => topIds.has(e.sourceNodeId) && topIds.has(e.targetNodeId))
         .map((e) => ({
           edgeId: e.id,
@@ -5950,7 +6046,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     })
 
     const topIds = new Set(topLevelNodes.map((n) => n.id))
-    const alignEdges = view.edges
+    const alignEdges = view.edges.filter(hasNodeEndpoints)
       .filter(
         (e) =>
           e.sourceNodeId !== e.targetNodeId &&
@@ -6407,9 +6503,18 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     modelRootById,
     packageById,
     elementById,
+    incompleteJunctionIds,
     relationshipById,
     viewById,
     activeView,
+    viewpoints,
+    viewpointTenantId,
+    canManageViewpoints,
+    activeViewpoint,
+    getViewpointForView,
+    highlightViewpointDeviations,
+    viewpointElements,
+    allowsViewpointElement,
     activeViewNodeById,
     selectedElement,
     selectedNode,

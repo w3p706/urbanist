@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isJunctionType } from '@/data/archimate32'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Link2, FolderTree, FileText, MessageSquare, Settings } from 'lucide-vue-next'
@@ -54,8 +55,10 @@ const palette = computed(() =>
     : getElementPalette('ArchiMate_ApplicationComponent'),
 )
 
+const isIncompleteJunction = computed(() => workspace.incompleteJunctionIds.has(props.data.elementId))
+const isJunction = computed(() => isJunctionType(element.value?.elementType))
 const isCompactSymbol = computed(() =>
-  Boolean(
+  isJunction.value || Boolean(
     umlShape.value &&
       ['initial', 'final', 'flow-final', 'diamond', 'fork-join', 'history', 'actor', 'execution', 'port'].includes(
         umlShape.value,
@@ -345,7 +348,10 @@ const nodeVars = computed(() => {
     '--node-border': palette.value.border,
     '--node-text': palette.value.text,
   }
-  if (effectiveWidth.value) {
+  if (isJunction.value) {
+    vars.width = `${viewNode.value?.width ?? 20}px`
+    vars.height = `${viewNode.value?.height ?? 20}px`
+  } else if (effectiveWidth.value) {
     vars.width = `${effectiveWidth.value}px`
   }
   return vars
@@ -373,6 +379,7 @@ const cardBodyStyle = computed(() => {
       'is-resizing': draftWidth !== null || draftHeight !== null,
       'is-expanded-container': isExpandedContainer,
       'is-compact': isCompactSymbol,
+      'is-junction': isJunction,
       'is-lifeline': umlShape === 'lifeline',
       'is-execution': umlShape === 'execution',
       'is-actor': umlShape === 'actor',
@@ -477,6 +484,16 @@ const cardBodyStyle = computed(() => {
     <!-- ================================================================
          A) ARCHIMATE 3.2 NODE
          ================================================================ -->
+    <template v-else-if="isJunction">
+      <div class="junction-symbol" :class="{ 'ea-node-selected': isSelected, 'is-incomplete': isIncompleteJunction }"
+        :title="isIncompleteJunction ? 'Der Konnektor braucht mindestens eine eingehende und eine ausgehende Beziehung.' : meta?.label">
+        <svg viewBox="0 0 20 20" width="100%" height="100%" aria-hidden="true">
+          <circle cx="10" cy="10" r="8" :fill="element?.elementType === 'ArchiMate_AndJunction' ? palette.text : 'white'"
+            :stroke="palette.text" stroke-width="1.5" />
+        </svg>
+        <div v-if="element?.title" class="symbol-caption junction-caption">{{ element.title }}</div>
+      </div>
+    </template>
     <template v-else-if="isArchi">
       <div v-if="isGrouping" class="grouping-tab">
         <span v-if="element" class="ea-type-icon" :title="meta?.label">
@@ -1054,6 +1071,11 @@ const cardBodyStyle = computed(() => {
   max-width: 170px;
 }
 
+.ea-node-wrap.is-junction {
+  min-width: 0;
+  max-width: none;
+}
+
 .ea-node-wrap.is-actor {
   min-width: 112px;
   max-width: 165px;
@@ -1374,6 +1396,24 @@ const cardBodyStyle = computed(() => {
   text-align: center;
   line-height: 1.2;
   word-break: break-word;
+}
+
+.junction-symbol.is-incomplete circle {
+  stroke-dasharray: 2 2;
+}
+
+.junction-caption {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.junction-symbol {
+  position: relative;
+  width: 100%;
+  height: 100%;
 }
 
 .symbol-caption {

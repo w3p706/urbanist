@@ -36,6 +36,7 @@ export type ArchiMateShapeVariant =
   | 'passive'
   | 'motivation'
   | 'grouping'
+  | 'junction'
   | 'event'
   | 'service'
 
@@ -254,6 +255,8 @@ export const ARCHIMATE_ELEMENT_DEFS: readonly ArchiMateElementDef[] = [
   // Composite / Other (2)
   def('Grouping', 'Grouping', 'composite', 'composite', 'grouping', 240, 120),
   def('Location', 'Location', 'composite', 'composite', 'structure'),
+  def('AndJunction', 'And Junction', 'composite', 'composite', 'junction', 20, 20),
+  def('OrJunction', 'Or Junction', 'composite', 'composite', 'junction', 20, 20),
 ]
 
 export const ARCHIMATE_DEF_BY_TYPE: Partial<Record<ElementType, ArchiMateElementDef>> =
@@ -316,7 +319,18 @@ const ALL_FLEXIBLE_RELATIONSHIPS: RelationshipType[] = [
   'DataAssociation',
 ]
 
+export function isJunctionType(type: string | undefined | null): boolean {
+  return type === 'ArchiMate_AndJunction' || type === 'ArchiMate_OrJunction'
+}
+
+export function isJunctionContainment(source: string, target: string, type: RelationshipType): boolean {
+  return isJunctionType(target) &&
+    ['ArchiMate_Plateau', 'ArchiMate_Grouping', 'ArchiMate_Location'].includes(source) &&
+    (type === 'Aggregation' || type === 'Composition')
+}
+
 function extractConcept(type: ElementType): string | null {
+  if (isJunctionType(type)) return 'Junction'
   return type.startsWith('ArchiMate_') ? type.slice('ArchiMate_'.length) : null
 }
 
@@ -336,6 +350,9 @@ export function getAllowedRelationshipTypes(
   const srcConcept = extractConcept(sourceType)
   const tgtConcept = extractConcept(targetType)
 
+  const touchesJunction = srcConcept === 'Junction' || tgtConcept === 'Junction'
+  if (touchesJunction && (!srcConcept || !tgtConcept)) return []
+
   if (srcConcept && tgtConcept) {
     const srcIdx = ARCHIMATE_CONCEPT_INDEX[srcConcept]
     const tgtIdx = ARCHIMATE_CONCEPT_INDEX[tgtConcept]
@@ -346,7 +363,8 @@ export function getAllowedRelationshipTypes(
     const codes = ARCHIMATE_RELATIONSHIP_MATRIX[srcIdx]?.[tgtIdx] ?? ''
     const result: RelationshipType[] = []
     for (const [code, relType] of CODE_TO_REL_ORDER) {
-      if (codes.includes(code)) {
+      if (codes.includes(code) && (!touchesJunction || 'afinortv'.includes(code) ||
+          isJunctionContainment(sourceType, targetType, relType))) {
         result.push(relType)
       }
     }

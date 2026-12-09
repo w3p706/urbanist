@@ -17,6 +17,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import PackageTreeNode from '@/components/PackageTreeNode.vue'
 import ShellMenu from '@/components/shell/ShellMenu.vue'
+import { useResizablePanel } from '@/composables/useResizablePanel'
 import { newMenuEntries, type MenuEntryId } from '@/utils/modelMenus'
 import { ALL_VIEW_STATUSES, VIEW_STATUS_LABELS, type ViewStatus } from '@/types/models'
 
@@ -197,6 +198,15 @@ async function handleDeleteModelRoot(id: string, name: string) {
   }
 }
 
+const explorerPanel = useResizablePanel({
+  storageKey: 'ea_explorer_panel_width',
+  defaultWidth: 295,
+  minWidth: 260,
+  maxWidth: 560,
+  maxViewportShare: 0.4,
+  handleSide: 'right',
+})
+
 const totalStats = computed(
   () =>
     `${workspace.elements.length} Elemente · ${workspace.views.length} Views · ${workspace.relationships.length} Bez.`,
@@ -204,7 +214,27 @@ const totalStats = computed(
 </script>
 
 <template>
-  <aside class="explorer-panel">
+  <aside
+    class="explorer-panel"
+    :class="{ resizing: explorerPanel.isResizing.value }"
+    :style="{ width: `${explorerPanel.width.value}px` }"
+  >
+    <div
+      class="explorer-resize-handle"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Breite des Explorers anpassen"
+      :aria-valuemin="explorerPanel.minWidth"
+      :aria-valuemax="explorerPanel.maxWidth()"
+      :aria-valuenow="explorerPanel.width.value"
+      tabindex="0"
+      title="Ziehen zum Ändern der Breite (Doppelklick zum Zurücksetzen)"
+      @pointerdown="explorerPanel.onPointerDown"
+      @dblclick="explorerPanel.reset"
+      @keydown="explorerPanel.onKeyDown"
+    >
+      <span class="explorer-resize-grip" />
+    </div>
     <div class="explorer-head">
       <div class="head-row">
         <div v-if="!workspace.isEmpty" class="search-wrap">
@@ -420,20 +450,79 @@ const totalStats = computed(
       </div>
     </div>
 
+    <div v-if="workspace.activeViewpoint" class="explorer-stats" role="status">
+      Viewpoint {{ workspace.activeViewpoint.name }} · {{ workspace.elements.length - workspace.viewpointElements.length }} Elemente ausgeblendet
+    </div>
     <div v-if="!workspace.isEmpty" class="explorer-stats">{{ totalStats }}</div>
   </aside>
 </template>
 
 <style scoped>
 .explorer-panel {
+  position: relative;
+  flex-shrink: 0;
   width: 295px;
   min-width: 260px;
+  max-width: 40vw;
   background: var(--bg-surface);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+
+.explorer-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 2px;
+  touch-action: none;
+}
+
+.explorer-resize-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2px;
+  background: transparent;
+  transition: background 0.14s ease;
+}
+
+.explorer-resize-handle:hover::before,
+.explorer-resize-handle:focus-visible::before,
+.explorer-panel.resizing .explorer-resize-handle::before {
+  background: var(--accent);
+}
+
+.explorer-resize-handle:focus-visible {
+  outline: none;
+}
+
+.explorer-resize-grip {
+  width: 3px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.65;
+  transition: background 0.14s ease, opacity 0.14s ease, height 0.14s ease;
+}
+
+.explorer-resize-handle:hover .explorer-resize-grip,
+.explorer-resize-handle:focus-visible .explorer-resize-grip,
+.explorer-panel.resizing .explorer-resize-grip {
+  background: var(--accent);
+  opacity: 1;
+  height: 44px;
 }
 
 .explorer-head {
@@ -741,15 +830,15 @@ const totalStats = computed(
   text-decoration: underline;
 }
 .btn-ai-tree {
-  background: #f5f3ff;
-  color: #5b21b6;
-  border: 1px solid #c4b5fd;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-ring);
   font-weight: 600;
 }
 
 .btn-ai-tree:hover {
-  background: #ede9fe;
-  border-color: #8b5cf6;
-  color: #4c1d95;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-hover);
 }
 </style>

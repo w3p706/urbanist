@@ -126,12 +126,12 @@ public static class InformationFlowCalculator
 
         // Determine collaborations that carry own Flow or Access relationships
         var collaborationWithFlowOrAccess = new HashSet<Guid>();
-        foreach (var rel in input.Relationships)
+        foreach (var rel in input.Relationships.Where(r => r.IsElementToElement()))
         {
             if (rel.RelationshipType is RelationshipTypes.Flow or RelationshipTypes.Access)
             {
-                collaborationWithFlowOrAccess.Add(rel.SourceElementId);
-                collaborationWithFlowOrAccess.Add(rel.TargetElementId);
+                collaborationWithFlowOrAccess.Add(rel.SourceElementId!.Value);
+                collaborationWithFlowOrAccess.Add(rel.TargetElementId!.Value);
             }
         }
 
@@ -184,22 +184,22 @@ public static class InformationFlowCalculator
         // Collect direct Access relationships by accessor (for B1/B2 interface/service direction & object extraction)
         var accessByAccessorId = new Dictionary<Guid, List<(ModelRelationship Rel, ModelElement DataEl)>>();
         var directAccessDataIds = new HashSet<Guid>();
-        foreach (var rel in input.Relationships)
+        foreach (var rel in input.Relationships.Where(r => r.IsElementToElement()))
         {
             if (rel.RelationshipType != RelationshipTypes.Access)
             {
                 continue;
             }
-            if (!elementsById.TryGetValue(rel.TargetElementId, out var tgt) ||
+            if (!elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt) ||
                 !DataGovernanceElementTypes.IsSupported(tgt.ElementType))
             {
                 continue;
             }
             directAccessDataIds.Add(tgt.Id);
-            if (!accessByAccessorId.TryGetValue(rel.SourceElementId, out var list))
+            if (!accessByAccessorId.TryGetValue(rel.SourceElementId!.Value, out var list))
             {
                 list = new List<(ModelRelationship, ModelElement)>();
-                accessByAccessorId[rel.SourceElementId] = list;
+                accessByAccessorId[rel.SourceElementId!.Value] = list;
             }
             list.Add((rel, tgt));
         }
@@ -282,10 +282,10 @@ public static class InformationFlowCalculator
         }
 
         // --- Source A & B1/B2 --------------------------------------------------
-        foreach (var rel in input.Relationships)
+        foreach (var rel in input.Relationships.Where(r => r.IsElementToElement()))
         {
-            if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !elementsById.TryGetValue(rel.TargetElementId, out var tgt))
+            if (!elementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt))
             {
                 continue;
             }

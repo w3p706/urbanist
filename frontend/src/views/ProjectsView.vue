@@ -624,7 +624,6 @@ function formatDate(iso: string) {
               <h2 class="card-title">{{ proj.name }}</h2>
               <div class="card-header-right">
                 <span v-if="proj.isEmpty" class="badge badge-warning">Leer</span>
-                <span v-else class="badge badge-archi">Aktiv</span>
 
                 <AskAiButton
                   v-if="!proj.isEmpty"

@@ -64,7 +64,7 @@ public sealed class ArchiMateExchangeExportService
         "Requirement", "Constraint", "Meaning", "Value",
         "Resource", "Capability", "CourseOfAction", "ValueStream",
         "WorkPackage", "Deliverable", "ImplementationEvent", "Plateau", "Gap",
-        "Grouping", "Location"
+        "Grouping", "Location", "AndJunction", "OrJunction"
     };
 
     private static readonly IReadOnlySet<string> ValidArchiMateRelationshipTypes = new HashSet<string>(StringComparer.Ordinal)
@@ -130,7 +130,6 @@ public sealed class ArchiMateExchangeExportService
 
         var bundle = await LoadProjectBundleAsync(project, includeViews: false, ct);
         var elementsById = bundle.Elements.ToDictionary(e => e.Id);
-        var relationshipsById = bundle.Relationships.ToDictionary(r => r.Id);
 
         var archiMateNodes = new List<ViewNode>();
         var archiMateNodeIds = new HashSet<Guid>();
@@ -159,27 +158,12 @@ public sealed class ArchiMateExchangeExportService
             .Where(e => placedElementIds.Contains(e.Id))
             .ToList();
 
-        var exportedEdgeRelIds = new HashSet<Guid>();
-        var skippedRelationships = 0;
-
-        foreach (var edge in view.Edges)
-        {
-            if (archiMateNodeIds.Contains(edge.SourceNodeId) &&
-                archiMateNodeIds.Contains(edge.TargetNodeId) &&
-                relationshipsById.TryGetValue(edge.RelationshipId, out var rel) &&
-                ValidArchiMateRelationshipTypes.Contains(rel.RelationshipType))
-            {
-                exportedEdgeRelIds.Add(rel.Id);
-            }
-            else
-            {
-                skippedRelationships++;
-            }
-        }
-
-        var exportedRelationships = bundle.Relationships
-            .Where(r => exportedEdgeRelIds.Contains(r.Id))
-            .ToList();
+        var eligibleRelationships = SelectExportableRelationships(bundle.Relationships, placedElementIds);
+        var exportedEdges = SelectExportableEdges(view.Edges, archiMateNodeIds,
+            eligibleRelationships.Select(relationship => relationship.Id).ToHashSet());
+        var exportedEdgeRelIds = exportedEdges.Select(edge => edge.RelationshipId).ToHashSet();
+        var exportedRelationships = eligibleRelationships.Where(relationship => exportedEdgeRelIds.Contains(relationship.Id)).ToList();
+        var skippedRelationships = view.Edges.Count - exportedEdges.Count;
 
         var scope = new ExportScopeData(
             ModelId: view.Id,
@@ -512,6 +496,49 @@ public sealed class ArchiMateExchangeExportService
         )).ToList();
     }
 
+    private static List<ModelRelationship> SelectExportableRelationships(
+        IEnumerable<ModelRelationship> relationships, HashSet<Guid> elementIds) =>
+        SelectWithAvailableDependency(relationships.Where(relationship =>
+            ValidArchiMateRelationshipTypes.Contains(relationship.RelationshipType) &&
+            (relationship.SourceElementId is not { } source || elementIds.Contains(source)) &&
+            (relationship.TargetElementId is not { } target || elementIds.Contains(target))),
+            relationship => relationship.Id,
+            relationship => relationship.SourceRelationshipId ?? relationship.TargetRelationshipId);
+
+    private static List<ViewEdge> SelectExportableEdges(
+        IEnumerable<ViewEdge> edges, HashSet<Guid> nodeIds, HashSet<Guid> relationshipIds) =>
+        SelectWithAvailableDependency(edges.Where(edge =>
+            relationshipIds.Contains(edge.RelationshipId) &&
+            (edge.SourceNodeId is not { } source || nodeIds.Contains(source)) &&
+            (edge.TargetNodeId is not { } target || nodeIds.Contains(target))),
+            edge => edge.Id, edge => edge.SourceEdgeId ?? edge.TargetEdgeId);
+
+    private static List<T> SelectWithAvailableDependency<T>(
+        IEnumerable<T> candidates, Func<T, Guid> idOf, Func<T, Guid?> dependencyOf)
+    {
+        var included = new List<T>();
+        var waiting = new Dictionary<Guid, List<T>>();
+        foreach (var candidate in candidates.OrderBy(idOf))
+        {
+            if (dependencyOf(candidate) is { } dependency)
+            {
+                if (!waiting.TryGetValue(dependency, out var dependents))
+                    waiting[dependency] = dependents = [];
+                dependents.Add(candidate);
+            }
+            else
+            {
+                included.Add(candidate);
+            }
+        }
+        for (var index = 0; index < included.Count; index++)
+        {
+            if (waiting.Remove(idOf(included[index]), out var dependents))
+                included.AddRange(dependents);
+        }
+        return included;
+    }
+
     private static FilteredWorkspaceResult FilterProjectBundle(WorkspaceBundle bundle)
     {
         var exportedElements = new List<ModelElement>();
@@ -531,22 +558,8 @@ public sealed class ArchiMateExchangeExportService
 
         var exportedElementIds = exportedElements.Select(e => e.Id).ToHashSet();
 
-        var exportedRelationships = new List<ModelRelationship>();
-        var skippedRelationships = 0;
-
-        foreach (var rel in bundle.Relationships)
-        {
-            if (ValidArchiMateRelationshipTypes.Contains(rel.RelationshipType) &&
-                exportedElementIds.Contains(rel.SourceElementId) &&
-                exportedElementIds.Contains(rel.TargetElementId))
-            {
-                exportedRelationships.Add(rel);
-            }
-            else
-            {
-                skippedRelationships++;
-            }
-        }
+        var exportedRelationships = SelectExportableRelationships(bundle.Relationships, exportedElementIds);
+        var skippedRelationships = bundle.Relationships.Count - exportedRelationships.Count;
 
         var exportedViews = new List<DiagramView>();
         var skippedViews = 0;
@@ -707,7 +720,8 @@ public sealed class ArchiMateExchangeExportService
             ArchiNs + "element",
             new XAttribute("identifier", $"el-{el.Id:N}"),
             new XAttribute(XsiNs + "type", xmlType),
-            CreateLangElement("name", el.Title));
+            ElementTypes.IsJunction(el.ElementType) && string.IsNullOrWhiteSpace(el.Title)
+                ? null : CreateLangElement("name", el.Title));
 
         var docText = CombineDocumentation(el.Description, el.Notes);
         if (docText is not null)
@@ -732,8 +746,8 @@ public sealed class ArchiMateExchangeExportService
         var xRel = new XElement(
             ArchiNs + "relationship",
             new XAttribute("identifier", $"rel-{rel.Id:N}"),
-            new XAttribute("source", $"el-{rel.SourceElementId:N}"),
-            new XAttribute("target", $"el-{rel.TargetElementId:N}"),
+            new XAttribute("source", rel.SourceRelationshipId is { } source ? $"rel-{source:N}" : $"el-{rel.SourceElementId:N}"),
+            new XAttribute("target", rel.TargetRelationshipId is { } target ? $"rel-{target:N}" : $"el-{rel.TargetElementId:N}"),
             new XAttribute(XsiNs + "type", rel.RelationshipType));
 
         if (string.Equals(rel.RelationshipType, RelationshipTypes.Access, StringComparison.Ordinal) &&
@@ -804,7 +818,9 @@ public sealed class ArchiMateExchangeExportService
             new XAttribute("identifier", $"view-{view.Id:N}"),
             new XAttribute(XsiNs + "type", "Diagram"));
 
-        if (ViewpointMap.TryGetValue(view.ViewType, out var viewpoint))
+        var viewpoint = view.ViewpointId is { } id && ArchiMateExampleViewpoints.ById.TryGetValue(id, out var definition)
+            ? definition.Name : ViewpointMap.GetValueOrDefault(view.ViewType);
+        if (viewpoint is not null)
         {
             xView.Add(new XAttribute("viewpoint", viewpoint));
         }
@@ -818,6 +834,8 @@ public sealed class ArchiMateExchangeExportService
 
         var viewProps = new List<PropertyEntry>();
         AddStringProp(viewProps, "urbanist:status", view.Status);
+        AddStringProp(viewProps, "urbanist:viewpointId", view.ViewpointId?.ToString("D") ?? "none");
+        if (ViewTypes.IsArchiMate(view.ViewType)) AddStringProp(viewProps, "urbanist:diagramType", view.ViewType);
         AddStringProp(viewProps, "urbanist:owner", view.OwnerUser?.DisplayName);
         AddStringProp(viewProps, "urbanist:shortCode", view.ShortCode);
         if (includeWorkspaceProperty)
@@ -875,12 +893,7 @@ public sealed class ArchiMateExchangeExportService
             absPositions[node.Id] = ResolveAbs(node.Id, []);
         }
 
-        var exportedEdges = view.Edges
-            .Where(e => exportedRelationshipIds.Contains(e.RelationshipId) &&
-                        exportedNodeIds.Contains(e.SourceNodeId) &&
-                        exportedNodeIds.Contains(e.TargetNodeId))
-            .OrderBy(e => e.Id)
-            .ToList();
+        var exportedEdges = SelectExportableEdges(view.Edges, exportedNodeIds, exportedRelationshipIds);
 
         var edgeWaypoints = new Dictionary<Guid, IReadOnlyList<EdgeWaypointDto>>(exportedEdges.Count);
         foreach (var edge in exportedEdges)
@@ -990,8 +1003,8 @@ public sealed class ArchiMateExchangeExportService
             var xConn = new XElement(
                 ArchiNs + "connection",
                 new XAttribute("identifier", $"conn-{edge.Id:N}"),
-                new XAttribute("source", $"node-{edge.SourceNodeId:N}"),
-                new XAttribute("target", $"node-{edge.TargetNodeId:N}"),
+                new XAttribute("source", edge.SourceEdgeId is { } source ? $"conn-{source:N}" : $"node-{edge.SourceNodeId:N}"),
+                new XAttribute("target", edge.TargetEdgeId is { } target ? $"conn-{target:N}" : $"node-{edge.TargetNodeId:N}"),
                 new XAttribute("relationshipRef", $"rel-{edge.RelationshipId:N}"),
                 new XAttribute(XsiNs + "type", "Relationship"));
 

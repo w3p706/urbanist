@@ -342,7 +342,8 @@ public sealed class AiDiagramService
 
             foreach (var e in existingTargetView.Edges)
             {
-                existingEdgeKeys.Add((e.RelationshipId, e.SourceNodeId, e.TargetNodeId));
+                if (e.SourceNodeId is { } sourceNodeId && e.TargetNodeId is { } targetNodeId)
+                    existingEdgeKeys.Add((e.RelationshipId, sourceNodeId, targetNodeId));
             }
         }
 
@@ -474,12 +475,12 @@ public sealed class AiDiagramService
                 throw new ArgumentException($"Ungültiger ElementType '{nodeReq.ElementType}' für '{nodeReq.Title}'.");
             }
 
-            if (string.IsNullOrWhiteSpace(nodeReq.Title))
+            if (string.IsNullOrWhiteSpace(nodeReq.Title) && !ElementTypes.IsJunction(nodeReq.ElementType))
             {
                 throw new ArgumentException("Jedes neue Element benötigt einen Titel.");
             }
 
-            var trimmedTitle = nodeReq.Title.Trim();
+            var trimmedTitle = nodeReq.Title?.Trim() ?? string.Empty;
             Guid pkgId;
             if (nodeReq.PackageId.HasValue)
             {
@@ -589,7 +590,8 @@ public sealed class AiDiagramService
                 parentNodeId = resolvedParentNodeId;
             }
 
-            var (defaultW, defaultH) = BpmnRelationshipMatrix.IsBpmnElement(elInfo.ElementType)
+            var (defaultW, defaultH) = ElementTypes.IsJunction(elInfo.ElementType) ? (20d, 20d)
+            : BpmnRelationshipMatrix.IsBpmnElement(elInfo.ElementType)
                 ? BpmnRelationshipMatrix.GetDefaultNodeSize(elInfo.ElementType)
                 : (220d, 100d);
 
@@ -737,6 +739,19 @@ public sealed class AiDiagramService
             : null;
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        if (mode == "createView" && request.ViewpointId.HasValue)
+        {
+            var viewpoints = new ViewpointService(_db);
+            await viewpoints.LockWorkspaceTenantAsync(projectId, ct);
+            var error = await viewpoints.ValidateAssignmentAsync(projectId, request.ViewpointId, request.ViewType, ct);
+            if (error is not null) throw new ArgumentException(error);
+        }
+
+        var junctionRules = await RelationshipRuleService.ValidateJunctionChangesAsync(
+            _db, projectId, createdRelationships.Select(JunctionGraphRelationship.From).ToList(),
+            createdElements.ToDictionary(element => element.Id, element => element.ElementType), ct);
+        if (junctionRules.Errors.FirstOrDefault() is { } violation)
+            throw new ArgumentException(violation.Message);
 
         if (pendingModelRoot is not null && pendingPackage is not null)
         {
@@ -755,6 +770,7 @@ public sealed class AiDiagramService
                 ShortCode = generatedShortCode!,
                 Name = request.ViewName.Trim(),
                 ViewType = request.ViewType,
+                ViewpointId = request.ViewpointId,
                 Description = request.ViewDescription?.Trim() ?? string.Empty,
                 UpdatedAt = DateTime.UtcNow,
                 UpdatedByUserId = access.UserId == Guid.Empty ? null : access.UserId
@@ -904,7 +920,8 @@ public sealed class AiDiagramService
             pkgPaths[pkg.Id] = string.Join(" / ", segments);
         }
 
-        return new AiProjectSnapshot(project.Id, project.Name, modelRoots, packages, elements, relationships, activeView, pkgPaths);
+        var viewpoint = await new ViewpointService(_db).FindForWorkspaceAsync(projectId, activeView?.ViewpointId, ct);
+        return new AiProjectSnapshot(project.Id, project.Name, modelRoots, packages, elements, relationships, activeView, pkgPaths, viewpoint);
     }
 
     private static string ResolveNotation(GenerateAiDiagramRequest request, AiProjectSnapshot snapshot)
@@ -1335,12 +1352,13 @@ public sealed class AiDiagramService
             var proposedTitle = rawEl.Title?.Trim() ?? string.Empty;
             var proposedAlias = rawEl.Alias?.Trim() ?? string.Empty;
 
-            if (string.IsNullOrWhiteSpace(proposedTitle))
+            if (string.IsNullOrWhiteSpace(proposedTitle) && !ElementTypes.IsJunction(proposedType))
             {
                 continue;
             }
 
-            var matchedExisting = TryFindExistingElementMatch(
+            string? matchedBy = null;
+            var matchedExisting = ElementTypes.IsJunction(proposedType) ? null : TryFindExistingElementMatch(
                 proposedTitle,
                 proposedAlias,
                 proposedType,
@@ -1348,7 +1366,7 @@ public sealed class AiDiagramService
                 activeViewNodeByElementId,
                 existingByNormTitle,
                 existingByNormAlias,
-                out var matchedBy);
+                out matchedBy);
 
             if (matchedExisting is not null)
             {
@@ -1683,10 +1701,10 @@ public sealed class AiDiagramService
 
         if (existingPlacedByElementId.Count >= 2)
         {
-            foreach (var rel in snapshot.Relationships)
+            foreach (var rel in snapshot.Relationships.Where(r => r.IsElementToElement()))
             {
-                if (!existingPlacedByElementId.TryGetValue(rel.SourceElementId, out var srcStaged) ||
-                    !existingPlacedByElementId.TryGetValue(rel.TargetElementId, out var tgtStaged))
+                if (!existingPlacedByElementId.TryGetValue(rel.SourceElementId!.Value, out var srcStaged) ||
+                    !existingPlacedByElementId.TryGetValue(rel.TargetElementId!.Value, out var tgtStaged))
                 {
                     continue;
                 }
@@ -1814,6 +1832,19 @@ public sealed class AiDiagramService
                         $"Verschachtelung ignoriert ({childEl.Title} in {parentEl.Title}): „{parentEl.Title}“ kann dieses Element hier nicht als Container aufnehmen.");
                 }
             }
+        }
+
+        if (resolvedElements.Values.Any(element => ElementTypes.IsJunction(element.ElementType)))
+        {
+            var types = snapshot.Elements.ToDictionary(element => element.Id, element => element.ElementType);
+            var idsByRef = resolvedElements.Values.ToDictionary(element => element.RefId,
+                element => element.ExistingElementId ?? Guid.NewGuid());
+            foreach (var element in resolvedElements.Values) types[idsByRef[element.RefId]] = element.ElementType;
+            var candidates = stagedRelationships.Where(rel => !rel.IsExisting).Select(rel =>
+                new JunctionGraphRelationship(Guid.NewGuid(), idsByRef[rel.SourceRefId], idsByRef[rel.TargetRefId], rel.RelationshipType)).ToList();
+            var junctionRules = ArchiMateJunctionRules.Validate(types, snapshot.Relationships.Where(relationship => relationship.IsElementToElement()).Select(JunctionGraphRelationship.From)
+                .Concat(candidates), candidates.Select(rel => rel.Id).ToHashSet());
+            repairableErrors.AddRange(junctionRules.Errors.Select(error => error.Message));
         }
 
         NestGroupingMembers(resolvedElements, stagedRelationships, warnings);

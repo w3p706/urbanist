@@ -55,7 +55,8 @@ public sealed class ViewImportService
         string? elementMatchMode,
         ProjectAccessResult access,
         Guid? currentUserId,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool isPlatformAdmin = false)
     {
         if (targetPackageId == Guid.Empty)
         {
@@ -172,6 +173,10 @@ public sealed class ViewImportService
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
         try
         {
+            if (payload.View.ViewpointId.HasValue && ViewTypes.IsArchiMate(payload.View.ViewType))
+                await new ViewpointService(_db).LockWorkspaceTenantAsync(projectId, ct);
+
+            await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
             var existingProjectElements = await _db.ModelElements
                 .AsNoTracking()
                 .Where(e => e.ProjectId == projectId)
@@ -181,7 +186,7 @@ public sealed class ViewImportService
             var existingProjectRelationships = await _db.ModelRelationships
                 .AsNoTracking()
                 .Where(r => r.ProjectId == projectId)
-                .Select(r => new { r.Id, r.RelationshipType, r.SourceElementId, r.TargetElementId })
+                .Select(r => new { r.Id, r.RelationshipType, r.SourceElementId, r.TargetElementId, r.SourceRelationshipId, r.TargetRelationshipId })
                 .ToDictionaryAsync(r => r.Id, ct);
 
             var warnings = new List<string>();
@@ -252,15 +257,22 @@ public sealed class ViewImportService
                         .Select(r => r.Id)
                         .ToListAsync(ct)).ToHashSet();
 
-                foreach (var rel in payload.Relationships)
+                var relationshipsById = payload.Relationships.ToDictionary(relationship => relationship.Id);
+                foreach (var rel in payload.Relationships.OrderBy(DependencyDepth))
                 {
-                    var mappedSrc = elementIdMap[rel.SourceElementId];
-                    var mappedDst = elementIdMap[rel.TargetElementId];
+                    var mappedSrc = rel.SourceElementId is { } source ? elementIdMap[source] : (Guid?)null;
+                    var mappedDst = rel.TargetElementId is { } target ? elementIdMap[target] : (Guid?)null;
+                    var mappedSrcRelationship = rel.SourceRelationshipId is { } sourceRelationship
+                        ? relationshipIdMap[sourceRelationship] : (Guid?)null;
+                    var mappedDstRelationship = rel.TargetRelationshipId is { } targetRelationship
+                        ? relationshipIdMap[targetRelationship] : (Guid?)null;
 
                     if (existingProjectRelationships.TryGetValue(rel.Id, out var existingRel) &&
                         string.Equals(existingRel.RelationshipType, rel.RelationshipType, StringComparison.Ordinal) &&
                         existingRel.SourceElementId == mappedSrc &&
-                        existingRel.TargetElementId == mappedDst)
+                        existingRel.TargetElementId == mappedDst &&
+                        existingRel.SourceRelationshipId == mappedSrcRelationship &&
+                        existingRel.TargetRelationshipId == mappedDstRelationship)
                     {
                         relationshipIdMap[rel.Id] = rel.Id;
                         reusedRelationshipIds.Add(rel.Id);
@@ -273,6 +285,17 @@ public sealed class ViewImportService
                     {
                         relationshipIdMap[rel.Id] = rel.Id;
                     }
+                }
+
+                int DependencyDepth(ViewImportRelationship relationship)
+                {
+                    var depth = 0;
+                    while ((relationship.SourceRelationshipId ?? relationship.TargetRelationshipId) is { } parentId)
+                    {
+                        relationship = relationshipsById[parentId];
+                        depth++;
+                    }
+                    return depth;
                 }
             }
             else
@@ -476,8 +499,10 @@ public sealed class ViewImportService
                 {
                     Id = mappedRelId,
                     ProjectId = projectId,
-                    SourceElementId = elementIdMap[rel.SourceElementId],
-                    TargetElementId = elementIdMap[rel.TargetElementId],
+                    SourceElementId = rel.SourceElementId is { } source ? elementIdMap[source] : null,
+                    SourceRelationshipId = rel.SourceRelationshipId is { } sourceRelationship ? relationshipIdMap[sourceRelationship] : null,
+                    TargetElementId = rel.TargetElementId is { } target ? elementIdMap[target] : null,
+                    TargetRelationshipId = rel.TargetRelationshipId is { } targetRelationship ? relationshipIdMap[targetRelationship] : null,
                     RelationshipType = rel.RelationshipType,
                     Name = rel.Name ?? string.Empty,
                     Description = rel.Description ?? string.Empty,
@@ -527,6 +552,22 @@ public sealed class ViewImportService
                 }
 
                 createdRelationships.Add(newRel);
+            }
+
+            var junctionRules = await RelationshipRuleService.ValidateJunctionChangesAsync(
+                _db, projectId, createdRelationships.Where(relationship => relationship.IsElementToElement()).Select(JunctionGraphRelationship.From).ToList(),
+                createdElements.ToDictionary(element => element.Id, element => element.ElementType), ct);
+            if (junctionRules.Errors.Count > 0)
+            {
+                await tx.RollbackAsync(ct);
+                return ViewImportOutcome.Fail(StatusCodes.Status400BadRequest, "Die Konnektorprüfung ist fehlgeschlagen.",
+                    junctionRules.Errors.Select(error => new ImportErrorDto(
+                        "$.relationships", error.RelationshipIds[0].ToString("D"), error.Message)).ToList());
+            }
+
+            foreach (var element in createdElements.Where(element => junctionRules.IncompleteJunctionIds.Contains(element.Id)))
+            {
+                warnings.Add($"Konnektor ({element.Id:D}) braucht mindestens eine eingehende und eine ausgehende Beziehung desselben Typs.");
             }
 
             if (createdRelationships.Count > 0)
@@ -580,6 +621,26 @@ public sealed class ViewImportService
                 ? ViewStatuses.Draft
                 : payload.View.Status.Trim();
 
+            Guid? viewpointId = null;
+            Guid? viewpointTenantId = null;
+            var createdViewpoint = false;
+            var viewpointService = new ViewpointService(_db);
+            if (payload.View.ViewpointId is { } sourceViewpointId)
+            {
+                if (!ViewTypes.IsArchiMate(payload.View.ViewType))
+                {
+                    warnings.Add("Der Viewpoint wurde nicht übernommen, weil die View keine ArchiMate-View ist.");
+                }
+                else
+                {
+                    viewpointTenantId = await viewpointService.GetTenantIdAsync(projectId, ct);
+                    var canManage = await viewpointService.CanManageAsync(viewpointTenantId.Value, currentUserId, isPlatformAdmin, ct);
+                    (viewpointId, createdViewpoint) = await viewpointService.ResolveImportedAsync(
+                        viewpointTenantId.Value, sourceViewpointId, payload.View.Viewpoint,
+                        canManage, currentUserId, warnings, ct);
+                }
+            }
+
             var viewEntity = new DiagramView
             {
                 Id = mappedViewId,
@@ -588,6 +649,7 @@ public sealed class ViewImportService
                 ShortCode = shortCode,
                 Name = effectiveViewName,
                 ViewType = payload.View.ViewType,
+                ViewpointId = viewpointId,
                 Description = payload.View.Description ?? string.Empty,
                 Status = normalizedStatus,
                 IsLocked = false,
@@ -619,13 +681,17 @@ public sealed class ViewImportService
                 await _db.SaveChangesAsync(ct);
             }
 
+            var edgeIdMap = payload.View.Edges.ToDictionary(edge => edge.Id,
+                edge => !reuseById || collidingEdgeIds.Contains(edge.Id) ? Guid.NewGuid() : edge.Id);
             var viewEdges = payload.View.Edges.Select(e => new ViewEdge
             {
-                Id = !reuseById || collidingEdgeIds.Contains(e.Id) ? Guid.NewGuid() : e.Id,
+                Id = edgeIdMap[e.Id],
                 ViewId = mappedViewId,
                 RelationshipId = relationshipIdMap[e.RelationshipId],
-                SourceNodeId = nodeIdMap[e.SourceNodeId],
-                TargetNodeId = nodeIdMap[e.TargetNodeId],
+                SourceNodeId = e.SourceNodeId is { } sourceNode ? nodeIdMap[sourceNode] : null,
+                SourceEdgeId = e.SourceEdgeId is { } sourceEdge ? edgeIdMap[sourceEdge] : null,
+                TargetNodeId = e.TargetNodeId is { } targetNode ? nodeIdMap[targetNode] : null,
+                TargetEdgeId = e.TargetEdgeId is { } targetEdge ? edgeIdMap[targetEdge] : null,
                 SourceHandle = e.SourceHandle,
                 TargetHandle = e.TargetHandle,
                 WaypointsJson = DtoMapper.SerializeWaypoints(e.Waypoints)
@@ -672,6 +738,8 @@ public sealed class ViewImportService
                 .SingleAsync(v => v.Id == mappedViewId, ct);
 
             await _notifier.ViewCreatedAsync(projectId, loadedView.ToDto(), ct);
+            if (createdViewpoint && viewpointTenantId.HasValue)
+                await viewpointService.NotifyChangedAsync(viewpointTenantId.Value, _notifier, ct);
 
             var result = new ViewImportResultDto(
                 ViewId: mappedViewId,
@@ -779,13 +847,18 @@ public sealed class ViewImportService
             }
         }
 
-        var relEndpointsById = new Dictionary<Guid, (Guid SourceElementId, Guid TargetElementId)>();
+        var relEndpointsById = new Dictionary<Guid, ModelImportValidationHelper.RelationshipReferences>();
+        foreach (var relationship in payload.Relationships)
+        {
+            relEndpointsById.TryAdd(relationship.Id, new(
+                relationship.SourceElementId, relationship.TargetElementId,
+                relationship.SourceRelationshipId, relationship.TargetRelationshipId, relationship.RelationshipType));
+        }
         for (var i = 0; i < payload.Relationships.Count; i++)
         {
             var rel = payload.Relationships[i];
             var path = $"$.relationships[{i}]";
             TrackId(rel.Id, $"{path}.id");
-            relEndpointsById.TryAdd(rel.Id, (rel.SourceElementId, rel.TargetElementId));
 
             ModelImportValidationHelper.ValidateRelationshipFields(
                 path,
@@ -806,7 +879,7 @@ public sealed class ViewImportService
                 rel.CrudFlags,
                 rel.IsSystemOfRecord,
                 elementTypesById,
-                errors);
+                errors, rel.SourceRelationshipId, rel.TargetRelationshipId, relEndpointsById);
 
             if (rel.ExchangedObjects is { Count: > 0 })
             {

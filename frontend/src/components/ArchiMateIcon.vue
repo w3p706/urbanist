@@ -326,6 +326,9 @@ withDefaults(
       <path d="M3 6.5V4.5H9L10.5 6.5H17V15.5H3Z" stroke-dasharray="2.5 1.5" />
     </template>
 
+    <template v-else-if="type === 'ArchiMate_AndJunction' || type === 'ArchiMate_OrJunction'">
+      <circle cx="12" cy="12" r="8" :fill="type === 'ArchiMate_AndJunction' ? 'currentColor' : 'none'" />
+    </template>
     <template v-else-if="type === 'ArchiMate_Location'">
       <path d="M10 17C10 17 15 12.2 15 8.5A5 5 0 1 0 5 8.5C5 12.2 10 17 10 17Z" />
       <circle cx="10" cy="8.5" r="1.8" />

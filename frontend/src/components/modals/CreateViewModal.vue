@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { X, LayoutGrid } from 'lucide-vue-next'
+import ViewpointSelect from '@/components/viewpoints/ViewpointSelect.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useToastStore } from '@/stores/toast'
 import {
@@ -16,7 +17,7 @@ const props = defineProps<{
   packageId?: string | null
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; browseViewpoints: [] }>()
 
 const workspace = useWorkspaceStore()
 const toast = useToastStore()
@@ -24,6 +25,7 @@ const toast = useToastStore()
 const selectedPackageId = ref(props.packageId || workspace.packages[0]?.id || '')
 const name = ref('')
 const description = ref('')
+const viewpointId = ref('')
 
 function inferViewType(pkgId: string): ViewType {
   const root = workspace.getModelRootForPackage(pkgId)
@@ -36,6 +38,14 @@ const viewType = ref<ViewType>(inferViewType(selectedPackageId.value))
 const userPickedViewType = ref(false)
 const submitting = ref(false)
 const errorMsg = ref('')
+
+watch(viewpointId, (id) => {
+  const suggested = workspace.viewpoints.find((item) => item.id === id)?.suggestedViewType
+  if (suggested && !userPickedViewType.value) viewType.value = suggested
+})
+watch(viewType, (type) => {
+  if (!type.startsWith('ArchiMate')) viewpointId.value = ''
+})
 
 watch(selectedPackageId, (pkgId) => {
   if (!userPickedViewType.value && pkgId) {
@@ -62,7 +72,7 @@ const viewTypeGroups: Array<{
   types: ViewType[]
 }> = [
   {
-    title: 'ArchiMate-Viewpoints (7)',
+    title: 'ArchiMate-Diagrammtypen',
     badgeLabel: 'ArchiMate',
     badgeClass: 'badge-archi',
     types: ARCHIMATE_VIEW_TYPES,
@@ -103,6 +113,7 @@ async function submit() {
       packageId: selectedPackageId.value,
       name: name.value.trim(),
       viewType: viewType.value,
+      viewpointId: viewType.value.startsWith('ArchiMate') ? viewpointId.value || null : null,
       description: description.value.trim() || undefined,
     })
     toast.success(`View „${name.value.trim()}“ angelegt und geöffnet.`)
@@ -158,7 +169,7 @@ async function submit() {
           </div>
 
           <div class="form-group">
-            <label class="form-label">Diagrammtyp / Viewpoint (ArchiMate, UML & BPMN)</label>
+            <label class="form-label">Diagrammtyp</label>
             <div class="viewtype-scroll">
               <div v-for="group in viewTypeGroups" :key="group.title" class="vt-group">
                 <div class="vt-group-title">{{ group.title }}</div>
@@ -180,6 +191,9 @@ async function submit() {
               </div>
             </div>
           </div>
+
+          <ViewpointSelect v-if="viewType.startsWith('ArchiMate')" id="create-viewpoint"
+            v-model="viewpointId" :viewpoints="workspace.viewpoints" @browse="emit('browseViewpoints')" />
 
           <div class="form-group">
             <label class="form-label" for="view-desc">Beschreibung</label>

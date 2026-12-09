@@ -221,10 +221,10 @@ public sealed class EntityQualityService
         }
 
         var elementIds = elements.Select(e => e.Id).ToList();
-        var relatedIds = (await _db.ModelRelationships.AsNoTracking()
+        var relatedIds = (await _db.ModelRelationships.ElementToElement().AsNoTracking()
                 .Where(r => r.ProjectId == projectId &&
-                            (elementIds.Contains(r.SourceElementId) || elementIds.Contains(r.TargetElementId)))
-                .Select(r => new { r.SourceElementId, r.TargetElementId })
+                            (elementIds.Contains(r.SourceElementId!.Value) || elementIds.Contains(r.TargetElementId!.Value)))
+                .Select(r => new { SourceElementId = r.SourceElementId!.Value, TargetElementId = r.TargetElementId!.Value })
                 .ToListAsync(ct))
             .SelectMany(r => new[] { r.SourceElementId, r.TargetElementId })
             .ToHashSet();
@@ -266,7 +266,7 @@ public sealed class EntityQualityService
         if (elements.Any(e => DataGovernanceElementTypes.IsSupported(e.ElementType)))
         {
             var allElements = await _db.ModelElements.AsNoTracking().Where(e => e.ProjectId == projectId).ToListAsync(ct);
-            var allRelationships = await _db.ModelRelationships.AsNoTracking()
+            var allRelationships = await _db.ModelRelationships.ElementToElement().AsNoTracking()
                 .Include(r => r.ExchangedObjects)
                 .Where(r => r.ProjectId == projectId)
                 .ToListAsync(ct);

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolveAppVersionFromSources } from './src/utils/appVersionFormat'
 
@@ -38,8 +38,23 @@ const buildVersion = resolveAppVersionFromSources({
   getGitCommitSha: () => runGit(['rev-parse', '--short', 'HEAD'], repoRoot),
 })
 
+/** Emits `version.json` so open tabs can detect a newer deployment (REQ-SYS-01). */
+function versionFilePlugin(): Plugin {
+  return {
+    name: 'ea-version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: buildVersion.version, commitSha: buildVersion.commitSha }),
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), versionFilePlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(buildVersion.version),
     __APP_COMMIT_SHA__: JSON.stringify(buildVersion.commitSha),

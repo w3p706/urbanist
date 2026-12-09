@@ -84,7 +84,7 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | `id` | UUID (`string`) | Ja | Eindeutige Element-ID |
 | `packageId` | UUID (`string`) | Ja | Heimatpaket (`packages[].id`) |
 | `elementType` | `ElementType` | Ja | Erlaubter ArchiMate- oder UML-Typ |
-| `title` | `string` (min. 1 Zeichen) | Ja | Anzeigename/Titel des Elements |
+| `title` | `string` | Ja | Anzeigename des Elements. Bei Konnektoren ist ein leerer String erlaubt. |
 | `alias` | `string` | Nein | Kurzname/Alias (Standard: `""`) |
 | `description` | `string` | Nein | Ausfuehrliche Beschreibung (Standard: `""`) |
 | `notes` | `string` | Nein | Optionale Markdown-Notizen zur Komponente / zum Element (Standard: `""`) |
@@ -116,8 +116,10 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | Feld | Typ | Pflicht | Beschreibung |
 | --- | --- | --- | --- |
 | `id` | UUID (`string`) | Ja | Eindeutige Beziehungs-ID |
-| `sourceElementId` | UUID (`string`) | Ja | Quellelement (`elements[].id`) |
-| `targetElementId` | UUID (`string`) | Ja | Zielelement (`elements[].id`) |
+| `sourceElementId` | UUID (`string`) | Alternative | Quellelement (`elements[].id`) |
+| `sourceRelationshipId` | UUID (`string`) | Alternative | Quellbeziehung (`relationships[].id`) |
+| `targetElementId` | UUID (`string`) | Alternative | Zielelement (`elements[].id`) |
+| `targetRelationshipId` | UUID (`string`) | Alternative | Zielbeziehung (`relationships[].id`) |
 | `relationshipType` | `RelationshipType` | Ja | Erlaubter ArchiMate-3.2- oder UML-2.5.1-Beziehungstyp |
 | `name` | `string` | Nein | Beschriftung der Beziehung (Standard: `""`) |
 | `description` | `string` | Nein | Beschreibung (Standard: `""`) |
@@ -169,21 +171,35 @@ Alle im JSON enthaltenen UUIDs werden beim Import **unveraendert uebernommen**, 
 | --- | --- | --- | --- |
 | `id` | UUID (`string`) | Ja | Eindeutige Kanten-ID |
 | `relationshipId` | UUID (`string`) | Ja | Referenz auf `relationships[].id` |
-| `sourceNodeId` | UUID (`string`) | Ja | Quellknoten in `views[].nodes[]` |
-| `targetNodeId` | UUID (`string`) | Ja | Zielknoten in `views[].nodes[]` |
+| `sourceNodeId` | UUID (`string`) | Alternative | Quellknoten in `views[].nodes[]` |
+| `sourceEdgeId` | UUID (`string`) | Alternative | Quellkante in derselben View |
+| `targetNodeId` | UUID (`string`) | Alternative | Zielknoten in `views[].nodes[]` |
+| `targetEdgeId` | UUID (`string`) | Alternative | Zielkante in derselben View |
 | `sourceHandle` | `"top" \| "right" \| "bottom" \| "left" \| null` | Nein | Optionale Anschlussseite am Quellknoten (Standard: `null` = automatisch) |
 | `targetHandle` | `"top" \| "right" \| "bottom" \| "left" \| null` | Nein | Optionale Anschlussseite am Zielknoten (Standard: `null` = automatisch) |
 | `waypoints` | `Array<{ x: number, y: number }>` (max. 50) | Nein | Optionale manuelle Knickpunkte / Wegpunkte der Kante auf dem Canvas (Standard: `[]`) |
 
 ---
 
+### ArchiMate-Beziehungen als Endpunkte
+
+Gib für Quelle und Ziel je eine ID an. Eine Assoziation kann ein ArchiMate-Element in beiden Richtungen mit einer Beziehung verbinden. Für Aggregation und Komposition sind Gruppierung, Standort und Plateau als Quelle zulässig. Konnektoren, Verbindungen zwischen zwei Beziehungen und zyklische Referenzen werden abgewiesen.
+
+Die Kante muss an der Darstellung der referenzierten Beziehung in derselben View ansetzen. Lass `sourceHandle` oder `targetHandle` auf der Seite mit Kantenendpunkt weg. Die Version bleibt `1.0`. Dateien mit zwei Element-Endpunkten sind weiterhin gültig. Für Dateien mit Beziehungsendpunkten ist eine Urbanist-Version mit dieser Erweiterung erforderlich.
+
+### Beziehungskonnektoren
+
+Für `ArchiMate_AndJunction` und `ArchiMate_OrJunction` darf `title` leer sein. Definiere ihre Anschlüsse in `relationships` und platziere ihre Darstellungen wie andere Elemente in den Views. Alle Kettenbeziehungen eines Konnektors müssen denselben Typ haben. Der Typ muss in Pfadrichtung zwischen jeder über die Kette verbundenen Quelle und jedem verbundenen Ziel zulässig sein. Eine Aggregation oder Composition von Plateau, Grouping oder Location zum Konnektor zählt als Zugehörigkeit.
+
+Der Workspace-Import weist ungültige Ketten mit HTTP 400 zurück. Konnektoren mit fehlendem Eingang oder Ausgang lassen sich importieren. Ältere Urbanist-Versionen ohne Konnektor-Unterstützung können diese neuen Elementtypen nicht einlesen.
+
 ## 5. Erlaubte Enum-Werte
 
 Die vollstaendige, normative Enum-Liste ist in `schemas/ea-model-v1.schema.json` sowie `schemas/ea-view-v1.schema.json` definiert:
 
 - **`ModelNotation`**: `"ArchiMate"`, `"UML"`, `"BPMN"`, `"Mixed"`
-- **`ElementType` (142 Typen gesamt)**:
-  - **ArchiMate 3.2 (60 Typen)**: alle Elemente aus Strategy, Business, Application, Technology/Physical, Motivation, Implementation & Migration sowie Composite (`ArchiMate_*`).
+- **`ElementType` (144 Typen gesamt)**:
+  - **ArchiMate 3.2 (62 Typen)**: alle Elemente aus Strategy, Business, Application, Technology/Physical, Motivation, Implementation & Migration sowie Composite (`ArchiMate_*`) sowie `ArchiMate_AndJunction` und `ArchiMate_OrJunction`.
   - **OMG UML 2.5.1 (52 Typen)**:
     - *Class & Structure (10)*: `UML_Class`, `UML_AbstractClass`, `UML_Interface`, `UML_Enumeration`, `UML_DataType`, `UML_PrimitiveType`, `UML_Signal`, `UML_AssociationClass`, `UML_Object`, `UML_Collaboration`
     - *Component & Composite (5)*: `UML_Component`, `UML_Port`, `UML_Part`, `UML_Subsystem`, `UML_InformationItem`
@@ -224,10 +240,10 @@ Der Import laeuft in drei Stufen ab und speichert die Daten nur dann, wenn alle 
    - `packages[].modelRootId` existiert in `modelRoots`.
    - `packages[].parentPackageId` (falls gesetzt) existiert in `packages`, gehoert zum selben `modelRootId` und bildet keinen Zyklus.
    - `elements[].packageId` existiert in `packages`.
-   - `relationships[].sourceElementId` und `targetElementId` existieren in `elements`.
+   - Beide Beziehungsendpunkte verweisen auf ein Element oder eine vorhandene Beziehung. Beziehungsketten müssen zyklenfrei sein.
    - `views[].packageId` existiert in `packages`.
    - `views[].nodes[].elementId` existiert in `elements`.
-   - `views[].edges[].relationshipId` existiert in `relationships`.
+   - `views[].edges[].relationshipId` existiert in `relationships`. Ein Kantenendpunkt verweist auf eine Kante derselben View, die den semantischen Beziehungsendpunkt darstellt.
    - `views[].edges[].sourceNodeId` und `targetNodeId` existieren in den `nodes` derselben Sicht **und** deren `elementId`s stimmen mit `sourceElementId` / `targetElementId` der referenzierten Beziehung ueberein.
 
 ### Fehlerantwort-Struktur
@@ -349,7 +365,7 @@ Owner und Steward werden bewusst nicht exportiert (Personenbezug); sie bleiben i
 
 Das Format `ea-view-v1` tauscht einzelne Views inklusive platzierter Elemente, gezeichneter Beziehungen, Container-Verschachtelung, Handles und Waypoints zwischen Workspaces aus.
 
-- **Umfang**: Exportiert werden ausschliesslich die auf der View platzierten `ViewNodes` (`elements[]`) und die gezeichneten `ViewEdges` (`relationships[]`). Nicht platzierte Beziehungen oder Elemente bleiben aussen vor.
+- **Umfang**: Exportiert werden ausschliesslich die auf der View platzierten `ViewNodes` (`elements[]`) und die gezeichneten `ViewEdges` (`relationships[]`). Nicht platzierte Beziehungen oder Elemente bleiben aussen vor. Wenn eine Kante an einer anderen Kante ansetzt, enthält der Export auch deren Beziehung und Darstellung.
 - **Top-Level-Felder**:
   - `format`: `"ea-view-v1"` *(Pflicht)*
   - `schemaVersion`: `"1.0"` *(Pflicht)*
@@ -397,3 +413,10 @@ Das Mandanten-Archiv sichert und migriert einen kompletten Mandanten inklusive T
 Eine Katalogreferenz wird in `ea-model-v1` und `ea-view-v1` mit ihrer lokalen Element-ID, ihrem Modelltyp und dem zuletzt freigegebenen Namen, Alias und der Beschreibung exportiert. Beziehungen, Darstellungen und Geometrie beziehen sich weiterhin auf diese lokale ID. Mandant, Veröffentlichungs-ID, Versionshistorie und interne Angaben des Quell-Workspaces werden dabei nicht als Katalogbindung exportiert; beim Import entsteht ein reguläres, editierbares Modellelement. Im Mandantenarchiv (`urbanist-tenant-v1`) hingegen bleiben `catalogEntries[]` inklusive Versionshistorie und `catalogReferences[]` mit allen Live-Bindungen verlustfrei erhalten.
 
 Der portable Export enthält keine Katalog-Metadaten zu Owner, Standardstatus oder strategischer Empfehlung. Interne TIME-Bewertungen, Roadmaps und Finanzdaten des Kern-Workspaces werden durch die Veröffentlichung ebenfalls nicht übertragen.
+
+
+## Viewpoints
+
+ArchiMate-Views können in `ea-model-v1` und `ea-view-v1` über `viewpointId` einen Viewpoint referenzieren. Die 25 Beispiele werden über feste IDs aufgelöst. Workspace-Dateien enthalten verwendete eigene Definitionen in `viewpoints`. Eine einzelne View-Datei bettet ihre eigene Definition als `view.viewpoint` ein. Das Mandantenarchiv `urbanist-tenant-v1` enthält auch ungenutzte eigene Definitionen in `viewpoints`.
+
+Beim Import werden passende Definitionen des Zielmandanten wiederverwendet. Fehlende eigene Viewpoints werden mit Mandantenverwaltungsrecht angelegt. Andernfalls wird die View mit einer Warnung ohne Zuordnung importiert. Bei einem Namenskonflikt erhält die neue Definition den Zusatz «(Import)». Die optionalen Felder erhalten die Kompatibilität mit bisherigen Dateien. Ältere Urbanist-Versionen können Dateien mit diesen Feldern wegen der Schema-Validierung zurückweisen.

@@ -59,6 +59,75 @@
     }
   },
   "$defs": {
+    "viewpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "elementTypes",
+        "relationshipTypes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "stakeholders": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "concerns": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "purposes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Designing",
+              "Deciding",
+              "Informing"
+            ]
+          }
+        },
+        "contents": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Details",
+              "Coherence",
+              "Overview"
+            ]
+          }
+        },
+        "elementTypes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/elementType"
+          }
+        },
+        "relationshipTypes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/relationshipType"
+          }
+        }
+      }
+    },
     "uuid": {
       "type": "string",
       "format": "uuid",
@@ -200,6 +269,8 @@
         "ArchiMate_Gap",
         "ArchiMate_Grouping",
         "ArchiMate_Location",
+        "ArchiMate_AndJunction",
+        "ArchiMate_OrJunction",
         "UML_Class",
         "UML_AbstractClass",
         "UML_Interface",
@@ -669,6 +740,14 @@
         "elementType",
         "title"
       ],
+      "if": {
+        "properties": {
+          "elementType": { "enum": ["ArchiMate_AndJunction", "ArchiMate_OrJunction"] }
+        }
+      },
+      "else": {
+        "properties": { "title": { "minLength": 1 } }
+      },
       "properties": {
         "id": {
           "$ref": "#/$defs/uuid"
@@ -677,8 +756,7 @@
           "$ref": "#/$defs/elementType"
         },
         "title": {
-          "type": "string",
-          "minLength": 1
+          "type": "string"
         },
         "alias": {
           "type": "string",
@@ -892,9 +970,27 @@
       "additionalProperties": false,
       "required": [
         "id",
-        "sourceElementId",
-        "targetElementId",
         "relationshipType"
+      ],
+      "oneOf": [
+        {
+          "required": ["sourceElementId", "targetElementId"],
+          "not": {
+            "anyOf": [{ "required": ["sourceRelationshipId"] }, { "required": ["targetRelationshipId"] }]
+          }
+        },
+        {
+          "required": ["sourceElementId", "targetRelationshipId"],
+          "not": {
+            "anyOf": [{ "required": ["sourceRelationshipId"] }, { "required": ["targetElementId"] }]
+          }
+        },
+        {
+          "required": ["sourceRelationshipId", "targetElementId"],
+          "not": {
+            "anyOf": [{ "required": ["sourceElementId"] }, { "required": ["targetRelationshipId"] }]
+          }
+        }
       ],
       "properties": {
         "id": {
@@ -904,6 +1000,12 @@
           "$ref": "#/$defs/uuid"
         },
         "targetElementId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceRelationshipId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "targetRelationshipId": {
           "$ref": "#/$defs/uuid"
         },
         "relationshipType": {
@@ -1141,9 +1243,27 @@
       "additionalProperties": false,
       "required": [
         "id",
-        "relationshipId",
-        "sourceNodeId",
-        "targetNodeId"
+        "relationshipId"
+      ],
+      "oneOf": [
+        {
+          "required": ["sourceNodeId", "targetNodeId"],
+          "not": {
+            "anyOf": [{ "required": ["sourceEdgeId"] }, { "required": ["targetEdgeId"] }]
+          }
+        },
+        {
+          "required": ["sourceNodeId", "targetEdgeId"],
+          "not": {
+            "anyOf": [{ "required": ["sourceEdgeId"] }, { "required": ["targetNodeId"] }]
+          }
+        },
+        {
+          "required": ["sourceEdgeId", "targetNodeId"],
+          "not": {
+            "anyOf": [{ "required": ["sourceNodeId"] }, { "required": ["targetEdgeId"] }]
+          }
+        }
       ],
       "properties": {
         "id": {
@@ -1156,6 +1276,12 @@
           "$ref": "#/$defs/uuid"
         },
         "targetNodeId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "sourceEdgeId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "targetEdgeId": {
           "$ref": "#/$defs/uuid"
         },
         "sourceHandle": {
@@ -1187,6 +1313,8 @@
         "edges"
       ],
       "properties": {
+        "viewpointId": { "$ref": "#/$defs/nullableUuid" },
+        "viewpoint": { "oneOf": [{ "$ref": "#/$defs/viewpoint" }, { "type": "null" }] },
         "id": {
           "$ref": "#/$defs/uuid"
         },

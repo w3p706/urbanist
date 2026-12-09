@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
+import { RefreshCw } from 'lucide-vue-next'
 import ShellMenu from '@/components/shell/ShellMenu.vue'
 import type { ConnectionStatus } from '@/services/signalr'
 import { useDisconnectedNotice } from '@/composables/useDisconnectedNotice'
 import type { PresenceUserDto } from '@/types/models'
+import { avatarColorFor, avatarInitials } from '@/utils/userAvatar'
 
 const MAX_AVATARS = 4
 
@@ -11,25 +13,11 @@ const props = defineProps<{
   users: PresenceUserDto[]
   activeViewId: string | null
   status: ConnectionStatus
+  /** A newer version is available and its notice was closed: show the compact "Aktualisieren" button (REQ-SYS-01). */
+  updateAvailable?: boolean
 }>()
 
-const emit = defineEmits<{ reconnect: [] }>()
-
-const avatarColors = ['#0284c7', '#6366f1', '#0f766e', '#d97706', '#7c3aed', '#db2777']
-
-function colorFor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) {
-    hash = (hash * 31 + userId.charCodeAt(i)) % 997
-  }
-  return avatarColors[Math.abs(hash) % avatarColors.length]
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/)
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-  return name.slice(0, 2).toUpperCase()
-}
+const emit = defineEmits<{ reconnect: []; update: [] }>()
 
 function inThisView(user: PresenceUserDto): boolean {
   return Boolean(user.viewId && user.viewId === props.activeViewId)
@@ -65,7 +53,7 @@ const statusText = computed(() => {
         :class="{ 'same-view': inThisView(user) }"
         :title="placeLabel(user)"
       >
-        <span class="presence-avatar" :style="{ background: colorFor(user.userId) }">{{ initials(user.displayName) }}</span>
+        <span class="presence-avatar" :style="{ background: avatarColorFor(user.userId) }">{{ avatarInitials(user.displayName) }}</span>
         <span class="presence-name">{{ user.displayName }}</span>
       </div>
 
@@ -79,7 +67,7 @@ const statusText = computed(() => {
         <template #default>
           <div class="shell-menu-heading">Weitere Personen</div>
           <div v-for="user in hidden" :key="user.userId" class="presence-more-row" :title="placeLabel(user)">
-            <span class="presence-avatar" :style="{ background: colorFor(user.userId) }">{{ initials(user.displayName) }}</span>
+            <span class="presence-avatar" :style="{ background: avatarColorFor(user.userId) }">{{ avatarInitials(user.displayName) }}</span>
             <span class="presence-more-name">{{ user.displayName }}</span>
             <span class="presence-more-place">{{ inThisView(user) ? 'in dieser View' : 'im Workspace' }}</span>
           </div>
@@ -113,6 +101,17 @@ const statusText = computed(() => {
       @click="emit('reconnect')"
     >
       Neu verbinden
+    </button>
+    <button
+      v-if="updateAvailable"
+      type="button"
+      class="btn btn-xs update-btn"
+      title="Neue Version verfügbar – Seite neu laden"
+      aria-label="Neue Version verfügbar – Seite neu laden"
+      @click="emit('update')"
+    >
+      <RefreshCw :size="12" />
+      Aktualisieren
     </button>
   </div>
 </template>
@@ -207,6 +206,13 @@ const statusText = computed(() => {
   background: var(--success);
   box-shadow: 0 0 0 3px var(--success-soft);
   flex-shrink: 0;
+}
+
+.update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .conn-live {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { isJunctionType } from '@/data/archimate32'
+import { computed, ref, watch } from 'vue'
 import { X, PlusSquare, Plus, Trash2, Search } from 'lucide-vue-next'
 import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
 import MarkdownNotesField from '@/components/MarkdownNotesField.vue'
@@ -20,6 +21,7 @@ import {
   BPMN_EVENT_DEFINITION_LABELS,
   BPMN_LOOP_CHARACTERISTIC_LABELS,
   ELEMENT_TYPE_META,
+  getElementDisplayName,
   UML_CATEGORY_META,
   UML_CATEGORY_ORDER,
   UML_ELEMENT_DEFS,
@@ -40,6 +42,7 @@ import {
 } from '@/types/models'
 
 const props = defineProps<{
+  applyViewpoint?: boolean
   /** If true, creates the element AND immediately places it in the active view via nodes/create-element */
   placeInActiveView?: boolean
   defaultPackageId?: string | null
@@ -49,6 +52,10 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const workspace = useWorkspaceStore()
+const activeViewpoint = computed(() => props.applyViewpoint === false ? null : workspace.activeViewpoint)
+function allowsElementType(type: ElementType) {
+  return activeViewpoint.value?.elementTypes.includes(type) ?? true
+}
 const toast = useToastStore()
 
 type NotationTab = 'all' | 'ArchiMate' | 'UML' | 'BPMN'
@@ -169,8 +176,10 @@ function switchNotation(next: NotationTab) {
 const subTabs = computed<Array<{ id: SubFilter; label: string; color?: string }>>(() => {
   if (activeNotation.value === 'ArchiMate') {
     return [
-      { id: 'all', label: `Alle ArchiMate (${ARCHIMATE_ELEMENT_DEFS.length})` },
-      ...ARCHIMATE_LAYER_ORDER.map((l) => ({
+      { id: 'all', label: `Alle ArchiMate (${activeViewpoint.value?.elementTypes.length ?? ARCHIMATE_ELEMENT_DEFS.length})` },
+      ...ARCHIMATE_LAYER_ORDER.filter((layer) => ARCHIMATE_ELEMENT_DEFS.some((item) =>
+        item.layer === layer && allowsElementType(item.type),
+      )).map((l) => ({
         id: l as SubFilter,
         label: ARCHIMATE_LAYER_META[l].shortLabel,
         color: ARCHIMATE_LAYER_META[l].border,
@@ -239,6 +248,7 @@ const allPickerItems: PickerItem[] = [
 const filteredTypeItems = computed(() => {
   const q = typeSearch.value.trim().toLowerCase()
   return allPickerItems.filter((item) => {
+    if (!allowsElementType(item.type)) return false
     if (!q) {
       if (activeNotation.value !== 'all' && item.notation !== activeNotation.value) {
         return false
@@ -255,6 +265,16 @@ const filteredTypeItems = computed(() => {
     )
   })
 })
+
+watch(activeViewpoint, (viewpoint) => {
+  if (!viewpoint) return
+  activeNotation.value = 'ArchiMate'
+  activeSubFilter.value = 'all'
+  if (!allowsElementType(elementType.value)) {
+    const first = viewpoint.elementTypes[0]
+    if (first) selectElementType(first)
+  }
+}, { immediate: true })
 
 const selectedMeta = computed(() => ELEMENT_TYPE_META[elementType.value])
 const selectedPalette = computed(() => getElementPalette(elementType.value))
@@ -291,11 +311,15 @@ function parseLines(raw: string): string[] | undefined {
 }
 
 async function submit() {
+  if (!allowsElementType(elementType.value)) {
+    errorMsg.value = 'Wähle einen vom Viewpoint vorgesehenen Elementtyp.'
+    return
+  }
   if (!packageId.value) {
     errorMsg.value = 'Bitte ein Ziel-Package auswählen.'
     return
   }
-  if (!title.value.trim()) {
+  if (!title.value.trim() && !isJunctionType(elementType.value)) {
     errorMsg.value = 'Bitte einen Titel für das Element angeben.'
     return
   }
@@ -363,7 +387,7 @@ async function submit() {
         x: props.placementCoords?.x,
         y: props.placementCoords?.y,
       })
-      toast.success(`Element „${title.value.trim()}“ angelegt und in der View platziert.`)
+      toast.success(`Element „${getElementDisplayName({ title: title.value.trim(), elementType: elementType.value })}“ angelegt und in der View platziert.`)
     } else {
       await workspace.createElement({
         packageId: packageId.value,
@@ -379,7 +403,7 @@ async function submit() {
         operations: umlOperations,
         ...bpmnFields,
       })
-      toast.success(`Element „${title.value.trim()}“ im Modell angelegt.`)
+      toast.success(`Element „${getElementDisplayName({ title: title.value.trim(), elementType: elementType.value })}“ im Modell angelegt.`)
     }
     emit('close')
   } catch (err) {
@@ -446,6 +470,7 @@ async function submit() {
                   type="button"
                   class="notation-pill"
                   :class="{ active: activeNotation === 'all' && !typeSearch.trim() }"
+                  v-if="!activeViewpoint"
                   @click="switchNotation('all')"
                 >
                   Alle ({{ totalElementTypeCount }})
@@ -456,12 +481,13 @@ async function submit() {
                   :class="{ active: activeNotation === 'ArchiMate' && !typeSearch.trim() }"
                   @click="switchNotation('ArchiMate')"
                 >
-                  ArchiMate ({{ ARCHIMATE_ELEMENT_DEFS.length }})
+                  ArchiMate ({{ activeViewpoint?.elementTypes.length ?? ARCHIMATE_ELEMENT_DEFS.length }})
                 </button>
                 <button
                   type="button"
                   class="notation-pill"
                   :class="{ active: activeNotation === 'UML' && !typeSearch.trim() }"
+                  v-if="!activeViewpoint"
                   @click="switchNotation('UML')"
                 >
                   UML ({{ UML_ELEMENT_DEFS.length }})
@@ -470,6 +496,7 @@ async function submit() {
                   type="button"
                   class="notation-pill"
                   :class="{ active: activeNotation === 'BPMN' && !typeSearch.trim() }"
+                  v-if="!activeViewpoint"
                   @click="switchNotation('BPMN')"
                 >
                   BPMN ({{ BPMN_ELEMENT_DEFS.length }})
@@ -544,7 +571,7 @@ async function submit() {
 
           <div class="two-col">
             <div class="form-group">
-              <label class="form-label" for="el-title">Titel *</label>
+              <label class="form-label" for="el-title">Titel{{ isJunctionType(elementType) ? '' : ' *' }}</label>
               <input
                 id="el-title"
                 v-model="title"
@@ -552,7 +579,7 @@ async function submit() {
                 class="form-input"
                 :placeholder="selectedIsUml ? 'z. B. OrderService oder :Customer' : 'z. B. Gasportfoliomanagement'"
                 autofocus
-                required
+                :required="!isJunctionType(elementType)"
               />
             </div>
 

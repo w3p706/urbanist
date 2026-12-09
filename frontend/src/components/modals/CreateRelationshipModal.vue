@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { isJunctionType } from '@/data/archimate32'
+import { getAllowedRelationshipTypesInGraph } from '@/utils/junctionRules'
 import { computed, ref, watch } from 'vue'
+import { isArchiMateRelationship, relationshipEndpointLabel, relationshipEndpointTypes } from '@/utils/relationshipEndpoints'
 import { X, GitBranch, ArrowRight, ArrowLeftRight, Search, ShieldCheck } from 'lucide-vue-next'
 import ArchiMateIcon from '@/components/ArchiMateIcon.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -9,8 +12,8 @@ import {
   ALL_ACCESS_TYPES,
   EDGE_HANDLE_LABELS,
   ELEMENT_TYPE_META,
+  getElementDisplayName,
   RELATIONSHIP_TYPE_META,
-  getAllowedRelationshipTypes,
   getElementPalette,
   isArchiMateElement,
   isBpmnElement,
@@ -26,6 +29,10 @@ import {
 const props = defineProps<{
   initialSourceElementId?: string | null
   initialTargetElementId?: string | null
+  initialSourceRelationshipId?: string | null
+  initialTargetRelationshipId?: string | null
+  sourceEdgeId?: string | null
+  targetEdgeId?: string | null
   viewId?: string | null
   sourceNodeId?: string | null
   targetNodeId?: string | null
@@ -41,6 +48,19 @@ const toast = useToastStore()
 
 const sourceElementId = ref(props.initialSourceElementId || '')
 const targetElementId = ref(props.initialTargetElementId || '')
+const sourceRelationshipId = ref(props.initialSourceRelationshipId ?? null)
+const targetRelationshipId = ref(props.initialTargetRelationshipId ?? null)
+const currentSourceEdgeId = ref(props.sourceEdgeId ?? null)
+const currentTargetEdgeId = ref(props.targetEdgeId ?? null)
+const hasSource = computed(() => Boolean(sourceElementId.value || sourceRelationshipId.value))
+const hasTarget = computed(() => Boolean(targetElementId.value || targetRelationshipId.value))
+const hasRelationshipEndpoint = computed(() => Boolean(sourceRelationshipId.value || targetRelationshipId.value))
+const sourceRelationshipLabel = computed(() => sourceRelationshipId.value
+  ? relationshipEndpointLabel(workspace.relationshipById.get(sourceRelationshipId.value), workspace.elementById, workspace.relationshipById)
+  : null)
+const targetRelationshipLabel = computed(() => targetRelationshipId.value
+  ? relationshipEndpointLabel(workspace.relationshipById.get(targetRelationshipId.value), workspace.elementById, workspace.relationshipById)
+  : null)
 const currentSourceNodeId = ref(props.sourceNodeId ?? null)
 const currentTargetNodeId = ref(props.targetNodeId ?? null)
 const currentSourceHandle = ref<EdgeHandleId | null>(props.sourceHandle ?? null)
@@ -76,9 +96,29 @@ const isStrictBpmnPair = computed(
     isBpmnElement(targetElement.value!.elementType),
 )
 
-const allowedRelationshipTypes = computed<RelationshipType[]>(() =>
-  getAllowedRelationshipTypes(sourceElement.value?.elementType, targetElement.value?.elementType),
-)
+const endpointRelationshipTypes = computed<RelationshipType[]>(() => {
+  if (!hasRelationshipEndpoint.value) {
+    return getAllowedRelationshipTypesInGraph(
+      sourceElementId.value, targetElementId.value, workspace.elementById, workspace.relationships,
+    )
+  }
+  if (sourceRelationshipId.value && targetRelationshipId.value) return []
+  const relationshipId = sourceRelationshipId.value ?? targetRelationshipId.value
+  if (!relationshipId) return []
+  return relationshipEndpointTypes(
+    (sourceElement.value ?? targetElement.value)?.elementType,
+    Boolean(sourceRelationshipId.value),
+    isArchiMateRelationship(relationshipId, workspace.relationshipById, workspace.elementById),
+  )
+})
+
+const selectedViewpoint = computed(() => workspace.getViewpointForView(props.viewId))
+const allowedRelationshipTypes = computed(() => {
+  const viewpoint = selectedViewpoint.value
+  return viewpoint
+    ? endpointRelationshipTypes.value.filter((type) => viewpoint.relationshipTypes.includes(type))
+    : endpointRelationshipTypes.value
+})
 
 const relationshipType = ref<RelationshipType>(
   suggestRelationshipType(sourceElement.value?.elementType, targetElement.value?.elementType),
@@ -109,16 +149,16 @@ const showUmlMultiplicityFields = computed(
     supportsUmlMultiplicity(relationshipType.value),
 )
 const showUmlStereotypeField = computed(
-  () => !isStrictArchiMatePair.value && !isStrictBpmnPair.value,
+  () => !hasRelationshipEndpoint.value && !isStrictArchiMatePair.value && !isStrictBpmnPair.value,
 )
 
 watch(
-  [sourceElement, targetElement],
-  ([src, tgt]) => {
-    if (!src || !tgt) return
-    const allowed = getAllowedRelationshipTypes(src.elementType, tgt.elementType)
+  allowedRelationshipTypes,
+  (allowed) => {
+    if (!hasSource.value || !hasTarget.value || !allowed.length) return
     if (!userTouchedType.value || !allowed.includes(relationshipType.value)) {
-      relationshipType.value = suggestRelationshipType(src.elementType, tgt.elementType)
+      const suggested = suggestRelationshipType(sourceElement.value?.elementType, targetElement.value?.elementType)
+      relationshipType.value = allowed.includes(suggested) ? suggested : allowed[0]!
     }
   },
   { immediate: true },
@@ -140,6 +180,14 @@ function swapDirection() {
   sourceElementId.value = targetElementId.value
   targetElementId.value = prevSrc
 
+  const prevSrcRelationship = sourceRelationshipId.value
+  sourceRelationshipId.value = targetRelationshipId.value
+  targetRelationshipId.value = prevSrcRelationship
+
+  const prevSrcEdge = currentSourceEdgeId.value
+  currentSourceEdgeId.value = currentTargetEdgeId.value
+  currentTargetEdgeId.value = prevSrcEdge
+
   const prevSrcNode = currentSourceNodeId.value
   currentSourceNodeId.value = currentTargetNodeId.value
   currentTargetNodeId.value = prevSrcNode
@@ -157,6 +205,7 @@ function filterElements(query: string, excludeId?: string) {
   return workspace.elements
     .filter((el) => {
       if (excludeId && el.id === excludeId) return false
+      if (selectedViewpoint.value && !selectedViewpoint.value.elementTypes.includes(el.elementType)) return false
       if (!q) return true
       const path = workspace.getPackagePathLabel(el.packageId).toLowerCase()
       const typeLabel = ELEMENT_TYPE_META[el.elementType].shortLabel.toLowerCase()
@@ -176,17 +225,17 @@ const targetOptions = computed(() => filterElements(targetQuery.value, sourceEle
 const canSubmit = computed(
   () =>
     !submitting.value &&
-    Boolean(sourceElementId.value) &&
-    Boolean(targetElementId.value) &&
+    hasSource.value &&
+    hasTarget.value &&
     allowedRelationshipTypes.value.includes(relationshipType.value),
 )
 
 async function submit() {
-  if (!sourceElementId.value || !targetElementId.value) {
-    errorMsg.value = 'Bitte Quell- und Zielelement auswählen.'
+  if (!hasSource.value || !hasTarget.value) {
+    errorMsg.value = 'Wähle Quelle und Ziel aus.'
     return
   }
-  if (sourceElementId.value === targetElementId.value) {
+  if (!hasRelationshipEndpoint.value && sourceElementId.value === targetElementId.value) {
     errorMsg.value = 'Quell- und Zielelement müssen unterschiedlich sein.'
     return
   }
@@ -220,8 +269,12 @@ async function submit() {
     }
 
     await workspace.createRelationship({
-      sourceElementId: sourceElementId.value,
-      targetElementId: targetElementId.value,
+      sourceElementId: sourceElementId.value || undefined,
+      targetElementId: targetElementId.value || undefined,
+      sourceRelationshipId: sourceRelationshipId.value ?? undefined,
+      targetRelationshipId: targetRelationshipId.value ?? undefined,
+      sourceEdgeId: currentSourceEdgeId.value ?? undefined,
+      targetEdgeId: currentTargetEdgeId.value ?? undefined,
       relationshipType: relationshipType.value,
       name: name.value.trim() || undefined,
       description: description.value.trim() || undefined,
@@ -335,7 +388,8 @@ async function submit() {
           <div class="endpoints-grid">
             <div class="endpoint-col">
               <label class="form-label">Quellelement *</label>
-              <template v-if="lockEndpoints && sourceElement">
+              <strong v-if="sourceRelationshipLabel">{{ sourceRelationshipLabel }}</strong>
+              <template v-else-if="lockEndpoints && sourceElement">
                 <div class="locked-card">
                   <span
                     class="type-pill"
@@ -352,7 +406,7 @@ async function submit() {
                     <ArchiMateIcon :type="sourceElement.elementType" :size="13" />
                     {{ ELEMENT_TYPE_META[sourceElement.elementType].shortLabel }}
                   </span>
-                  <strong>{{ sourceElement.title }}</strong>
+                  <strong>{{ getElementDisplayName(sourceElement) }}</strong>
                   <span v-if="sourceElement.alias" class="alias-code">{{ sourceElement.alias }}</span>
                   <div class="form-hint">{{ workspace.getPackagePathLabel(sourceElement.packageId) }}</div>
                 </div>
@@ -369,7 +423,7 @@ async function submit() {
                 </div>
                 <select v-model="sourceElementId" class="form-select" size="5" required>
                   <option v-for="el in sourceOptions" :key="el.id" :value="el.id">
-                    {{ el.title }} [{{ ELEMENT_TYPE_META[el.elementType].shortLabel }}] —
+                    {{ getElementDisplayName(el) }} [{{ ELEMENT_TYPE_META[el.elementType].shortLabel }}] —
                     {{ workspace.getPackagePathLabel(el.packageId) }}
                   </option>
                 </select>
@@ -379,7 +433,7 @@ async function submit() {
             <div class="arrow-sep">
               <ArrowRight :size="20" />
               <button
-                v-if="sourceElementId && targetElementId"
+                v-if="hasSource && hasTarget"
                 type="button"
                 class="btn btn-xs btn-secondary swap-btn"
                 title="Richtung umkehren (Quelle ↔ Ziel tauschen)"
@@ -392,7 +446,8 @@ async function submit() {
 
             <div class="endpoint-col">
               <label class="form-label">Zielelement *</label>
-              <template v-if="lockEndpoints && targetElement">
+              <strong v-if="targetRelationshipLabel">{{ targetRelationshipLabel }}</strong>
+              <template v-else-if="lockEndpoints && targetElement">
                 <div class="locked-card">
                   <span
                     class="type-pill"
@@ -409,7 +464,7 @@ async function submit() {
                     <ArchiMateIcon :type="targetElement.elementType" :size="13" />
                     {{ ELEMENT_TYPE_META[targetElement.elementType].shortLabel }}
                   </span>
-                  <strong>{{ targetElement.title }}</strong>
+                  <strong>{{ getElementDisplayName(targetElement) }}</strong>
                   <span v-if="targetElement.alias" class="alias-code">{{ targetElement.alias }}</span>
                   <div class="form-hint">{{ workspace.getPackagePathLabel(targetElement.packageId) }}</div>
                 </div>
@@ -427,7 +482,7 @@ async function submit() {
                 </div>
                 <select v-model="targetElementId" class="form-select" size="5" required>
                   <option v-for="el in targetOptions" :key="el.id" :value="el.id">
-                    {{ el.title }} [{{ ELEMENT_TYPE_META[el.elementType].shortLabel }}] —
+                    {{ getElementDisplayName(el) }} [{{ ELEMENT_TYPE_META[el.elementType].shortLabel }}] —
                     {{ workspace.getPackagePathLabel(el.packageId) }}
                   </option>
                 </select>
@@ -436,12 +491,20 @@ async function submit() {
           </div>
 
           <div
-            v-if="sourceElement && targetElement && allowedRelationshipTypes.length === 0"
+            v-if="hasSource && hasTarget && allowedRelationshipTypes.length === 0"
             class="alert-error"
           >
-            Zwischen diesen beiden Elementtypen erlaubt
-            {{ isStrictBpmnPair ? 'BPMN' : isStrictUmlPair ? 'UML' : 'ArchiMate' }} in dieser Richtung keine direkte
-            Beziehung. Probiere ggf. „Tauschen“, um die Richtung umzukehren.
+            <template v-if="hasRelationshipEndpoint">
+              Für diese Endpunkte ist in dieser Richtung kein Beziehungstyp zulässig.
+            </template>
+            <template v-else-if="isJunctionType(sourceElement?.elementType) || isJunctionType(targetElement?.elementType)">
+              Diese Verbindung ist über den Konnektor nicht zulässig. Der Beziehungstyp muss zur Kette passen und zwischen allen verbundenen Quellen und Zielen erlaubt sein.
+            </template>
+            <template v-else>
+              Zwischen diesen beiden Elementtypen erlaubt
+              {{ isStrictBpmnPair ? 'BPMN' : isStrictUmlPair ? 'UML' : 'ArchiMate' }} in dieser Richtung keine direkte
+              Beziehung. Probiere ggf. „Tauschen“, um die Richtung umzukehren.
+            </template>
           </div>
 
           <div v-if="currentSourceHandle || currentTargetHandle" class="handle-hint">

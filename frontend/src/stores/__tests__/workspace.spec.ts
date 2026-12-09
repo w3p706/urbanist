@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type { DiagramViewDto, PackageDto, ProjectWorkspaceDto } from '@/types/models'
+import type { DiagramViewDto, PackageDto, ProjectWorkspaceDto, ViewpointDto } from '@/types/models'
 
 const storageMock = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', {
@@ -30,6 +30,7 @@ Object.defineProperty(globalThis, 'sessionStorage', {
 const mockUpdateView = vi.fn()
 const mockUpdatePackage = vi.fn()
 const mockGetWorkspace = vi.fn()
+const mockListViewpoints = vi.fn()
 const mockGetImpactAnalysis = vi.fn()
 const mockGetConsistencyCheck = vi.fn()
 const mockGetProjectAccess = vi.fn()
@@ -43,6 +44,7 @@ vi.mock('@/services/api', () => ({
   ApiError: class ApiError extends Error {},
   api: {
     getWorkspace: (...args: unknown[]) => mockGetWorkspace(...args),
+    listWorkspaceViewpoints: (...args: unknown[]) => mockListViewpoints(...args),
     updateView: (...args: unknown[]) => mockUpdateView(...args),
     updatePackage: (...args: unknown[]) => mockUpdatePackage(...args),
     getImpactAnalysis: (...args: unknown[]) => mockGetImpactAnalysis(...args),
@@ -76,9 +78,12 @@ import { viewEdgeRoutingCache } from '@/utils/edgeRoutingCache'
 type CapturedHandlers = {
   onElementUpdated: (el: ModelElementDto) => void
   onViewUpdated: (v: DiagramViewDto) => void
+  onViewpointsChanged: () => void
   onElementDeleted: (elementId: string) => void
   onRelationshipCreated: (rel: ModelRelationshipDto) => void
   onRelationshipUpdated: (rel: ModelRelationshipDto) => void
+  onViewEdgeRemoved: (payload: { viewId: string; edgeId: string }) => void
+  onRelationshipDeleted: (id: string) => void
   onPackageDeleted: (packageId: string) => void
   onSynchronizationPointUpdated: (dto: SynchronizationPointDto) => void
   onSynchronizationPointDeleted: (evt: { id: string; elementId: string; projectId: string }) => void
@@ -227,6 +232,38 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
     setActivePinia(createPinia())
     storageMock.clear()
     vi.clearAllMocks()
+  })
+
+  it('refreshes a shared viewpoint and follows view switches without touching diagram geometry', async () => {
+    const model = createSampleWorkspace()
+    const view = model.views[0]!
+    const viewpoint: ViewpointDto = {
+      id: 'vp', name: 'Applikationen', stakeholders: 'Betrieb', concerns: 'Abhängigkeiten',
+      description: '', category: 'Custom', isBuiltIn: false,
+      elementTypes: ['ArchiMate_ApplicationComponent'], relationshipTypes: ['Serving'],
+    }
+    model.viewpoints = [viewpoint]
+    view.viewpointId = viewpoint.id
+    mockGetWorkspace.mockResolvedValue(model)
+    const store = useWorkspaceStore()
+    await store.loadProject('proj-1')
+
+    expect(store.activeViewpoint?.id).toBe(viewpoint.id)
+    expect(store.viewpointElements.map(e => e.id)).toEqual(['el-it'])
+    expect(store.activeView?.nodes).toEqual(view.nodes)
+
+    mockListViewpoints.mockResolvedValue([{ ...viewpoint, elementTypes: ['ArchiMate_BusinessProcess'] }])
+    capturedSignalRHandlers().onViewpointsChanged()
+    await vi.waitFor(() => expect(store.viewpointElements.map(e => e.id)).toEqual(['el-sales']))
+    expect(store.activeView?.nodes).toEqual(view.nodes)
+
+    await store.setActiveView('view-it')
+    expect(store.activeViewpoint).toBeNull()
+    expect(store.viewpointElements).toHaveLength(2)
+    await store.setActiveView(view.id)
+    capturedSignalRHandlers().onViewUpdated({ ...view, viewpointId: null })
+    expect(store.viewpointElements).toHaveLength(2)
+    expect(store.activeView?.nodes).toEqual(view.nodes)
   })
 
   it('keeps adopted elements read-only and ignores stale publication events', async () => {
@@ -2196,6 +2233,44 @@ describe('useWorkspaceStore — DTO merges & departmental permissions', () => {
       expect(viewEdgeRoutingCache.size).toBe(0)
       expect(store.activeViewNodeById.size).toBe(0)
     })
+  })
+
+  it('merges relationship endpoints and cascades edge removals within the affected view', async () => {
+    const ws = createSampleWorkspace()
+    const normal: ModelRelationshipDto = {
+      id: 'base', projectId: ws.project.id, sourceElementId: 'el-it', targetElementId: 'el-sales',
+      name: '', description: '', relationshipType: 'Association',
+    }
+    const attached: ModelRelationshipDto = {
+      ...normal, id: 'attached', targetElementId: null, targetRelationshipId: normal.id,
+    }
+    ws.relationships = [normal]
+    const original = ws.views[0]!
+    const second = { ...original, id: 'second-view' }
+    ws.views = [original, second].map(view => ({
+      ...view,
+      edges: [
+        { id: `${view.id}-base`, viewId: view.id, relationshipId: normal.id, sourceNodeId: 'n1', targetNodeId: 'n2' },
+        { id: `${view.id}-attached`, viewId: view.id, relationshipId: attached.id,
+          sourceNodeId: 'n1', targetNodeId: null, targetEdgeId: `${view.id}-base` },
+      ],
+    }))
+    mockGetWorkspace.mockResolvedValue(ws)
+    const store = useWorkspaceStore()
+    await store.loadProject(ws.project.id)
+    const handlers = capturedSignalRHandlers()
+
+    handlers.onRelationshipCreated(attached)
+    handlers.onRelationshipUpdated({ ...attached, name: 'Attached' })
+    expect(store.relationshipById.get(attached.id)).toMatchObject({ name: 'Attached', targetRelationshipId: normal.id })
+    handlers.onViewEdgeRemoved({ viewId: original.id, edgeId: `${original.id}-base` })
+    expect(store.viewById.get(original.id)?.edges).toEqual([])
+    expect(store.viewById.get(second.id)?.edges).toHaveLength(2)
+    expect(store.relationshipById.has(attached.id)).toBe(true)
+
+    handlers.onRelationshipDeleted(normal.id)
+    expect(store.relationshipById.has(attached.id)).toBe(false)
+    expect(store.viewById.get(second.id)?.edges).toEqual([])
   })
 
   describe('REQ-AN-01 relationship exchangedObjectIds store merge, element deletion cleanup & undo', () => {

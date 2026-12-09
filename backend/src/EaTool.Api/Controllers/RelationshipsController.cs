@@ -42,28 +42,19 @@ public sealed class RelationshipsController : ControllerBase
             return BadRequest(new { message = $"Invalid relationshipType '{request.RelationshipType}'. Allowed values: {string.Join(", ", RelationshipTypes.Allowed)}." });
         }
 
-        var sourceElement = await _db.ModelElements
-            .AsNoTracking()
-            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.PackageId, e.OwnerUserId, e.CatalogEntryId })
-            .SingleOrDefaultAsync(e => e.Id == request.SourceElementId && e.ProjectId == projectId, ct);
-        if (sourceElement is null)
-        {
-            return BadRequest(new { message = "Source element not found in this project." });
-        }
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        if (request.SourceRelationshipId.HasValue || request.TargetRelationshipId.HasValue)
+            await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
 
-        var targetElement = await _db.ModelElements
-            .AsNoTracking()
-            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.PackageId, e.OwnerUserId, e.CatalogEntryId })
-            .SingleOrDefaultAsync(e => e.Id == request.TargetElementId && e.ProjectId == projectId, ct);
-        if (targetElement is null)
-        {
-            return BadRequest(new { message = "Target element not found in this project." });
-        }
+        var source = await RelationshipEndpointResolver.ResolveAsync(
+            _db, projectId, request.SourceElementId, request.SourceRelationshipId, ct);
+        var target = await RelationshipEndpointResolver.ResolveAsync(
+            _db, projectId, request.TargetElementId, request.TargetRelationshipId, ct);
+        if (source is null || target is null)
+            return BadRequest(new { message = "Gib für Quelle und Ziel je ein vorhandenes Element oder eine vorhandene Beziehung aus diesem Workspace an." });
 
         var owners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
-        var canEditEndpoints =
-            access.CanAuthorRelationshipEndpoint(sourceElement.CatalogEntryId, owners.GetValueOrDefault(sourceElement.PackageId), sourceElement.OwnerUserId) ||
-            access.CanAuthorRelationshipEndpoint(targetElement.CatalogEntryId, owners.GetValueOrDefault(targetElement.PackageId), targetElement.OwnerUserId);
+        var canEditEndpoints = source.CanAuthor(access, owners) || target.CanAuthor(access, owners);
         if (!canEditEndpoints)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
@@ -105,9 +96,9 @@ public sealed class RelationshipsController : ControllerBase
             }
         }
 
-        if (!ArchiMateRelationshipMatrix.ValidateRelationship(
-                sourceElement.ElementType,
-                targetElement.ElementType,
+        if (!ArchiMateRelationshipEndpointRules.ValidateRelationship(
+                source.Type,
+                target.Type,
                 request.RelationshipType,
                 normalizedAccessType,
                 normalizedInfluenceModifier,
@@ -131,21 +122,23 @@ public sealed class RelationshipsController : ControllerBase
             });
         }
 
-        var hasAnyViewEdgeField = request.ViewId.HasValue || request.SourceNodeId.HasValue || request.TargetNodeId.HasValue;
-        var hasAllViewEdgeFields = request.ViewId.HasValue && request.SourceNodeId.HasValue && request.TargetNodeId.HasValue;
+        var hasSourceViewEndpoint = request.SourceNodeId.HasValue || request.SourceEdgeId.HasValue;
+        var hasTargetViewEndpoint = request.TargetNodeId.HasValue || request.TargetEdgeId.HasValue;
+        var hasAnyViewEdgeField = request.ViewId.HasValue || hasSourceViewEndpoint || hasTargetViewEndpoint;
+        var hasAllViewEdgeFields = request.ViewId.HasValue && hasSourceViewEndpoint && hasTargetViewEndpoint;
         if (hasAnyViewEdgeField && !hasAllViewEdgeFields)
         {
-            return BadRequest(new { message = "viewId, sourceNodeId, and targetNodeId must all be provided together to create a view edge." });
+            return BadRequest(new { message = "Gib für eine Kante die View sowie für Quelle und Ziel je einen Knoten oder eine Kante an." });
         }
 
         if (hasAllViewEdgeFields)
         {
-            if (!EdgeHandles.IsValidOrNull(request.SourceHandle))
+            if (!EdgeHandles.IsValidOrNull(request.SourceHandle) || (request.SourceEdgeId.HasValue && request.SourceHandle is not null))
             {
                 return BadRequest(new { message = $"Invalid sourceHandle '{request.SourceHandle}'. Allowed values: {string.Join(", ", EdgeHandles.Allowed)}." });
             }
 
-            if (!EdgeHandles.IsValidOrNull(request.TargetHandle))
+            if (!EdgeHandles.IsValidOrNull(request.TargetHandle) || (request.TargetEdgeId.HasValue && request.TargetHandle is not null))
             {
                 return BadRequest(new { message = $"Invalid targetHandle '{request.TargetHandle}'. Allowed values: {string.Join(", ", EdgeHandles.Allowed)}." });
             }
@@ -182,20 +175,12 @@ public sealed class RelationshipsController : ControllerBase
                 });
             }
 
-            var sourceNode = await _db.ViewNodes
-                .AsNoTracking()
-                .SingleOrDefaultAsync(n => n.Id == request.SourceNodeId!.Value && n.ViewId == viewId, ct);
-            if (sourceNode is null || sourceNode.ElementId != request.SourceElementId)
+            if (!await RelationshipEndpointResolver.MatchesViewEndpointAsync(
+                    _db, viewId, request.SourceNodeId, request.SourceEdgeId, request.SourceElementId, request.SourceRelationshipId, ct) ||
+                !await RelationshipEndpointResolver.MatchesViewEndpointAsync(
+                    _db, viewId, request.TargetNodeId, request.TargetEdgeId, request.TargetElementId, request.TargetRelationshipId, ct))
             {
-                return BadRequest(new { message = "sourceNodeId must belong to the specified view and reference sourceElementId." });
-            }
-
-            var targetNode = await _db.ViewNodes
-                .AsNoTracking()
-                .SingleOrDefaultAsync(n => n.Id == request.TargetNodeId!.Value && n.ViewId == viewId, ct);
-            if (targetNode is null || targetNode.ElementId != request.TargetElementId)
-            {
-                return BadRequest(new { message = "targetNodeId must belong to the specified view and reference targetElementId." });
+                return BadRequest(new { message = "Die Kantenendpunkte müssen in derselben View liegen und den Endpunkten der Beziehung entsprechen." });
             }
         }
 
@@ -206,6 +191,8 @@ public sealed class RelationshipsController : ControllerBase
             ProjectId = projectId,
             SourceElementId = request.SourceElementId,
             TargetElementId = request.TargetElementId,
+            SourceRelationshipId = request.SourceRelationshipId,
+            TargetRelationshipId = request.TargetRelationshipId,
             RelationshipType = request.RelationshipType,
             Name = request.Name ?? string.Empty,
             Description = request.Description ?? string.Empty,
@@ -235,7 +222,13 @@ public sealed class RelationshipsController : ControllerBase
 
         ViewEdge? viewEdge = null;
 
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        if (ElementTypes.IsJunction(source.Type.ElementType) || ElementTypes.IsJunction(target.Type.ElementType))
+        {
+            var rules = await RelationshipRuleService.ValidateJunctionChangesAsync(
+                _db, projectId, [JunctionGraphRelationship.From(relationship)], null, ct);
+            if (rules.Errors.FirstOrDefault() is { } violation)
+                return BadRequest(new { message = violation.Message, code = violation.Code });
+        }
 
         _db.ModelRelationships.Add(relationship);
         await _db.SaveChangesAsync(ct);
@@ -247,8 +240,10 @@ public sealed class RelationshipsController : ControllerBase
                 Id = Guid.NewGuid(),
                 ViewId = request.ViewId!.Value,
                 RelationshipId = relationship.Id,
-                SourceNodeId = request.SourceNodeId!.Value,
-                TargetNodeId = request.TargetNodeId!.Value,
+                SourceNodeId = request.SourceNodeId,
+                TargetNodeId = request.TargetNodeId,
+                SourceEdgeId = request.SourceEdgeId,
+                TargetEdgeId = request.TargetEdgeId,
                 SourceHandle = request.SourceHandle,
                 TargetHandle = request.TargetHandle,
                 WaypointsJson = DtoMapper.SerializeWaypoints(request.Waypoints)
@@ -281,9 +276,12 @@ public sealed class RelationshipsController : ControllerBase
     {
         var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
 
+        await using var graphTransaction = request.RelationshipType is not null
+            ? await _db.Database.BeginTransactionAsync(ct) : null;
+        if (graphTransaction is not null)
+            await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
+
         var rel = await _db.ModelRelationships
-            .Include(r => r.SourceElement)
-            .Include(r => r.TargetElement)
             .Include(r => r.ExchangedObjects)
             .SingleOrDefaultAsync(r => r.Id == relationshipId && r.ProjectId == projectId, ct);
 
@@ -292,9 +290,13 @@ public sealed class RelationshipsController : ControllerBase
             return NotFound(new { message = "Relationship not found." });
         }
 
+        var source = await RelationshipEndpointResolver.ResolveAsync(_db, projectId, rel.SourceElementId, rel.SourceRelationshipId, ct);
+        var target = await RelationshipEndpointResolver.ResolveAsync(_db, projectId, rel.TargetElementId, rel.TargetRelationshipId, ct);
+        if (source is null || target is null)
+            return BadRequest(new { message = "Die Endpunkte dieser Beziehung konnten nicht aufgelöst werden." });
+
         var owners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
-        if (!access.CanAuthorRelationshipEndpoint(rel.SourceElement!.CatalogEntryId, owners.GetValueOrDefault(rel.SourceElement.PackageId), rel.SourceElement.OwnerUserId) &&
-            !access.CanAuthorRelationshipEndpoint(rel.TargetElement!.CatalogEntryId, owners.GetValueOrDefault(rel.TargetElement.PackageId), rel.TargetElement.OwnerUserId))
+        if (!source.CanAuthor(access, owners) && !target.CanAuthor(access, owners))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
@@ -392,9 +394,9 @@ public sealed class RelationshipsController : ControllerBase
             }
         }
 
-        if (!ArchiMateRelationshipMatrix.ValidateRelationship(
-                rel.SourceElement!.ElementType,
-                rel.TargetElement!.ElementType,
+        if (!ArchiMateRelationshipEndpointRules.ValidateRelationship(
+                source.Type,
+                target.Type,
                 newType,
                 newAccessType,
                 newInfluenceModifier,
@@ -416,6 +418,14 @@ public sealed class RelationshipsController : ControllerBase
                 message = validationError,
                 allowedRelationshipTypes = allowedTypes
             });
+        }
+
+        if (typeChanged && (ElementTypes.IsJunction(source.Type.ElementType) || ElementTypes.IsJunction(target.Type.ElementType)))
+        {
+            var candidate = JunctionGraphRelationship.From(rel) with { RelationshipType = newType };
+            var rules = await RelationshipRuleService.ValidateJunctionChangesAsync(_db, projectId, [candidate], null, ct);
+            if (rules.Errors.FirstOrDefault() is { } violation)
+                return BadRequest(new { message = violation.Message, code = violation.Code });
         }
 
         rel.RelationshipType = newType;
@@ -465,6 +475,7 @@ public sealed class RelationshipsController : ControllerBase
         }
 
         await _db.SaveChangesAsync(ct);
+        if (graphTransaction is not null) await graphTransaction.CommitAsync(ct);
 
         var dto = rel.ToDto();
         await _notifier.RelationshipUpdatedAsync(projectId, dto, ct);
@@ -477,29 +488,20 @@ public sealed class RelationshipsController : ControllerBase
     {
         var access = HttpContext.Items[nameof(ProjectAccessResult)] as ProjectAccessResult ?? ProjectAccessResult.Denied;
 
-        var relInfo = await _db.ModelRelationships
-            .AsNoTracking()
-            .Where(r => r.Id == relationshipId && r.ProjectId == projectId)
-            .Select(r => new
-            {
-                r.Id,
-                SourceReference = r.SourceElement!.CatalogEntryId,
-                SourcePackageId = r.SourceElement!.PackageId,
-                TargetReference = r.TargetElement!.CatalogEntryId,
-                TargetPackageId = r.TargetElement!.PackageId,
-                SourceOwnerUserId = r.SourceElement!.OwnerUserId,
-                TargetOwnerUserId = r.TargetElement!.OwnerUserId
-            })
-            .SingleOrDefaultAsync(ct);
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await RelationshipRuleService.LockWorkspaceAsync(_db, projectId, ct);
 
-        if (relInfo is null)
-        {
+        var relationship = await _db.ModelRelationships.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.Id == relationshipId && r.ProjectId == projectId, ct);
+        if (relationship is null)
             return NotFound(new { message = "Relationship not found." });
-        }
 
+        var source = await RelationshipEndpointResolver.ResolveAsync(
+            _db, projectId, relationship.SourceElementId, relationship.SourceRelationshipId, ct);
+        var target = await RelationshipEndpointResolver.ResolveAsync(
+            _db, projectId, relationship.TargetElementId, relationship.TargetRelationshipId, ct);
         var owners = await _accessService.ResolveEffectivePackageOwnersAsync(projectId, ct);
-        if (!access.CanAuthorRelationshipEndpoint(relInfo.SourceReference, owners.GetValueOrDefault(relInfo.SourcePackageId), relInfo.SourceOwnerUserId) &&
-            !access.CanAuthorRelationshipEndpoint(relInfo.TargetReference, owners.GetValueOrDefault(relInfo.TargetPackageId), relInfo.TargetOwnerUserId))
+        if (source?.CanAuthor(access, owners) != true && target?.CanAuthor(access, owners) != true)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
@@ -507,15 +509,13 @@ public sealed class RelationshipsController : ControllerBase
             });
         }
 
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
-
-        await CommentCleanupHelper.DeleteForTargetsAsync(_db, projectId, CommentTargetTypes.Relationship, [relationshipId], ct);
-        await _db.RelationshipExchangedObjects.Where(eo => eo.RelationshipId == relationshipId).ExecuteDeleteAsync(ct);
-        await _db.ViewEdges.Where(e => e.RelationshipId == relationshipId).ExecuteDeleteAsync(ct);
+        var relationshipIds = await RelationshipCascadeHelper.CollectRelationshipsAsync(_db, projectId, [relationshipId], ct);
+        await CommentCleanupHelper.DeleteForTargetsAsync(_db, projectId, CommentTargetTypes.Relationship, relationshipIds, ct);
         await _db.ModelRelationships.Where(r => r.Id == relationshipId && r.ProjectId == projectId).ExecuteDeleteAsync(ct);
 
         await tx.CommitAsync(ct);
-        await _notifier.RelationshipDeletedAsync(projectId, relationshipId, ct);
+        foreach (var id in relationshipIds.AsEnumerable().Reverse())
+            await _notifier.RelationshipDeletedAsync(projectId, id, ct);
 
         return NoContent();
     }

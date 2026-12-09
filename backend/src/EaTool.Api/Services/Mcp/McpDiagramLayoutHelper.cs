@@ -581,7 +581,8 @@ public static class McpDiagramLayoutHelper
         string elementType,
         List<(McpDiagramNodeInput Input, string ResolvedElementType)>? children)
     {
-        var (defaultW, defaultH) = BpmnRelationshipMatrix.IsBpmnElement(elementType)
+        var (defaultW, defaultH) = ElementTypes.IsJunction(elementType) ? (20d, 20d)
+            : BpmnRelationshipMatrix.IsBpmnElement(elementType)
             ? BpmnRelationshipMatrix.GetDefaultNodeSize(elementType)
             : (DefaultNodeWidth, DefaultNodeHeight);
 

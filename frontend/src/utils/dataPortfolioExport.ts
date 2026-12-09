@@ -25,6 +25,10 @@ import {
 } from '@/utils/portfolioExport'
 
 const FONT = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+/** Path of the Lucide "zap" icon (24 × 24 viewBox), marks fragile point-to-point couplings. */
+const LUCIDE_ZAP_PATH =
+  'M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'
+const BOLT_ICON_SIZE = 10
 
 function truncate(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text
@@ -418,14 +422,17 @@ export async function exportInformationFlow(options: InformationFlowExportOption
     const chipNames = edge.exchangedObjects.slice(0, 2).map((o) => truncate(ctx, o.title, 110))
     const extraCount = Math.max(0, edge.exchangedObjects.length - 2)
     const parts: string[] = []
-    if (edge.isFragileP2p) parts.push('⚡')
     if (chipNames.length > 0) parts.push(chipNames.join(', '))
     if (extraCount > 0) parts.push(`+${extraCount}`)
-    if (parts.length > 0) {
-      const label = parts.join(' ')
+    const label = parts.join(' ')
+    const showBolt = edge.isFragileP2p && typeof Path2D !== 'undefined'
+    if (showBolt || label) {
       ctx.font = `600 10px ${FONT}`
-      const tw = ctx.measureText(label).width
-      const pw = tw + 12
+      const tw = label ? ctx.measureText(label).width : 0
+      const iconW = showBolt ? BOLT_ICON_SIZE : 0
+      const gap = showBolt && label ? 4 : 0
+      const contentW = iconW + gap + tw
+      const pw = contentW + 12
       const ph = 18
       roundRect(ctx, lx - pw / 2, ly - ph / 2, pw, ph, 9)
       ctx.fillStyle = isError ? '#fef2f2' : isWarn ? '#fffbeb' : '#ffffff'
@@ -433,10 +440,26 @@ export async function exportInformationFlow(options: InformationFlowExportOption
       ctx.strokeStyle = stroke
       ctx.lineWidth = 1
       ctx.stroke()
-      ctx.fillStyle = isError ? '#991b1b' : isWarn ? '#92400e' : '#1e293b'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(label, lx, ly)
+      const textColor = isError ? '#991b1b' : isWarn ? '#92400e' : '#1e293b'
+      const startX = lx - contentW / 2
+      if (showBolt) {
+        // Same Lucide "zap" icon as in the app, drawn as a vector path instead of an emoji glyph.
+        ctx.save()
+        ctx.translate(startX, ly - BOLT_ICON_SIZE / 2)
+        ctx.scale(BOLT_ICON_SIZE / 24, BOLT_ICON_SIZE / 24)
+        ctx.strokeStyle = textColor
+        ctx.lineWidth = 2.4
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.stroke(new Path2D(LUCIDE_ZAP_PATH))
+        ctx.restore()
+      }
+      if (label) {
+        ctx.fillStyle = textColor
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(label, startX + iconW + gap, ly)
+      }
     }
     ctx.restore()
   }
@@ -537,7 +560,7 @@ export async function exportInformationFlow(options: InformationFlowExportOption
   ctx.font = `600 10.5px ${FONT}`
   const legendEntries: Array<{ label: string; color: string; dashed?: boolean }> = [
     { label: 'Entkoppelt (Plattform / Service / Interface)', color: '#0f766e' },
-    { label: 'Direkt P2P / Fragil (⚡)', color: '#b45309' },
+    { label: 'Direkt P2P / Fragil', color: '#b45309' },
     { label: 'CRUD-abgeleitet', color: '#64748b', dashed: true },
     { label: 'Versteckter Hub', color: '#b91c1c', dashed: true },
     { label: 'Plattform', color: '#4338ca' },

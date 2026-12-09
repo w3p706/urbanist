@@ -418,7 +418,7 @@ public sealed class DataPortfolioService
             .Include(e => e.LastReviewedByUser)
             .Where(e => e.ProjectId == projectId)
             .ToListAsync(ct);
-        var relationships = await _db.ModelRelationships.AsNoTracking()
+        var relationships = await _db.ModelRelationships.ElementToElement().AsNoTracking()
             .Include(r => r.ExchangedObjects)
             .Where(r => r.ProjectId == projectId)
             .ToListAsync(ct);
@@ -441,8 +441,8 @@ public sealed class DataPortfolioService
         var hostsByArtifact = new Dictionary<Guid, List<Guid>>();
         foreach (var rel in relationships)
         {
-            if (!elementsById.TryGetValue(rel.SourceElementId, out var src) ||
-                !elementsById.TryGetValue(rel.TargetElementId, out var tgt)) continue;
+            if (!elementsById.TryGetValue(rel.SourceElementId!.Value, out var src) ||
+                !elementsById.TryGetValue(rel.TargetElementId!.Value, out var tgt)) continue;
 
             if (rel.RelationshipType == RelationshipTypes.Realization &&
                 src.ElementType == ElementTypes.ArchiMateArtifact && dataIds.Contains(tgt.Id))

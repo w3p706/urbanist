@@ -81,6 +81,10 @@ public sealed class ViewExportService
                 .OrderBy(r => r.Id)
                 .ToListAsync(ct);
 
+        var definition = view.ViewpointId is { } id && !ArchiMateExampleViewpoints.ById.ContainsKey(id)
+            ? await _db.Viewpoints.AsNoTracking().SingleOrDefaultAsync(v => v.TenantId == project.TenantId && v.Id == id, ct)
+            : null;
+
         var payload = new ViewImportPayload
         {
             Format = "ea-view-v1",
@@ -99,6 +103,10 @@ public sealed class ViewExportService
                 Id = view.Id,
                 Name = view.Name,
                 ViewType = view.ViewType,
+                ViewpointId = definition is not null ||
+                    view.ViewpointId is { } builtInId && ArchiMateExampleViewpoints.ById.ContainsKey(builtInId)
+                    ? view.ViewpointId : null,
+                Viewpoint = definition is not null ? ViewpointService.ToExport(definition) : null,
                 Description = view.Description ?? string.Empty,
                 Status = string.IsNullOrWhiteSpace(view.Status) ? ViewStatuses.Draft : view.Status,
                 IsLocked = view.IsLocked ? true : null,

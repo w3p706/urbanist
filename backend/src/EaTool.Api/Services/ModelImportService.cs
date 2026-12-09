@@ -17,7 +17,10 @@ public sealed record ImportIdMaps(
     IReadOnlyDictionary<Guid, Guid> ViewIds);
 
 public sealed record TenantImportContext(
-    bool IncludeInactiveUsers);
+    bool IncludeInactiveUsers,
+    IReadOnlyDictionary<Guid, Guid>? ViewpointIdMap = null,
+    Guid? UserId = null,
+    bool IsPlatformAdmin = false);
 
 public sealed class ImportOutcome
 {
@@ -53,8 +56,11 @@ public sealed class ModelImportService
         _notifier = notifier;
     }
 
-    public Task<ImportOutcome> ImportAsync(Guid projectId, string rawJson, CancellationToken ct = default) =>
-        ImportInternalAsync(projectId, rawJson, tenantContext: null, ct);
+    public Task<ImportOutcome> ImportAsync(
+        Guid projectId, string rawJson, CancellationToken ct = default,
+        Guid? userId = null, bool isPlatformAdmin = false) =>
+        ImportInternalAsync(projectId, rawJson, new TenantImportContext(false, UserId: userId,
+            IsPlatformAdmin: isPlatformAdmin), ct);
 
     public async Task<ImportOutcome> ImportPayloadAsync(
         Guid projectId,
@@ -226,6 +232,13 @@ public sealed class ModelImportService
 
             var now = DateTime.UtcNow;
             var warnings = new List<string>();
+            var junctionRules = ArchiMateJunctionRules.Validate(
+                payload.Elements.ToDictionary(element => element.Id, element => element.ElementType),
+                payload.Relationships.Where(rel => rel.SourceElementId.HasValue && rel.TargetElementId.HasValue).Select(rel => new JunctionGraphRelationship(
+                    rel.Id, rel.SourceElementId!.Value, rel.TargetElementId!.Value, rel.RelationshipType)));
+            warnings.AddRange(payload.Elements.Where(element => junctionRules.IncompleteJunctionIds.Contains(element.Id))
+                .Select(element => $"Konnektor „{element.Title}“ ({element.Id:D}) braucht mindestens eine eingehende und eine ausgehende Beziehung desselben Typs."));
+
             var (workspaceUsers, workspaceTeams) = await ModelImportValidationHelper.LoadWorkspaceMembersAndTeamsAsync(
                 _db,
                 projectId,
@@ -394,8 +407,10 @@ public sealed class ModelImportService
                 {
                     Id = mappedRelId,
                     ProjectId = projectId,
-                    SourceElementId = MapId(r.SourceElementId),
-                    TargetElementId = MapId(r.TargetElementId),
+                    SourceElementId = r.SourceElementId is { } sourceElement ? MapId(sourceElement) : null,
+                    SourceRelationshipId = r.SourceRelationshipId is { } sourceRelationship ? MapId(sourceRelationship) : null,
+                    TargetElementId = r.TargetElementId is { } targetElement ? MapId(targetElement) : null,
+                    TargetRelationshipId = r.TargetRelationshipId is { } targetRelationship ? MapId(targetRelationship) : null,
                     RelationshipType = r.RelationshipType,
                     Name = r.Name ?? string.Empty,
                     Description = r.Description ?? string.Empty,
@@ -440,6 +455,31 @@ public sealed class ModelImportService
             _db.ModelRelationships.AddRange(relationships);
             await _db.SaveChangesAsync(ct);
 
+            var viewpointResolution = new Dictionary<Guid, Guid?>();
+            Guid? viewpointTenantId = null;
+            var viewpointService = new ViewpointService(_db);
+            var createdViewpoint = false;
+            if (payload.Viewpoints is { Count: > 0 })
+            {
+                viewpointTenantId = await viewpointService.GetTenantIdAsync(projectId, ct);
+                await viewpointService.LockTenantAsync(viewpointTenantId.Value, ct);
+                var canManage = await viewpointService.CanManageAsync(viewpointTenantId.Value,
+                    tenantContext?.UserId, tenantContext?.IsPlatformAdmin == true, ct);
+                foreach (var definition in payload.Viewpoints)
+                {
+                    if (tenantContext?.ViewpointIdMap?.TryGetValue(definition.Id, out var mapped) == true)
+                    {
+                        viewpointResolution.Add(definition.Id, mapped);
+                        continue;
+                    }
+
+                    var resolved = await viewpointService.ResolveImportedAsync(viewpointTenantId.Value,
+                        definition.Id, definition, canManage, tenantContext?.UserId, warnings, ct);
+                    viewpointResolution.Add(definition.Id, resolved.Id);
+                    createdViewpoint |= resolved.Created;
+                }
+            }
+
             var views = new List<DiagramView>(payload.Views.Count);
             var nodes = new List<ViewNode>();
             var edges = new List<ViewEdge>();
@@ -463,6 +503,9 @@ public sealed class ModelImportService
                     ShortCode = shortCode,
                     Name = v.Name,
                     ViewType = v.ViewType,
+                    ViewpointId = v.ViewpointId is { } vpId
+                        ? ArchiMateExampleViewpoints.ById.ContainsKey(vpId) ? vpId : viewpointResolution.GetValueOrDefault(vpId)
+                        : null,
                     Description = v.Description ?? string.Empty,
                     Status = normalizedStatus,
                     IsLocked = v.IsLocked ?? false,
@@ -493,8 +536,10 @@ public sealed class ModelImportService
                         Id = MapId(e.Id),
                         ViewId = mappedViewId,
                         RelationshipId = MapId(e.RelationshipId),
-                        SourceNodeId = MapId(e.SourceNodeId),
-                        TargetNodeId = MapId(e.TargetNodeId),
+                        SourceNodeId = e.SourceNodeId is { } sourceNode ? MapId(sourceNode) : null,
+                        SourceEdgeId = e.SourceEdgeId is { } sourceEdge ? MapId(sourceEdge) : null,
+                        TargetNodeId = e.TargetNodeId is { } targetNode ? MapId(targetNode) : null,
+                        TargetEdgeId = e.TargetEdgeId is { } targetEdge ? MapId(targetEdge) : null,
                         SourceHandle = e.SourceHandle,
                         TargetHandle = e.TargetHandle,
                         WaypointsJson = DtoMapper.SerializeWaypoints(e.Waypoints)
@@ -842,7 +887,12 @@ public sealed class ModelImportService
                 EdgesImported: edges.Count,
                 Warnings: warnings);
 
-            if (tx != null) await _notifier.ProjectImportedAsync(projectId, result, ct);
+            if (tx != null)
+            {
+                await _notifier.ProjectImportedAsync(projectId, result, ct);
+                if (createdViewpoint && viewpointTenantId.HasValue)
+                    await viewpointService.NotifyChangedAsync(viewpointTenantId.Value, _notifier, ct);
+            }
 
             return ImportOutcome.Ok(result, idMaps);
         }
@@ -928,6 +978,29 @@ public sealed class ModelImportService
     private static List<ImportErrorDto> ValidateSemantics(ImportPayload payload)
     {
         var errors = new List<ImportErrorDto>();
+        var viewpointIds = new HashSet<Guid>();
+        var viewpointNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (definition, index) in (payload.Viewpoints ?? []).Select((item, index) => (item, index)))
+        {
+            var path = $"$.viewpoints[{index}]";
+            if (!viewpointIds.Add(definition.Id) || ArchiMateExampleViewpoints.ById.ContainsKey(definition.Id))
+                errors.Add(new ImportErrorDto(path + ".id", definition.Id.ToString(), "Die Viewpoint-ID ist bereits vergeben."));
+            if (!viewpointNames.Add(definition.Name.Trim()))
+                errors.Add(new ImportErrorDto(path + ".name", definition.Id.ToString(), "Der Viewpoint-Name ist bereits vergeben."));
+            var error = ViewpointService.ValidateDefinition(definition);
+            if (error is not null) errors.Add(new ImportErrorDto(path, definition.Id.ToString(), error));
+        }
+
+        foreach (var (view, index) in payload.Views.Select((item, index) => (item, index)))
+        {
+            if (view.ViewpointId is not { } id) continue;
+            var path = $"$.views[{index}].viewpointId";
+            if (!ViewTypes.IsArchiMate(view.ViewType))
+                errors.Add(new ImportErrorDto(path, id.ToString(), "Viewpoints sind nur für ArchiMate-Views verfügbar."));
+            if (!viewpointIds.Contains(id) && !ArchiMateExampleViewpoints.ById.ContainsKey(id))
+                errors.Add(new ImportErrorDto(path, id.ToString(), "Der Viewpoint fehlt im Modell."));
+        }
+
         var seenIds = new Dictionary<Guid, string>();
 
         void TrackId(Guid id, string jsonPath)
@@ -1073,13 +1146,18 @@ public sealed class ModelImportService
         }
 
         // Collect and validate Relationships
-        var relEndpointsById = new Dictionary<Guid, (Guid SourceElementId, Guid TargetElementId)>();
+        var relEndpointsById = new Dictionary<Guid, ModelImportValidationHelper.RelationshipReferences>();
+        foreach (var relationship in payload.Relationships)
+        {
+            relEndpointsById.TryAdd(relationship.Id, new(
+                relationship.SourceElementId, relationship.TargetElementId,
+                relationship.SourceRelationshipId, relationship.TargetRelationshipId, relationship.RelationshipType));
+        }
         for (var i = 0; i < payload.Relationships.Count; i++)
         {
             var rel = payload.Relationships[i];
             var path = $"$.relationships[{i}]";
             TrackId(rel.Id, $"{path}.id");
-            relEndpointsById.TryAdd(rel.Id, (rel.SourceElementId, rel.TargetElementId));
 
             ModelImportValidationHelper.ValidateRelationshipFields(
                 path,
@@ -1100,7 +1178,7 @@ public sealed class ModelImportService
                 rel.CrudFlags,
                 rel.IsSystemOfRecord,
                 elementTypesById,
-                errors);
+                errors, rel.SourceRelationshipId, rel.TargetRelationshipId, relEndpointsById);
 
             if (rel.ExchangedObjectIds is { Count: > 0 })
             {
@@ -1134,6 +1212,11 @@ public sealed class ModelImportService
                 }
             }
         }
+
+        var junctionRules = ArchiMateJunctionRules.Validate(elementTypesById, payload.Relationships.Where(rel => rel.SourceElementId.HasValue && rel.TargetElementId.HasValue).Select(
+            rel => new JunctionGraphRelationship(rel.Id, rel.SourceElementId!.Value, rel.TargetElementId!.Value, rel.RelationshipType)));
+        errors.AddRange(junctionRules.Errors.Select(error =>
+            new ImportErrorDto("$.relationships", error.RelationshipIds[0].ToString("D"), error.Message)));
 
         // Collect and validate Views, Nodes, Edges
         var viewIds = new HashSet<Guid>();

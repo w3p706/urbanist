@@ -130,6 +130,9 @@ public sealed class TenantExportService
                             TeamId = x.TeamId
                         }).ToList());
 
+            var customViewpoints = await _db.Viewpoints.AsNoTracking()
+                .Where(v => v.TenantId == tenantId).OrderBy(v => v.Name).ToListAsync(ct);
+
             var catalogEntries = await _db.CatalogEntries
                 .AsNoTracking()
                 .Include(e => e.Versions)
@@ -293,6 +296,12 @@ public sealed class TenantExportService
                     writer.WriteEndObject();
                 }
                 writer.WriteEndArray();
+
+                if (customViewpoints.Count > 0)
+                {
+                    writer.WritePropertyName("viewpoints");
+                    JsonSerializer.Serialize(writer, customViewpoints.Select(ViewpointService.ToExport), serializerOptions);
+                }
 
                 writer.WritePropertyName("catalogEntries");
                 JsonSerializer.Serialize(writer, exportedCatalogEntries, serializerOptions);

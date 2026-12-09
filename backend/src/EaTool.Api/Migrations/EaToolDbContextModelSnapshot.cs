@@ -745,6 +745,9 @@ namespace EaTool.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("ViewpointId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerUserId");
@@ -757,6 +760,8 @@ namespace EaTool.Api.Migrations
                         .IsUnique();
 
                     b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("ViewpointId");
 
                     b.HasIndex("ProjectId", "OwnerUserId");
 
@@ -1359,12 +1364,15 @@ namespace EaTool.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("SourceElementId")
+                    b.Property<Guid?>("SourceElementId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("SourceMultiplicity")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("SourceRelationshipId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("SourceRole")
                         .HasMaxLength(100)
@@ -1374,12 +1382,15 @@ namespace EaTool.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("TargetElementId")
+                    b.Property<Guid?>("TargetElementId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("TargetMultiplicity")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("TargetRelationshipId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("TargetRole")
                         .HasMaxLength(100)
@@ -1391,9 +1402,20 @@ namespace EaTool.Api.Migrations
 
                     b.HasIndex("SourceElementId");
 
+                    b.HasIndex("SourceRelationshipId");
+
                     b.HasIndex("TargetElementId");
 
-                    b.ToTable("ModelRelationships");
+                    b.HasIndex("TargetRelationshipId");
+
+                    b.ToTable("ModelRelationships", t =>
+                        {
+                            t.HasCheckConstraint("CK_ModelRelationships_NotBetweenRelationships", "\"SourceRelationshipId\" IS NULL OR \"TargetRelationshipId\" IS NULL");
+
+                            t.HasCheckConstraint("CK_ModelRelationships_SourceEndpoint", "(\"SourceElementId\" IS NULL) <> (\"SourceRelationshipId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ModelRelationships_TargetEndpoint", "(\"TargetElementId\" IS NULL) <> (\"TargetRelationshipId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("EaTool.Api.Domain.ModelRoot", b =>
@@ -2250,18 +2272,24 @@ namespace EaTool.Api.Migrations
                     b.Property<Guid>("RelationshipId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SourceEdgeId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SourceHandle")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<Guid>("SourceNodeId")
+                    b.Property<Guid?>("SourceNodeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TargetEdgeId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("TargetHandle")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<Guid>("TargetNodeId")
+                    b.Property<Guid?>("TargetNodeId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ViewId")
@@ -2274,7 +2302,11 @@ namespace EaTool.Api.Migrations
 
                     b.HasIndex("RelationshipId");
 
+                    b.HasIndex("SourceEdgeId");
+
                     b.HasIndex("SourceNodeId");
+
+                    b.HasIndex("TargetEdgeId");
 
                     b.HasIndex("TargetNodeId");
 
@@ -2282,7 +2314,14 @@ namespace EaTool.Api.Migrations
 
                     b.HasIndex("ViewId", "RelationshipId", "SourceNodeId", "TargetNodeId");
 
-                    b.ToTable("ViewEdges");
+                    b.ToTable("ViewEdges", t =>
+                        {
+                            t.HasCheckConstraint("CK_ViewEdges_NotBetweenEdges", "\"SourceEdgeId\" IS NULL OR \"TargetEdgeId\" IS NULL");
+
+                            t.HasCheckConstraint("CK_ViewEdges_SourceEndpoint", "(\"SourceNodeId\" IS NULL) <> (\"SourceEdgeId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ViewEdges_TargetEndpoint", "(\"TargetNodeId\" IS NULL) <> (\"TargetEdgeId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("EaTool.Api.Domain.ViewNode", b =>
@@ -2325,6 +2364,75 @@ namespace EaTool.Api.Migrations
                     b.HasIndex("ViewId", "ParentNodeId");
 
                     b.ToTable("ViewNodes");
+                });
+
+            modelBuilder.Entity("EaTool.Api.Domain.Viewpoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Concerns")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("ContentsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("ElementTypesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("PurposesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RelationshipTypesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Stakeholders")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("TenantId", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("Viewpoints");
                 });
 
             modelBuilder.Entity("EaTool.Api.Domain.AiEnabledModel", b =>
@@ -2802,20 +2910,32 @@ namespace EaTool.Api.Migrations
                     b.HasOne("EaTool.Api.Domain.ModelElement", "SourceElement")
                         .WithMany("OutgoingRelationships")
                         .HasForeignKey("SourceElementId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("EaTool.Api.Domain.ModelRelationship", "SourceRelationship")
+                        .WithMany()
+                        .HasForeignKey("SourceRelationshipId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("EaTool.Api.Domain.ModelElement", "TargetElement")
                         .WithMany("IncomingRelationships")
                         .HasForeignKey("TargetElementId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("EaTool.Api.Domain.ModelRelationship", "TargetRelationship")
+                        .WithMany()
+                        .HasForeignKey("TargetRelationshipId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Project");
 
                     b.Navigation("SourceElement");
 
+                    b.Navigation("SourceRelationship");
+
                     b.Navigation("TargetElement");
+
+                    b.Navigation("TargetRelationship");
                 });
 
             modelBuilder.Entity("EaTool.Api.Domain.ModelRoot", b =>
@@ -3244,17 +3364,25 @@ namespace EaTool.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("EaTool.Api.Domain.ViewEdge", "SourceEdge")
+                        .WithMany()
+                        .HasForeignKey("SourceEdgeId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("EaTool.Api.Domain.ViewNode", "SourceNode")
                         .WithMany("OutgoingEdges")
                         .HasForeignKey("SourceNodeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("EaTool.Api.Domain.ViewEdge", "TargetEdge")
+                        .WithMany()
+                        .HasForeignKey("TargetEdgeId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("EaTool.Api.Domain.ViewNode", "TargetNode")
                         .WithMany("IncomingEdges")
                         .HasForeignKey("TargetNodeId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("EaTool.Api.Domain.DiagramView", "View")
                         .WithMany("Edges")
@@ -3264,7 +3392,11 @@ namespace EaTool.Api.Migrations
 
                     b.Navigation("Relationship");
 
+                    b.Navigation("SourceEdge");
+
                     b.Navigation("SourceNode");
+
+                    b.Navigation("TargetEdge");
 
                     b.Navigation("TargetNode");
 
@@ -3295,6 +3427,24 @@ namespace EaTool.Api.Migrations
                     b.Navigation("ParentNode");
 
                     b.Navigation("View");
+                });
+
+            modelBuilder.Entity("EaTool.Api.Domain.Viewpoint", b =>
+                {
+                    b.HasOne("EaTool.Api.Domain.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EaTool.Api.Domain.AppUser", "UpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Tenant");
+
+                    b.Navigation("UpdatedByUser");
                 });
 
             modelBuilder.Entity("EaTool.Api.Domain.AiProviderConfig", b =>

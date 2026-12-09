@@ -38,6 +38,12 @@ public sealed partial class AiModelChatTools
                 RequiresEditRole: false,
                 Annotations: new McpToolAnnotations("Modell-Übersicht abrufen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
             new(
+                CreateTool(ListViewpointsAsync, "list_viewpoints", ListViewpointsDescription),
+                RequiredScope: McpScopes.Read,
+                RequiresCommentRole: false,
+                RequiresEditRole: false,
+                Annotations: new McpToolAnnotations("Viewpoints auflisten", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false)),
+            new(
                 CreateTool(
                     SearchElementsAsync,
                     "search_elements",
@@ -273,7 +279,7 @@ public sealed partial class AiModelChatTools
                 CreateTool(
                     UpdateViewFieldsAsync,
                     "update_view_fields",
-                    "Aktualisiert Name und/oder Beschreibung einer bestehenden View inkl. SignalR-Live-Sync."),
+                    "Aktualisiert Name, Beschreibung, Status, Owner oder Viewpoint einer bestehenden View."),
                 RequiredScope: McpScopes.Write,
                 RequiresCommentRole: false,
                 RequiresEditRole: true,
@@ -713,7 +719,7 @@ public sealed partial class AiModelChatTools
         }
 
         var trimmedTitle = title?.Trim() ?? string.Empty;
-        if (trimmedTitle.Length == 0 || trimmedTitle.Length > 300)
+        if ((trimmedTitle.Length == 0 && !ElementTypes.IsJunction(elementType?.Trim())) || trimmedTitle.Length > 300)
         {
             return ToolError("create_element", "edit", "Titel muss zwischen 1 und 300 Zeichen lang sein.");
         }
@@ -853,9 +859,9 @@ public sealed partial class AiModelChatTools
     }
 
     private async Task<object> CreateRelationshipAsync(
-        [Description("UUID des Quell-Elements.")] string sourceElementId,
-        [Description("UUID des Ziel-Elements.")] string targetElementId,
         [Description("Normativer Beziehungstyp, z. B. Serving, Realization, Flow, Triggering, Association, SequenceFlow.")] string relationshipType,
+        [Description("UUID des Quellelements, alternativ sourceRelationshipId.")] string? sourceElementId = null,
+        [Description("UUID des Zielelements, alternativ targetRelationshipId.")] string? targetElementId = null,
         [Description("Optionaler Name / Beschriftung der Beziehung.")] string? name = null,
         [Description("Optionale Beschreibung.")] string? description = null,
         [Description("Optionaler ArchiMate AccessType (Access, Read, Write, ReadWrite).")] string? accessType = null,
@@ -871,6 +877,8 @@ public sealed partial class AiModelChatTools
         [Description("Optionale explizite CRUD-Flags einer Access-Beziehung (Teilmenge von C, R, U, D, z. B. 'CRU').")] string? crudFlags = null,
         [Description("Optional: markiert eine Access-Beziehung als führende Quelle (System of Record) des Datenobjekts.")] bool? isSystemOfRecord = null,
         [Description("Optionale Liste von Business-Object-/Data-Object-UUIDs, die über eine Flow-Beziehung ausgetauscht werden.")] List<string>? exchangedObjectIds = null,
+        [Description("UUID einer bestehenden ArchiMate-Beziehung als Quelle einer Association.")] string? sourceRelationshipId = null,
+        [Description("UUID einer bestehenden ArchiMate-Beziehung als Ziel einer Association, Aggregation oder Composition.")] string? targetRelationshipId = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -878,45 +886,35 @@ public sealed partial class AiModelChatTools
             return ToolError("create_relationship", "edit", "Erstellen von Beziehungen ist im aktuellen Scope oder für diese Rolle nicht erlaubt.");
         }
 
-        if (!Guid.TryParse(sourceElementId?.Trim(), out var parsedSrcId))
+        var parsedSrcId = ParseEndpointId(sourceElementId);
+        var parsedTgtId = ParseEndpointId(targetElementId);
+        var parsedSrcRelationshipId = ParseEndpointId(sourceRelationshipId);
+        var parsedTgtRelationshipId = ParseEndpointId(targetRelationshipId);
+        if ((sourceElementId is not null && parsedSrcId is null) ||
+            (targetElementId is not null && parsedTgtId is null) ||
+            (sourceRelationshipId is not null && parsedSrcRelationshipId is null) ||
+            (targetRelationshipId is not null && parsedTgtRelationshipId is null))
         {
-            return ToolError("create_relationship", "edit", $"Ungültige sourceElementId '{sourceElementId}'.");
-        }
-
-        if (!Guid.TryParse(targetElementId?.Trim(), out var parsedTgtId))
-        {
-            return ToolError("create_relationship", "edit", $"Ungültige targetElementId '{targetElementId}'.");
+            return ToolError("create_relationship", "edit", "Gib gültige UUIDs für die Endpunkte an.");
         }
 
         var trimmedType = relationshipType?.Trim() ?? string.Empty;
         if (!RelationshipTypes.IsValid(trimmedType))
-        {
             return ToolError("create_relationship", "edit", $"Ungültiger relationshipType '{relationshipType}'.");
-        }
 
-        var sourceElement = await _db.ModelElements
-            .AsNoTracking()
-            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.Title, e.PackageId, e.CatalogEntryId, e.OwnerUserId })
-            .SingleOrDefaultAsync(e => e.Id == parsedSrcId && e.ProjectId == _projectId, ct);
-        if (sourceElement is null)
-        {
-            return ToolError("create_relationship", "edit", $"Quell-Element '{parsedSrcId}' wurde im Workspace nicht gefunden.");
-        }
+        await using var graphTransaction = await _db.Database.BeginTransactionAsync(ct);
+        if (parsedSrcRelationshipId.HasValue || parsedTgtRelationshipId.HasValue)
+            await RelationshipRuleService.LockWorkspaceAsync(_db, _projectId, ct);
 
-        var targetElement = await _db.ModelElements
-            .AsNoTracking()
-            .Select(e => new { e.Id, e.ProjectId, e.ElementType, e.Title, e.PackageId, e.CatalogEntryId, e.OwnerUserId })
-            .SingleOrDefaultAsync(e => e.Id == parsedTgtId && e.ProjectId == _projectId, ct);
-        if (targetElement is null)
-        {
-            return ToolError("create_relationship", "edit", $"Ziel-Element '{parsedTgtId}' wurde im Workspace nicht gefunden.");
-        }
+        var source = await RelationshipEndpointResolver.ResolveAsync(_db, _projectId, parsedSrcId, parsedSrcRelationshipId, ct);
+        var target = await RelationshipEndpointResolver.ResolveAsync(_db, _projectId, parsedTgtId, parsedTgtRelationshipId, ct);
+        if (source is null || target is null)
+            return ToolError("create_relationship", "edit", "Gib für Quelle und Ziel je ein vorhandenes Element oder eine vorhandene Beziehung aus diesem Workspace an.");
 
         var (access, owners) = await ResolveAccessAndOwnersAsync(ct);
-        if (!access.CanAuthorRelationshipEndpoint(sourceElement.CatalogEntryId, owners.GetValueOrDefault(sourceElement.PackageId), sourceElement.OwnerUserId) &&
-            !access.CanAuthorRelationshipEndpoint(targetElement.CatalogEntryId, owners.GetValueOrDefault(targetElement.PackageId), targetElement.OwnerUserId))
+        if (!source.CanAuthor(access, owners) && !target.CanAuthor(access, owners))
         {
-            return ToolError("create_relationship", "edit", "Beziehungen dürfen nur angelegt werden, wenn du mindestens eines der beiden Elemente bzw. dessen Abteilung pflegen darfst.");
+            return ToolError("create_relationship", "edit", "Beziehungen dürfen nur angelegt werden, wenn du mindestens ein beteiligtes Element bzw. dessen Abteilung pflegen darfst.");
         }
 
         var normalizedAccessType = string.IsNullOrWhiteSpace(accessType) ? null : accessType.Trim();
@@ -977,9 +975,9 @@ public sealed partial class AiModelChatTools
             }
         }
 
-        if (!ArchiMateRelationshipMatrix.ValidateRelationship(
-                sourceElement.ElementType,
-                targetElement.ElementType,
+        if (!ArchiMateRelationshipEndpointRules.ValidateRelationship(
+                source.Type,
+                target.Type,
                 trimmedType,
                 normalizedAccessType,
                 normalizedInfluenceModifier,
@@ -1011,6 +1009,8 @@ public sealed partial class AiModelChatTools
             ProjectId = _projectId,
             SourceElementId = parsedSrcId,
             TargetElementId = parsedTgtId,
+            SourceRelationshipId = parsedSrcRelationshipId,
+            TargetRelationshipId = parsedTgtRelationshipId,
             RelationshipType = trimmedType,
             Name = name?.Trim() ?? string.Empty,
             Description = description ?? string.Empty,
@@ -1038,13 +1038,22 @@ public sealed partial class AiModelChatTools
             });
         }
 
+        if (ElementTypes.IsJunction(source.Type.ElementType) || ElementTypes.IsJunction(target.Type.ElementType))
+        {
+            var rules = await RelationshipRuleService.ValidateJunctionChangesAsync(
+                _db, _projectId, [JunctionGraphRelationship.From(rel)], null, ct);
+            if (rules.Errors.FirstOrDefault() is { } violation)
+                return ToolError("create_relationship", "edit", violation.Message);
+        }
+
         _db.ModelRelationships.Add(rel);
         await _db.SaveChangesAsync(ct);
+        await graphTransaction.CommitAsync(ct);
 
         var dto = rel.ToDto();
         await _notifier.RelationshipCreatedAsync(_projectId, dto, ct);
 
-        var label = $"{sourceElement.Title} → {targetElement.Title}";
+        var label = $"{source.Label} → {target.Label}";
         RecordCall("create_relationship", "edit", $"Beziehung „{label}“ ({dto.RelationshipType}) erstellt", true, targetType: "Relationship", targetId: dto.Id, targetLabel: label);
 
         return new
@@ -1052,6 +1061,8 @@ public sealed partial class AiModelChatTools
             created = true,
             relationship = dto
         };
+
+        static Guid? ParseEndpointId(string? value) => Guid.TryParse(value, out var id) ? id : null;
     }
 
     private async Task<object> CreateOrExtendDiagramViewAsync(
@@ -1064,6 +1075,7 @@ public sealed partial class AiModelChatTools
         [Description("Liste der zu platzierenden Darstellungen (Parameter nodes; bestehende Elemente per existingElementId oder neue Elemente mit elementType + title).")] List<McpDiagramNodeInput>? nodes = null,
         [Description("Optionale Liste von Beziehungen (Parameter edges) zwischen den refIds der nodes-Liste.")] List<McpDiagramEdgeInput>? edges = null,
         [Description("Optional: true richtet danach die ganze View aus wie align_view_rows („Zeilen ausrichten“). Empfohlen für neue Views, damit Verbindungen gerade verlaufen. Achtung: Bei mode='extendView' werden auch bestehende Darstellungen neu angeordnet, und explizite x/y-Werte werden überschrieben.")] bool alignRows = false,
+        [Description("Optionaler Viewpoint als UUID oder Name beim Anlegen einer ArchiMate-View.")] string? viewpointId = null,
         CancellationToken ct = default)
     {
         if (!_allowModelMutations)
@@ -1119,6 +1131,14 @@ public sealed partial class AiModelChatTools
             {
                 return ToolError("create_or_extend_diagram_view", "edit", $"Ungültiger viewType '{viewType}'. Rufe get_metamodel_reference für gültige ViewTypes auf.");
             }
+        }
+
+        var viewpoint = await FindViewpointAsync(existingTargetView?.ViewpointId, ct);
+        if (normalizedMode == "createView" && !string.IsNullOrWhiteSpace(viewpointId))
+        {
+            var resolved = await ResolveViewpointInputAsync(viewpointId, resolvedViewType, ct);
+            if (resolved.Error is not null) return ToolError("create_or_extend_diagram_view", "edit", resolved.Error);
+            viewpoint = resolved.Viewpoint;
         }
 
         Guid? parsedTargetPkgId = null;
@@ -1188,7 +1208,7 @@ public sealed partial class AiModelChatTools
                 }
 
                 var elTitle = node.Title?.Trim() ?? string.Empty;
-                if (elTitle.Length == 0)
+                if (elTitle.Length == 0 && !ElementTypes.IsJunction(elType))
                 {
                     return ToolError("create_or_extend_diagram_view", "edit", $"Neues Element '{refId}' benötigt einen nicht-leeren Titel.");
                 }
@@ -1370,7 +1390,8 @@ public sealed partial class AiModelChatTools
             SuggestedModelNotation: inferredNotation,
             SuggestedPackageName: resolvedViewName,
             Nodes: applyNodes,
-            Edges: applyEdges);
+            Edges: applyEdges,
+            ViewpointId: viewpoint?.Id);
 
         try
         {
@@ -1406,6 +1427,7 @@ public sealed partial class AiModelChatTools
                     result.View.Id,
                     result.View.Name,
                     result.View.ViewType,
+                    result.View.ViewpointId,
                     result.View.ShortCode,
                     viewUrl = BuildStudioViewUrl(result.View.ShortCode),
                     result.View.PackageId,
@@ -1419,6 +1441,9 @@ public sealed partial class AiModelChatTools
                 createdRelationships = result.CreatedRelationships.Select(r => new { r.Id, r.RelationshipType, r.SourceElementId, r.TargetElementId }),
                 addedViewNodeCount = result.CreatedViewNodes.Count,
                 addedViewEdgeCount = result.CreatedViewEdges.Count,
+                viewpointHints = DescribeViewpointDeviations(viewpoint,
+                    applyNodes.Select(n => (n.Title, n.ElementType)),
+                    applyEdges.Select(e => e.RelationshipType)),
                 warnings = layout.Warnings
             };
         }
@@ -1523,8 +1548,8 @@ public sealed partial class AiModelChatTools
         var solved = RowAlignedLayout.Compute(
             topLevel.Select(n => new RowAlignedLayout.NodeInput(n.Id, n.X, n.Y, n.Width, n.Height)).ToList(),
             view.Edges
-                .Where(e => e.SourceNodeId != e.TargetNodeId && topIds.Contains(e.SourceNodeId) && topIds.Contains(e.TargetNodeId))
-                .Select(e => new RowAlignedLayout.EdgeInput(e.Id, e.SourceNodeId, e.TargetNodeId))
+                .Where(e => e.SourceNodeId != e.TargetNodeId && e.SourceNodeId.HasValue && topIds.Contains(e.SourceNodeId.Value) && e.TargetNodeId.HasValue && topIds.Contains(e.TargetNodeId.Value))
+                .Select(e => new RowAlignedLayout.EdgeInput(e.Id, e.SourceNodeId!.Value, e.TargetNodeId!.Value))
                 .ToList());
 
         var nodesById = view.Nodes.ToDictionary(n => n.Id);

@@ -153,12 +153,12 @@ async function renderDiagramToCanvas(
   // Strip interactive handles, selection halos, and overlays from clone
   clone
     .querySelectorAll(
-      '.vue-flow__handle, .ea-waypoint-handle, .ea-waypoint-ghost, .vue-flow__nodesselection, .vue-flow__edgeupdater, .bpmn-resize-handle, .ea-resize-handle, .ea-resize-readout',
+      '.vue-flow__handle, .ea-waypoint-handle, .ea-waypoint-ghost, .vue-flow__nodesselection, .vue-flow__edgeupdater, .bpmn-resize-handle, .ea-resize-handle, .ea-resize-readout, .ea-edge-viewpoint-deviation',
     )
     .forEach((el) => el.remove())
 
-  clone.querySelectorAll('.selected, .ea-node-selected, .is-selected').forEach((el) => {
-    el.classList.remove('selected', 'ea-node-selected', 'is-selected')
+  clone.querySelectorAll('.selected, .ea-node-selected, .is-selected, .viewpoint-deviation').forEach((el) => {
+    el.classList.remove('selected', 'ea-node-selected', 'is-selected', 'viewpoint-deviation')
   })
 
   // Reset viewport transform so the full diagram fits cleanly with padding

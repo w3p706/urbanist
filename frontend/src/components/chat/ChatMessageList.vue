@@ -223,8 +223,8 @@ function formatElapsed(ms: number): string {
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #eef2ff, #e0f2fe);
-  color: #4f46e5;
+  background: var(--accent-soft);
+  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -314,8 +314,8 @@ function formatElapsed(ms: number): string {
 }
 
 .chat-bubble.assistant.live {
-  border-color: #c7d2fe;
-  background: #fafaff;
+  border-color: var(--accent-soft);
+  background: var(--bg-app);
 }
 
 .user-text {
@@ -340,8 +340,8 @@ function formatElapsed(ms: number): string {
 /* Enhanced Collapsible Thinking Visualization */
 .thinking-card {
   border-radius: 7px;
-  border: 1px solid #ddd6fe;
-  background: linear-gradient(180deg, #faf5ff 0%, #f5f3ff 100%);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
   margin-bottom: 7px;
   overflow: hidden;
 }
@@ -358,7 +358,7 @@ function formatElapsed(ms: number): string {
   padding: 5px 8px;
   font-size: 11px;
   font-weight: 600;
-  color: #6d28d9;
+  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
   list-style: none;
@@ -444,9 +444,9 @@ function formatElapsed(ms: number): string {
 }
 
 .tool-call-chip.kind-diagram {
-  background: #f5f3ff;
-  color: #6d28d9;
-  border: 1px solid #c4b5fd;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-ring);
 }
 
 .tool-call-chip.failed {
@@ -480,7 +480,7 @@ function formatElapsed(ms: number): string {
   gap: 6px;
   font-size: 11.5px;
   font-weight: 600;
-  color: #4338ca;
+  color: var(--accent);
   margin-bottom: 6px;
 }
 
@@ -568,7 +568,7 @@ function formatElapsed(ms: number): string {
 }
 
 .spin.accent {
-  color: #4f46e5;
+  color: var(--accent);
 }
 
 @keyframes spin {

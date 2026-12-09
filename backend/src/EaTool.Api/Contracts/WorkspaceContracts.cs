@@ -141,8 +141,8 @@ public sealed record CatalogReferenceDto(
 public sealed record ModelRelationshipDto(
     Guid Id,
     Guid ProjectId,
-    Guid SourceElementId,
-    Guid TargetElementId,
+    Guid? SourceElementId,
+    Guid? TargetElementId,
     string RelationshipType,
     string Name,
     string Description,
@@ -158,7 +158,9 @@ public sealed record ModelRelationshipDto(
     string? ConditionExpression = null,
     string? CrudFlags = null,
     bool IsSystemOfRecord = false,
-    IReadOnlyList<Guid>? ExchangedObjectIds = null)
+    IReadOnlyList<Guid>? ExchangedObjectIds = null,
+    Guid? SourceRelationshipId = null,
+    Guid? TargetRelationshipId = null)
 {
     public IReadOnlyList<Guid> ExchangedObjectIds { get; init; } = ExchangedObjectIds ?? Array.Empty<Guid>();
 }
@@ -181,11 +183,13 @@ public sealed record ViewEdgeDto(
     Guid Id,
     Guid ViewId,
     Guid RelationshipId,
-    Guid SourceNodeId,
-    Guid TargetNodeId,
+    Guid? SourceNodeId,
+    Guid? TargetNodeId,
     string? SourceHandle = null,
     string? TargetHandle = null,
-    IReadOnlyList<EdgeWaypointDto>? Waypoints = null);
+    IReadOnlyList<EdgeWaypointDto>? Waypoints = null,
+    Guid? SourceEdgeId = null,
+    Guid? TargetEdgeId = null);
 
 public sealed record DiagramViewDto(
     Guid Id,
@@ -204,7 +208,8 @@ public sealed record DiagramViewDto(
     Guid? UpdatedByUserId = null,
     string? UpdatedByDisplayName = null,
     Guid? OwnerUserId = null,
-    string? OwnerDisplayName = null);
+    string? OwnerDisplayName = null,
+    Guid? ViewpointId = null);
 
 public sealed record ResolvedViewLinkDto(
     Guid TenantId,
@@ -263,7 +268,10 @@ public sealed record ProjectWorkspaceDto(
     IReadOnlyList<ProjectTeamShareDto>? TeamShares = null,
     IReadOnlyList<ProjectTeamOptionDto>? ParticipatingTeams = null,
     IReadOnlyList<AssignableOwnerDto>? AssignableOwners = null,
-    IReadOnlyList<SynchronizationPointDto>? SynchronizationPoints = null);
+    IReadOnlyList<SynchronizationPointDto>? SynchronizationPoints = null,
+    IReadOnlyList<ViewpointDto>? Viewpoints = null,
+    Guid? TenantId = null,
+    bool CanManageViewpoints = false);
 
 /// <summary>SignalR payload sent to a user's own connections when their effective workspace role changed.</summary>
 public sealed record ProjectAccessChangedEventDto(Guid ProjectId, string Role);
@@ -402,7 +410,7 @@ public sealed record CreatePackageRequest(
 public sealed record CreateElementRequest(
     Guid PackageId,
     string ElementType,
-    string Title,
+    string? Title = null,
     string? Alias = null,
     string? Description = null,
     List<ElementTagDto>? Tags = null,
@@ -518,8 +526,8 @@ public sealed class PatchElementRequest
 }
 
 public sealed record CreateRelationshipRequest(
-    Guid SourceElementId,
-    Guid TargetElementId,
+    Guid? SourceElementId,
+    Guid? TargetElementId,
     string RelationshipType,
     string? Name = null,
     string? Description = null,
@@ -541,7 +549,11 @@ public sealed record CreateRelationshipRequest(
     string? ConditionExpression = null,
     string? CrudFlags = null,
     bool? IsSystemOfRecord = null,
-    IReadOnlyList<Guid>? ExchangedObjectIds = null);
+    IReadOnlyList<Guid>? ExchangedObjectIds = null,
+    Guid? SourceRelationshipId = null,
+    Guid? TargetRelationshipId = null,
+    Guid? SourceEdgeId = null,
+    Guid? TargetEdgeId = null);
 
 public sealed record CreateRelationshipResponse(
     ModelRelationshipDto Relationship,
@@ -553,7 +565,8 @@ public sealed record CreateViewRequest(
     string ViewType,
     string? Description = null,
     string? Status = null,
-    Guid? OwnerUserId = null);
+    Guid? OwnerUserId = null,
+    Guid? ViewpointId = null);
 
 /// <summary>
 /// Partial PATCH request for DiagramView. <see cref="OwnerUserIdSpecified"/> distinguishes an omitted owner
@@ -588,6 +601,8 @@ public sealed class PatchViewRequest
     public bool? IsLocked { get; set; }
     public Guid? OwnerUserId { get; set; }
     [JsonIgnore] public bool OwnerUserIdSpecified { get; set; }
+    public Guid? ViewpointId { get; set; }
+    [JsonIgnore] public bool ViewpointIdSpecified { get; set; }
 }
 
 public sealed class PatchViewRequestConverter : JsonConverter<PatchViewRequest>
@@ -633,6 +648,11 @@ public sealed class PatchViewRequestConverter : JsonConverter<PatchViewRequest>
                 else if (v.ValueKind is JsonValueKind.True or JsonValueKind.False) result.IsLocked = v.GetBoolean();
                 else throw new JsonException("Invalid value for isLocked.");
             }
+            else if (string.Equals(prop.Name, "viewpointId", StringComparison.OrdinalIgnoreCase))
+            {
+                result.ViewpointIdSpecified = true;
+                result.ViewpointId = PatchJson.ReadNullableGuid(v, "viewpointId");
+            }
             else if (string.Equals(prop.Name, "ownerUserId", StringComparison.OrdinalIgnoreCase))
             {
                 result.OwnerUserIdSpecified = true;
@@ -653,6 +673,7 @@ public sealed class PatchViewRequestConverter : JsonConverter<PatchViewRequest>
         if (value.Status is not null) writer.WriteString("status", value.Status);
         if (value.IsLocked.HasValue) writer.WriteBoolean("isLocked", value.IsLocked.Value);
         PatchJson.WriteNullableGuid(writer, "ownerUserId", value.OwnerUserIdSpecified, value.OwnerUserId);
+        PatchJson.WriteNullableGuid(writer, "viewpointId", value.ViewpointIdSpecified, value.ViewpointId);
         writer.WriteEndObject();
     }
 }
@@ -700,7 +721,7 @@ public sealed record TreeReorderedEventDto(
 public sealed record CreateElementAndNodeRequest(
     Guid PackageId,
     string ElementType,
-    string Title,
+    string? Title = null,
     string? Alias = null,
     string? Description = null,
     List<ElementTagDto>? Tags = null,
@@ -774,12 +795,14 @@ public sealed class PatchViewNodePositionRequest
 
 public sealed record AddViewEdgeRequest(
     Guid RelationshipId,
-    Guid SourceNodeId,
-    Guid TargetNodeId,
+    Guid? SourceNodeId,
+    Guid? TargetNodeId,
     string? SourceHandle = null,
     string? TargetHandle = null,
     List<EdgeWaypointDto>? Waypoints = null,
-    Guid? Id = null);
+    Guid? Id = null,
+    Guid? SourceEdgeId = null,
+    Guid? TargetEdgeId = null);
 
 /// <summary>
 /// Supports distinguishing omitted fields from explicit null on PATCH /views/{viewId}/edges/{edgeId}.

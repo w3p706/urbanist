@@ -254,7 +254,7 @@ public sealed class ProjectsController : ControllerBase
         _db.Projects.Add(project);
         await _db.SaveChangesAsync(ct);
 
-        var importOutcome = await modelImport.ImportAsync(project.Id, request.Model.GetRawText(), ct);
+        var importOutcome = await modelImport.ImportAsync(project.Id, request.Model.GetRawText(), ct, userId, User.HasClaim("isSuperAdmin", "true"));
         if (importOutcome.Result is null)
         {
             await tx.RollbackAsync(ct);
@@ -294,6 +294,9 @@ public sealed class ProjectsController : ControllerBase
             new ProjectUpdatedEventDto(project.Id, project.Name, project.Description, project.DefaultViewId),
             ct);
         await _notifier.ProjectImportedAsync(project.Id, importResult, ct);
+        if (request.Model.TryGetProperty("viewpoints", out var importedViewpoints) &&
+            importedViewpoints.ValueKind == JsonValueKind.Array && importedViewpoints.GetArrayLength() > 0)
+            await new ViewpointService(_db).NotifyChangedAsync(project.TenantId, _notifier, ct);
 
         return StatusCode(
             StatusCodes.Status201Created,
@@ -434,7 +437,7 @@ public sealed class ProjectsController : ControllerBase
 
     [HttpGet("{projectId:guid}/workspace")]
     [RequireProjectAccess(ProjectAccessLevel.Read)]
-    public async Task<ActionResult<ProjectWorkspaceDto>> GetWorkspace(Guid projectId, CancellationToken ct)
+    public async Task<ActionResult<ProjectWorkspaceDto>> GetWorkspace(Guid projectId, [FromServices] ViewpointService viewpoints, CancellationToken ct)
     {
         var project = await _db.Projects
             .AsNoTracking()
@@ -549,7 +552,10 @@ public sealed class ProjectsController : ControllerBase
             teamShares,
             participatingTeams,
             assignableOwners,
-            synchronizationPoints);
+            synchronizationPoints,
+            await viewpoints.ListAsync(project.TenantId, false, ct),
+            project.TenantId,
+            await viewpoints.CanManageAsync(project.TenantId, GetCurrentUserId(), User.HasClaim("isSuperAdmin", "true"), ct));
 
         return Ok(workspace);
     }

@@ -140,7 +140,7 @@ public sealed class McpToolCatalogService
 
             tools.Add(CreateToolJson(
                 name: "get_metamodel_reference",
-                description: "Liefert gültige ArchiMate 3.2-, OMG UML 2.5.1- und OMG BPMN 2.0.2-Elementtypen, Beziehungstypen, ViewTypes oder – bei Angabe von sourceElementType und targetElementType – exakt die normativ erlaubten Beziehungen zwischen diesen beiden Typen.",
+                description: "Liefert gültige ArchiMate 3.2-, OMG UML 2.5.1- und OMG BPMN 2.0.2-Elementtypen, Beziehungstypen, ViewTypes und die 25 ArchiMate-Beispiel-Viewpoints oder – bei Angabe von sourceElementType und targetElementType – exakt die normativ erlaubten Beziehungen zwischen diesen beiden Typen.",
                 annotations: new McpToolAnnotations("Metamodell-Referenz abrufen", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false),
                 inputSchema: new JsonObject
                 {
@@ -155,12 +155,12 @@ public sealed class McpToolCatalogService
                         ["sourceElementType"] = new JsonObject
                         {
                             ["type"] = "string",
-                            ["description"] = "Optionaler Quell-Elementtyp zur Prüfung erlaubter Beziehungen (zusammen mit targetElementType)."
+                            ["description"] = "Optionaler Quell-Elementtyp oder Relationship zur Prüfung erlaubter Beziehungen (zusammen mit targetElementType)."
                         },
                         ["targetElementType"] = new JsonObject
                         {
                             ["type"] = "string",
-                            ["description"] = "Optionaler Ziel-Elementtyp zur Prüfung erlaubter Beziehungen (zusammen mit sourceElementType)."
+                            ["description"] = "Optionaler Ziel-Elementtyp oder Relationship zur Prüfung erlaubter Beziehungen (zusammen mit sourceElementType)."
                         }
                     }
                 }));
@@ -587,22 +587,25 @@ public sealed class McpToolCatalogService
 
             var src = sourceElementType.Trim();
             var tgt = targetElementType.Trim();
-            if (!ElementTypes.IsValid(src))
+            if (src != "Relationship" && !ElementTypes.IsValid(src))
             {
                 return (new { error = $"Ungültiger sourceElementType '{src}'." }, true);
             }
 
-            if (!ElementTypes.IsValid(tgt))
+            if (tgt != "Relationship" && !ElementTypes.IsValid(tgt))
             {
                 return (new { error = $"Ungültiger targetElementType '{tgt}'." }, true);
             }
 
-            var allowed = ArchiMateRelationshipMatrix.GetAllowedRelationships(src, tgt);
+            var allowed = ArchiMateRelationshipEndpointRules.GetAllowedRelationships(
+                src == "Relationship" ? RelationshipEndpointType.ForRelationship(true) : RelationshipEndpointType.ForElement(src),
+                tgt == "Relationship" ? RelationshipEndpointType.ForRelationship(true) : RelationshipEndpointType.ForElement(tgt));
             return (new
             {
                 sourceElementType = src,
                 targetElementType = tgt,
                 allowedRelationshipTypes = allowed,
+                note = src == "Relationship" && tgt == "Relationship" ? "Zwischen zwei Beziehungen ist keine Beziehung zulässig." : null,
                 count = allowed.Count
             }, false);
         }
@@ -632,10 +635,21 @@ public sealed class McpToolCatalogService
 
         return (new
         {
+            relationshipEndpointRules = "Association verbindet ArchiMate-Elemente und Beziehungen in beiden Richtungen. Grouping, Location und Plateau können Beziehungen aggregieren und komponieren. Konnektoren und Verbindungen zwischen zwei Beziehungen sind ausgeschlossen.",
+            relationshipConnectors = new
+            {
+                elementTypes = new[] { ElementTypes.ArchiMateAndJunction, ElementTypes.ArchiMateOrJunction },
+                chainRelationshipTypes = ArchiMateJunctionRules.ChainRelationshipTypes.Order(),
+                containmentSourceTypes = new[] { ElementTypes.ArchiMatePlateau, ElementTypes.ArchiMateGrouping, ElementTypes.ArchiMateLocation },
+                rules = "Alle Kettenbeziehungen haben denselben Typ. Dieser Typ muss für jedes über den Konnektor verbundene Paar direkt erlaubt sein."
+            },
             notations = ModelNotations.Allowed.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
             elementTypes = elementTypes.ToArray(),
             relationshipTypes = RelationshipTypes.Allowed.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
             viewTypes = viewTypes.ToArray(),
+            exampleViewpoints = string.IsNullOrWhiteSpace(normNotation) ||
+                string.Equals(normNotation, ModelNotations.ArchiMate, StringComparison.OrdinalIgnoreCase)
+                ? ArchiMateExampleViewpoints.All.Select(v => new { v.Id, v.Name, v.Section }).ToArray() : null,
             accessTypes = AccessTypes.Allowed.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
             crudFlags = "Teilmenge der Buchstaben C, R, U, D (nur bei Access-Beziehungen), z. B. CRU; ohne Angabe wird sie aus dem AccessType abgeleitet",
             dataGovernanceElementTypes = DataGovernanceElementTypes.Allowed.OrderBy(x => x, StringComparer.Ordinal).ToArray(),
